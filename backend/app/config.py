@@ -42,6 +42,17 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     log_level: str = "INFO"
 
+    # Personal AI Agent settings
+    ai_enabled: bool = True
+    ai_provider: str = "grok"  # "grok", "ollama", or "deterministic"
+    grok_api_key: str = ""
+    grok_base_url: str = "https://api.x.ai/v1"
+    grok_model: str = "grok-3-mini"
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "llama3.2"
+    ai_request_timeout_seconds: float = Field(default=45.0, ge=5.0, le=180.0)
+    task_check_interval_seconds: int = Field(default=15, ge=2, le=300)
+
     @property
     def resolved_storage_path(self) -> Path:
         """Resolve storage directory relative to the project root."""

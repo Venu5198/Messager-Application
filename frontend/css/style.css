@@ -934,14 +934,89 @@ button {
   background: var(--bg-surface-alt);
 }
 
-/* Side Info / Search Drawer */
+/* Side Info / Search / AI Assistant Drawer */
 .side-panel {
-  width: 340px;
+  width: 380px;
   border-left: 1px solid var(--border);
   background: var(--bg-surface);
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+
+.agent-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  background: var(--bg-surface-alt);
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.agent-tab {
+  padding: 6px 4px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.agent-tab.active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.agent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.agent-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.agent-turn {
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.agent-turn.user {
+  background: var(--bg-bubble-out);
+  align-self: flex-end;
+  max-width: 90%;
+}
+
+.agent-turn.assistant {
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border);
+  align-self: flex-start;
+  max-width: 95%;
+}
+
+.agent-approval-card {
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--warning);
+  background: var(--bg-surface-alt);
+  font-size: 0.82rem;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  font-size: 0.84rem;
 }
 
 .side-panel-header {

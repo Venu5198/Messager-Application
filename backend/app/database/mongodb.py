@@ -7,6 +7,12 @@ from pymongo import AsyncMongoClient
 from pymongo.asynchronous.database import AsyncDatabase
 
 from backend.app.config import Settings
+from backend.app.models.agent.agent_execution import AgentExecution
+from backend.app.models.agent.agent_memory import AgentMemory
+from backend.app.models.agent.agent_permission import AgentPermission
+from backend.app.models.agent.agent_session import AgentSession
+from backend.app.models.agent.agent_task import AgentTask
+from backend.app.models.agent.user_agent import UserAgent
 from backend.app.models.attachment import Attachment
 from backend.app.models.conversation import Conversation
 from backend.app.models.message import Message
@@ -25,6 +31,12 @@ DOCUMENT_MODELS = [
     MessageReaction,
     MessageReceipt,
     Attachment,
+    UserAgent,
+    AgentMemory,
+    AgentSession,
+    AgentTask,
+    AgentExecution,
+    AgentPermission,
 ]
 
 

@@ -14,6 +14,8 @@ os.environ["MONGODB_DATABASE"] = "lan_messenger_test"
 os.environ["STORAGE_PATH"] = _TEST_STORAGE
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 os.environ["SECRET_KEY"] = "test-secret-key-for-automated-suite-only"
+os.environ["AI_PROVIDER"] = "deterministic"
+os.environ["GROK_API_KEY"] = ""
 
 from backend.app.config import get_settings  # noqa: E402
 from backend.app.dependencies import rate_limiter  # noqa: E402

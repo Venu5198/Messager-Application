@@ -104,6 +104,9 @@ class AuthService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Username is already taken",
             ) from exc
+        from backend.app.services.agent.agent_manager import AgentManager
+
+        await AgentManager().ensure_user_agent(user.id)
         return await self._issue_session(user, device_info=device_info)
 
     async def login(self, payload: LoginRequest, device_info: Optional[str] = None) -> AuthResponse:

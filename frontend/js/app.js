@@ -246,6 +246,11 @@
     // Bind static UI controls
     document.getElementById("theme-btn").addEventListener("click", () => api.toggleTheme());
     document.getElementById("profile-btn").addEventListener("click", openProfileModal);
+    document.getElementById("agent-btn").addEventListener("click", () => window.LanApp.agent.openPanel());
+    document.getElementById("chat-ai-assist-btn").addEventListener("click", () => {
+      const c = chat.getActiveConversation();
+      window.LanApp.agent.openPanel(c ? c.id : null);
+    });
     document.getElementById("new-chat-btn").addEventListener("click", openNewChatModal);
     document.getElementById("empty-new-chat-btn").addEventListener("click", openNewChatModal);
     document.getElementById("starred-btn").addEventListener("click", () => chat.openStarredPanel());

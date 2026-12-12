@@ -26,6 +26,7 @@ class WSEventType:
     TYPING_STARTED = "typing.started"
     TYPING_STOPPED = "typing.stopped"
     CONVERSATION_ACTIVE = "conversation.active"
+    AGENT_REMINDER_DUE = "agent.reminder_due"
     SYNC_COMPLETE = "sync.complete"
     PING = "ping"
     PONG = "pong"

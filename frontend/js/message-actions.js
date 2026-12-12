@@ -179,6 +179,9 @@ window.LanApp = window.LanApp || {};
     if (!isDeleted) {
       addAction("Reply", () => ns.chat.setReplyTarget(msg));
       addAction("Forward", () => openForwardModal(msg));
+      if (ns.agent && msg.content) {
+        addAction("Ask AI about this", () => ns.agent.openWithPrompt(`Explain or help me reply to this message from ${msg.sender_name}: "${msg.content}"`, msg.conversation_id));
+      }
       if (msg.content) {
         addAction("Copy text", () => ns.notify.copyText(msg.content));
       }

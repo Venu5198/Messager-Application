@@ -11,9 +11,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.api import auth, attachments, conversations, messages, reactions, search, users
+from backend.app.api import agent, auth, attachments, conversations, messages, reactions, search, users
 from backend.app.config import get_settings
 from backend.app.database.mongodb import db_manager
+from backend.app.services.agent.task_manager import TaskManager
 from backend.app.services.attachment_service import AttachmentService
 from backend.app.services.message_service import MessageService
 from backend.app.websocket.handlers import handle_websocket_connection
@@ -46,9 +47,26 @@ async def _expiration_cleanup_loop(stop_event: asyncio.Event, interval_seconds: 
             continue
 
 
+async def _reminder_worker_loop(stop_event: asyncio.Event, interval_seconds: int) -> None:
+    """Periodically dispatch WebSocket notifications for due personal agent reminders."""
+    logger = logging.getLogger("backend.app.reminders")
+    task_manager = TaskManager()
+    while not stop_event.is_set():
+        try:
+            notified = await task_manager.process_due_reminders()
+            if notified:
+                logger.info("Dispatched %d due reminder notification(s)", notified)
+        except Exception as exc:
+            logger.warning("Reminder worker iteration error: %s", exc)
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+        except asyncio.TimeoutError:
+            continue
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Connect MongoDB, ensure storage directories, run expiration loop, and shut down cleanly."""
+    """Connect MongoDB, ensure storage directories, run background workers, and shut down cleanly."""
     settings = get_settings()
     configure_logging(settings.log_level)
     logger = logging.getLogger("backend.app.main")
@@ -61,13 +79,17 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     cleanup_task = asyncio.create_task(
         _expiration_cleanup_loop(stop_event, settings.expiration_cleanup_interval_seconds)
     )
+    reminder_task = asyncio.create_task(
+        _reminder_worker_loop(stop_event, settings.task_check_interval_seconds)
+    )
     try:
         yield
     finally:
         stop_event.set()
-        cleanup_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await cleanup_task
+        for bg in (cleanup_task, reminder_task):
+            bg.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await bg
         await db_manager.disconnect()
         logger.info("Shutdown complete")
 
@@ -95,6 +117,7 @@ def create_app() -> FastAPI:
     app.include_router(messages.router)
     app.include_router(reactions.router)
     app.include_router(attachments.router)
+    app.include_router(agent.router)
 
     @app.get("/api/health", tags=["health"])
     async def health_check() -> dict[str, object]:

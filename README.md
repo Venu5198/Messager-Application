@@ -1,17 +1,36 @@
 # LAN Messenger
 
-A self-hosted, real-time, WhatsApp-inspired **LAN Messenger** built with **FastAPI**, **MongoDB + Beanie ODM (PyMongo AsyncMongoClient)**, **WebSockets**, and a **mobile-first Vanilla JS** web interface. Operates completely locally over Wi-Fi or Ethernet with zero cloud dependencies.
+A self-hosted, real-time, WhatsApp-inspired **LAN Messenger** built with **FastAPI**, **MongoDB + Beanie ODM (PyMongo AsyncMongoClient)**, **WebSockets**, **Docker Compose**, and a **mobile-first Vanilla JS** web interface — plus a per-user **Personal AI Agent (`✨`)**. Operates locally over Wi-Fi or Ethernet with zero cloud messaging dependencies.
+
+> Full visual walkthrough & QA report: [docs/APPLICATION_GUIDE.md](docs/APPLICATION_GUIDE.md)
+
+---
+
+## Screenshots
+
+| Desktop Chat (Light) | Desktop Chat (Dark) |
+| :---: | :---: |
+| ![Desktop Chat Light](docs/screenshots/03_desktop_chat_light.png) | ![Desktop Chat Dark](docs/screenshots/04_desktop_chat_dark.png) |
+
+| Personal AI Assistant (Draft Ready) | Personal AI Approval Gate |
+| :---: | :---: |
+| ![AI Assistant Draft Ready](docs/screenshots/08_ai_chat_draft_ready.png) | ![AI Approval Gate](docs/screenshots/09_ai_chat_approval.png) |
+
+| Mobile Conversation List (`390x844`) | Mobile Chat View (`390x844`) | Mobile AI Drawer (`390x844`) |
+| :---: | :---: | :---: |
+| ![Mobile List](docs/screenshots/13_mobile_conv_list.png) | ![Mobile Chat](docs/screenshots/14_mobile_chat_view.png) | ![Mobile AI](docs/screenshots/15_mobile_ai_drawer.png) |
 
 ---
 
 ## Architecture Overview
 
 - **Modular Monolith** under `backend/app/`:
-  - `api/` — REST route handlers (`auth`, `users`, `conversations`, `messages`, `attachments`, `reactions`, `search`)
-  - `services/` — Business logic, authorization checks, receipt tracking, and background expiration cleanup
+  - `api/` — REST route handlers (`auth`, `users`, `conversations`, `messages`, `attachments`, `reactions`, `search`, `agent`)
+  - `services/` — Business logic, authorization checks, receipt tracking, Personal AI Agent orchestrator/managers (`services/agent/`), and background expiration & reminder workers
+  - `agent_tools/` — Controlled tool registry (`search_messages`, `summarize_conversation`, `get_unread_summary`, `find_contact`, `draft_message`, `send_message`, `search_attachments`, `read_attachment_text`, `create_reminder`, `list_tasks`, `save_memory`)
   - `repositories/` — MongoDB data access via Beanie + PyMongo async API (`AsyncMongoClient`, no Motor)
-  - `models/` — 8 MongoDB collections (`users`, `user_sessions`, `conversations`, `messages`, `message_states`, `message_reactions`, `message_receipts`, `attachments`) with explicit indexes
-  - `websocket/` — Single-process `WebSocketManager` supporting multiple devices per user, presence, typing indicators, offline sync, and client-acknowledged receipts
+  - `models/` — 8 core messaging collections (`users`, `user_sessions`, `conversations`, `messages`, `message_states`, `message_reactions`, `message_receipts`, `attachments`) + 6 per-user AI collections (`user_agents`, `agent_memories`, `agent_sessions`, `agent_tasks`, `agent_executions`, `agent_permissions`)
+  - `websocket/` — Single-process `WebSocketManager` supporting multiple devices per user, presence, typing indicators, offline sync, due-reminder alerts, and client-acknowledged receipts
 - **Frontend** under `frontend/`:
   - Mobile-first HTML5/CSS3/Vanilla JS (`index.html`, `login.html`), light/dark themes, responsive chat view + back navigation on Android Chrome
 - **Storage** under `storage/`:
@@ -66,16 +85,30 @@ A self-hosted, real-time, WhatsApp-inspired **LAN Messenger** built with **FastA
   brew services start mongodb-community
   ```
 
-### Option 2: MongoDB via Docker Compose
+### Option 2: Full Stack via Docker Compose (MongoDB + Backend)
+
+Make sure `.env` exists (copy `.env.example` to `.env` and set `SECRET_KEY` and optional `GROK_API_KEY`), then build and start all services:
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
 
-Verify MongoDB is healthy:
+Verify services are healthy:
 
 ```bash
 docker compose ps
+```
+
+To run only MongoDB in Docker while running FastAPI natively on the host:
+
+```bash
+docker compose up -d mongodb
+```
+
+Stop Docker services:
+
+```bash
+docker compose down
 ```
 
 ---
@@ -182,3 +215,15 @@ Tests use an isolated database (`lan_messenger_test`) and temporary storage dire
 ```
 
 (On Linux/macOS: `.venv/bin/python -m pytest backend/tests -v`)
+
+---
+
+## Personal AI Agent (Milestone 1)
+
+Every registered user receives an isolated Personal AI Assistant backed by 6 MongoDB collections (`user_agents`, `agent_memories`, `agent_sessions`, `agent_tasks`, `agent_executions`, `agent_permissions`):
+
+- **Supported Inference Providers (`AI_PROVIDER` in `.env`):**
+  - `grok` / `groq` (default): OpenAI-compatible chat/tool completions (`GROK_API_KEY`, `GROK_BASE_URL`, `GROK_MODEL`). Keys starting with `gsk_` auto-route to Groq (`https://api.groq.com/openai/v1`, e.g. `openai/gpt-oss-20b`); `xai-` keys route to xAI (`https://api.x.ai/v1`, e.g. `grok-3-mini`).
+  - `deterministic`: Built-in zero-LLM tool router (works without an API key for unread summaries, message/file search, reminders, and memories)
+- **Permissions & Approvals:** Sensitive actions such as `send_message` require explicit user approval (`POST /api/agent/executions/{id}/approve`) unless enabled in the assistant's Settings tab.
+- **Endpoints:** `/api/agent/chat`, `/api/agent/sessions`, `/api/agent/profile`, `/api/agent/settings`, `/api/agent/memories`, `/api/agent/tasks`, `/api/agent/executions`, `/api/agent/permissions`.
