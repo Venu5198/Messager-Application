@@ -23,6 +23,7 @@ storage/avatars/*
 !storage/avatars/.gitkeep
 data/*
 !data/.gitkeep
+certs/
 
 # OS / IDE
 .DS_Store

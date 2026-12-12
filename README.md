@@ -192,8 +192,15 @@ Edit `.env` and set a strong random `SECRET_KEY`.
 
    Make sure your Wi-Fi network profile in Windows is set to **Private**, not Public.
 3. **Open in Browser:**
-   - On the host computer: `http://localhost:8000` (or `http://127.0.0.1:8000`)
-   - On Android Chrome or another PC on the same Wi-Fi/LAN: `http://<HOST_LAN_IP>:8000` (for example, `http://192.168.1.100:8000`)
+   - On the host computer: `http://localhost:8000` (or `https://localhost:8443`)
+   - On Android Chrome or another PC on the same Wi-Fi/LAN:
+     - **HTTPS/WSS (Docker `https-proxy`, required for Android mic/camera/WebRTC):** `https://<HOST_LAN_IP>:8443` (accept the self-signed certificate prompt once via *Advanced -> Proceed*)
+     - **HTTP/WS:** `http://<HOST_LAN_IP>:8000`
+
+   If using Docker HTTPS on Windows, allow port `8443` in Windows Firewall too:
+   ```powershell
+   New-NetFirewallRule -DisplayName "LAN Messenger 8443" -Direction Inbound -LocalPort 8443 -Protocol TCP -Action Allow -Profile Private
+   ```
 
 ---
 

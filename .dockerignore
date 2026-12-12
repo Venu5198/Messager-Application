@@ -15,5 +15,6 @@ storage/voice/*
 !storage/voice/.gitkeep
 data/*
 !data/.gitkeep
+certs
 .vscode
 .idea
