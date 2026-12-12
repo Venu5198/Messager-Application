@@ -1,0 +1,75 @@
+"""Authentication and session Pydantic schemas."""
+
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class RegisterRequest(BaseModel):
+    """User registration payload."""
+
+    username: str = Field(..., min_length=3, max_length=32)
+    display_name: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=6, max_length=128)
+
+    @field_validator("username")
+    @classmethod
+    def validate_username(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if not cleaned or not all(ch.isalnum() or ch in "._-" for ch in cleaned):
+            raise ValueError("Username may only contain letters, numbers, '.', '_', and '-'")
+        return cleaned
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_display_name(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Display name cannot be blank")
+        return cleaned
+
+
+class LoginRequest(BaseModel):
+    """User login payload."""
+
+    username: str = Field(..., min_length=3, max_length=32)
+    password: str = Field(..., min_length=1, max_length=128)
+
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class UserSummary(BaseModel):
+    """Public user summary returned in API responses."""
+
+    id: str
+    username: str
+    display_name: str
+    avatar: Optional[str] = None
+    bio: Optional[str] = None
+    is_active: bool = True
+    is_online: bool = False
+    last_seen: datetime
+    created_at: datetime
+
+
+class AuthResponse(BaseModel):
+    """Response returned on successful login or registration."""
+
+    access_token: str
+    token_type: str = "bearer"
+    expires_at: datetime
+    user: UserSummary
+
+
+class SessionInfo(BaseModel):
+    """Active session metadata for session management."""
+
+    id: str
+    device_info: Optional[str] = None
+    created_at: datetime
+    expires_at: datetime
+    is_current: bool = False

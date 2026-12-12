@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — LAN Messenger</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/themes.css" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/responsive.css" />
+</head>
+<body class="auth-page">
+  <main class="auth-card" aria-labelledby="auth-heading">
+    <div class="auth-brand">
+      <img src="/assets/logo.svg" alt="LAN Messenger logo" />
+      <div>
+        <h1 id="auth-heading">LAN Messenger</h1>
+        <p class="auth-subtitle">Local network messaging — no internet required</p>
+      </div>
+      <button type="button" id="theme-toggle-btn" class="icon-btn" style="margin-left:auto" title="Toggle theme" aria-label="Toggle theme">🌙</button>
+    </div>
+
+    <div class="auth-tabs" role="tablist">
+      <button type="button" class="auth-tab active" data-tab="login" role="tab" aria-selected="true">Sign In</button>
+      <button type="button" class="auth-tab" data-tab="register" role="tab" aria-selected="false">Create Account</button>
+    </div>
+
+    <div id="auth-error" class="error-banner hidden" role="alert"></div>
+
+    <form id="login-form">
+      <div class="form-group">
+        <label for="login-username">Username</label>
+        <input id="login-username" class="input" type="text" autocomplete="username" required minlength="3" maxlength="32" placeholder="e.g. alex" />
+      </div>
+      <div class="form-group">
+        <label for="login-password">Password</label>
+        <input id="login-password" class="input" type="password" autocomplete="current-password" required placeholder="Enter password" />
+      </div>
+      <button type="submit" id="login-submit" class="btn btn-primary btn-full">Sign In</button>
+    </form>
+
+    <form id="register-form" class="hidden">
+      <div class="form-group">
+        <label for="reg-username">Username</label>
+        <input id="reg-username" class="input" type="text" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]+" placeholder="letters, numbers, ., _, -" />
+      </div>
+      <div class="form-group">
+        <label for="reg-display-name">Display Name</label>
+        <input id="reg-display-name" class="input" type="text" required minlength="1" maxlength="64" placeholder="Your name shown in chats" />
+      </div>
+      <div class="form-group">
+        <label for="reg-password">Password</label>
+        <input id="reg-password" class="input" type="password" autocomplete="new-password" required minlength="6" maxlength="128" placeholder="At least 6 characters" />
+      </div>
+      <button type="submit" id="register-submit" class="btn btn-primary btn-full">Create Account</button>
+    </form>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/auth.js"></script>
+</body>
+</html>

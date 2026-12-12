@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>LAN Messenger</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/themes.css" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/responsive.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" aria-label="Conversations">
+      <header class="sidebar-header">
+        <button type="button" id="profile-btn" class="user-pill" title="Profile &amp; sessions">
+          <span id="my-avatar" class="avatar sm">?</span>
+          <span class="user-pill-meta">
+            <span id="my-display-name" class="user-pill-name">Loading...</span>
+            <span class="connection-status">
+              <span id="ws-dot" class="status-dot"></span>
+              <span id="ws-label">Connecting</span>
+            </span>
+          </span>
+        </button>
+        <div class="sidebar-actions">
+          <button type="button" id="starred-btn" class="icon-btn" title="Starred messages" aria-label="Starred messages">★</button>
+          <button type="button" id="global-search-btn" class="icon-btn" title="Search messages" aria-label="Search messages">🔍</button>
+          <button type="button" id="new-chat-btn" class="icon-btn" title="New conversation" aria-label="New conversation">＋</button>
+          <button type="button" id="theme-btn" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme">🌙</button>
+        </div>
+      </header>
+
+      <div class="sidebar-search">
+        <input id="sidebar-filter" class="input" type="search" placeholder="Filter conversations..." aria-label="Filter conversations" />
+      </div>
+
+      <div id="conversation-list" class="conversation-list" role="list">
+        <div class="muted-state">Loading conversations...</div>
+      </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <main class="chat-pane" aria-label="Chat window">
+      <div id="empty-chat" class="empty-chat">
+        <img src="/assets/logo.svg" alt="" width="64" height="64" />
+        <h2>LAN Messenger</h2>
+        <p>Select a conversation or start a new private or group chat on your local network.</p>
+        <button type="button" id="empty-new-chat-btn" class="btn btn-primary">Start New Chat</button>
+      </div>
+
+      <section id="chat-active" class="chat-active hidden">
+        <header class="chat-header">
+          <div class="chat-header-left">
+            <button type="button" id="mobile-back-btn" class="icon-btn mobile-back-btn" aria-label="Back to conversations">←</button>
+            <div id="chat-avatar" class="avatar sm">?</div>
+            <div id="chat-header-info" class="chat-header-info" title="Conversation info">
+              <div id="chat-title" class="chat-header-title">Conversation</div>
+              <div id="chat-subtitle" class="chat-header-subtitle">Status</div>
+            </div>
+          </div>
+          <div class="chat-header-actions">
+            <button type="button" id="chat-search-btn" class="icon-btn" title="Search in chat" aria-label="Search in chat">🔍</button>
+            <button type="button" id="chat-pinned-btn" class="icon-btn" title="Pinned messages" aria-label="Pinned messages">📌</button>
+            <button type="button" id="chat-unread-btn" class="icon-btn" title="Mark as unread" aria-label="Mark as unread">●</button>
+            <button type="button" id="chat-info-btn" class="icon-btn" title="Conversation info &amp; settings" aria-label="Conversation info">ℹ</button>
+          </div>
+        </header>
+
+        <div id="pinned-bar" class="pinned-bar hidden">
+          <div id="pinned-bar-content" class="pinned-bar-content">
+            <div class="pinned-label">Pinned Message</div>
+            <div id="pinned-bar-text" class="pinned-text"></div>
+          </div>
+          <button type="button" id="pinned-bar-open" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">View all</button>
+        </div>
+
+        <div id="messages-scroll" class="messages-scroll" role="log" aria-live="polite">
+          <div id="load-older-wrap" class="load-older-wrap hidden">
+            <button type="button" id="load-older-btn" class="btn btn-secondary">Load older messages</button>
+          </div>
+          <div id="messages-list"></div>
+        </div>
+
+        <div id="reply-banner" class="composer-banner hidden">
+          <div>
+            <strong id="reply-banner-title">Replying to</strong>
+            <div id="reply-banner-text" class="conv-preview"></div>
+          </div>
+          <button type="button" id="cancel-reply-btn" class="icon-btn" aria-label="Cancel reply or edit">✕</button>
+        </div>
+
+        <div id="pending-attachments" class="pending-attachments hidden"></div>
+
+        <footer class="composer">
+          <input id="file-input" type="file" multiple class="hidden" />
+          <button type="button" id="attach-btn" class="icon-btn" title="Attach file or image" aria-label="Attach file">📎</button>
+          <button type="button" id="voice-btn" class="icon-btn" title="Record voice message" aria-label="Record voice message">🎤</button>
+
+          <textarea id="message-input" class="composer-textarea" rows="1" placeholder="Type a message..." aria-label="Message input"></textarea>
+
+          <div id="voice-bar" class="voice-bar hidden">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span id="voice-rec-dot" class="voice-rec-dot"></span>
+              <span id="voice-timer">00:00</span>
+            </div>
+            <audio id="voice-preview-audio" controls class="hidden" style="height:32px;max-width:170px;"></audio>
+            <div style="display:flex;gap:4px;">
+              <button type="button" id="voice-stop-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;">Stop</button>
+              <button type="button" id="voice-cancel-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;">Cancel</button>
+            </div>
+          </div>
+
+          <button type="button" id="send-btn" class="btn btn-primary" aria-label="Send message">Send</button>
+        </footer>
+      </section>
+    </main>
+
+    <!-- Right Contextual Panel (Search / Info / Pinned / Starred) -->
+    <aside id="side-panel" class="side-panel hidden" aria-label="Details panel">
+      <header class="side-panel-header">
+        <h3 id="side-panel-title" style="margin:0;font-size:1rem;">Details</h3>
+        <button type="button" id="side-panel-close" class="icon-btn" aria-label="Close panel">✕</button>
+      </header>
+      <div id="side-panel-body" class="side-panel-body"></div>
+    </aside>
+  </div>
+
+  <!-- Message Context Menu -->
+  <div id="context-menu" class="context-menu hidden" role="menu"></div>
+
+  <!-- Modal Container -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="modal-card" class="modal-card"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="assertive"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/notifications.js"></script>
+  <script src="/js/websocket.js"></script>
+  <script src="/js/attachments.js"></script>
+  <script src="/js/voice.js"></script>
+  <script src="/js/message-actions.js"></script>
+  <script src="/js/chat.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

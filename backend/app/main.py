@@ -1,0 +1,132 @@
+"""FastAPI application factory, lifespan management, background cleanup, and static frontend."""
+
+import asyncio
+import contextlib
+import logging
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
+from fastapi import FastAPI, WebSocket
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from backend.app.api import auth, attachments, conversations, messages, reactions, search, users
+from backend.app.config import get_settings
+from backend.app.database.mongodb import db_manager
+from backend.app.services.attachment_service import AttachmentService
+from backend.app.services.message_service import MessageService
+from backend.app.websocket.handlers import handle_websocket_connection
+from backend.app.websocket.manager import ws_manager
+
+
+def configure_logging(level_name: str) -> None:
+    """Configure structured logging without leaking secrets."""
+    level = getattr(logging, level_name.upper(), logging.INFO)
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    )
+
+
+async def _expiration_cleanup_loop(stop_event: asyncio.Event, interval_seconds: int) -> None:
+    """Periodically clean up expired disappearing messages and broadcast expiration events."""
+    logger = logging.getLogger("backend.app.expiration")
+    msg_service = MessageService()
+    while not stop_event.is_set():
+        try:
+            removed = await msg_service.cleanup_expired_messages()
+            if removed:
+                logger.info("Expired and cleaned up %d disappearing message(s)", removed)
+        except Exception as exc:
+            logger.warning("Expiration cleanup iteration error: %s", exc)
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+        except asyncio.TimeoutError:
+            continue
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Connect MongoDB, ensure storage directories, run expiration loop, and shut down cleanly."""
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    logger = logging.getLogger("backend.app.main")
+
+    AttachmentService().ensure_storage_dirs()
+    await db_manager.connect(settings)
+    logger.info("Connected to MongoDB database '%s'", settings.mongodb_database)
+
+    stop_event = asyncio.Event()
+    cleanup_task = asyncio.create_task(
+        _expiration_cleanup_loop(stop_event, settings.expiration_cleanup_interval_seconds)
+    )
+    try:
+        yield
+    finally:
+        stop_event.set()
+        cleanup_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await cleanup_task
+        await db_manager.disconnect()
+        logger.info("Shutdown complete")
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application instance."""
+    settings = get_settings()
+    app = FastAPI(title=settings.app_name, version="1.0.0", lifespan=lifespan)
+
+    origins = settings.cors_origin_list
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=(origins != ["*"]),
+            allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
+
+    # API routers (register search & starred before /{message_id} dynamic routes!)
+    app.include_router(auth.router)
+    app.include_router(users.router)
+    app.include_router(conversations.router)
+    app.include_router(search.router)
+    app.include_router(messages.router)
+    app.include_router(reactions.router)
+    app.include_router(attachments.router)
+
+    @app.get("/api/health", tags=["health"])
+    async def health_check() -> dict[str, object]:
+        mongo_ok = await db_manager.ping()
+        return {
+            "status": "ok" if mongo_ok else "degraded",
+            "mongodb": "connected" if mongo_ok else "disconnected",
+            "active_ws_connections": ws_manager.connection_count(),
+            "online_users": len(ws_manager.online_user_ids()),
+        }
+
+    @app.websocket("/ws")
+    async def websocket_endpoint(websocket: WebSocket) -> None:
+        await handle_websocket_connection(websocket)
+
+    frontend_dir = settings.frontend_dir
+    if frontend_dir.is_dir():
+        for subdir in ("css", "js", "assets"):
+            subpath = frontend_dir / subdir
+            if subpath.is_dir():
+                app.mount(f"/{subdir}", StaticFiles(directory=str(subpath)), name=f"frontend_{subdir}")
+
+        @app.get("/", include_in_schema=False)
+        async def serve_index() -> FileResponse:
+            return FileResponse(str(frontend_dir / "index.html"))
+
+        @app.get("/login", include_in_schema=False)
+        @app.get("/login.html", include_in_schema=False)
+        async def serve_login() -> FileResponse:
+            return FileResponse(str(frontend_dir / "login.html"))
+
+    return app
+
+
+app = create_app()

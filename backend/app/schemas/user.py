@@ -1,0 +1,23 @@
+"""User profile schemas."""
+
+from typing import Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class UpdateProfileRequest(BaseModel):
+    """Editable profile fields for the authenticated user."""
+
+    display_name: Optional[str] = Field(default=None, min_length=1, max_length=64)
+    avatar: Optional[str] = Field(default=None, max_length=128)
+    bio: Optional[str] = Field(default=None, max_length=200)
+
+    @field_validator("display_name")
+    @classmethod
+    def clean_display_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Display name cannot be empty")
+        return cleaned

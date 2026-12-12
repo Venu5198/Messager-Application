@@ -1,0 +1,132 @@
+/* REST API client, token management, and shared formatting helpers */
+window.LanApp = window.LanApp || {};
+
+(function (ns) {
+  const TOKEN_KEY = "lan_messenger_token";
+  const THEME_KEY = "lan_messenger_theme";
+
+  function getToken() {
+    return localStorage.getItem(TOKEN_KEY);
+  }
+
+  function setToken(token) {
+    if (token) {
+      localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+    }
+  }
+
+  function getTheme() {
+    return localStorage.getItem(THEME_KEY) || "light";
+  }
+
+  function applyTheme(theme) {
+    const resolved = theme === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", resolved);
+    localStorage.setItem(THEME_KEY, resolved);
+    const btn = document.getElementById("theme-btn") || document.getElementById("theme-toggle-btn");
+    if (btn) {
+      btn.textContent = resolved === "dark" ? "☀️" : "🌙";
+    }
+  }
+
+  function toggleTheme() {
+    applyTheme(getTheme() === "dark" ? "light" : "dark");
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function initials(name) {
+    const parts = String(name || "?").trim().split(/\s+/);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function formatTime(isoString) {
+    if (!isoString) return "";
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function formatDateTime(isoString) {
+    if (!isoString) return "—";
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function formatBytes(bytes) {
+    if (!Number.isFinite(bytes)) return "0 B";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  async function request(path, options = {}) {
+    const headers = Object.assign({}, options.headers || {});
+    const token = getToken();
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+    if (options.body && !(options.body instanceof FormData) && !headers["Content-Type"]) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    const res = await fetch(path, {
+      method: options.method || "GET",
+      headers,
+      body:
+        options.body && !(options.body instanceof FormData) && typeof options.body !== "string"
+          ? JSON.stringify(options.body)
+          : options.body,
+      credentials: "same-origin",
+    });
+
+    if (res.status === 401 && !options.skipAuthRedirect) {
+      setToken(null);
+      if (!window.location.pathname.startsWith("/login")) {
+        window.location.href = "/login";
+      }
+    }
+
+    const contentType = res.headers.get("content-type") || "";
+    const data = contentType.includes("application/json") ? await res.json() : await res.text();
+    if (!res.ok) {
+      const detail =
+        (data && typeof data === "object" && (data.detail || data.message)) ||
+        (typeof data === "string" && data) ||
+        `Request failed (${res.status})`;
+      const err = new Error(Array.isArray(detail) ? detail.map((d) => d.msg || d).join(", ") : detail);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  ns.api = {
+    getToken,
+    setToken,
+    getTheme,
+    applyTheme,
+    toggleTheme,
+    escapeHtml,
+    initials,
+    formatTime,
+    formatDateTime,
+    formatBytes,
+    request,
+    get: (path, opts) => request(path, Object.assign({ method: "GET" }, opts)),
+    post: (path, body, opts) => request(path, Object.assign({ method: "POST", body }, opts)),
+    patch: (path, body, opts) => request(path, Object.assign({ method: "PATCH", body }, opts)),
+    del: (path, opts) => request(path, Object.assign({ method: "DELETE" }, opts)),
+  };
+})(window.LanApp);

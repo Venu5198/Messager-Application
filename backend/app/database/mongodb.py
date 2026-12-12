@@ -1,0 +1,68 @@
+"""Async MongoDB connection and Beanie ODM initialization using PyMongo AsyncMongoClient."""
+
+from typing import Optional
+
+from beanie import init_beanie
+from pymongo import AsyncMongoClient
+from pymongo.asynchronous.database import AsyncDatabase
+
+from backend.app.config import Settings
+from backend.app.models.attachment import Attachment
+from backend.app.models.conversation import Conversation
+from backend.app.models.message import Message
+from backend.app.models.message_state import MessageState
+from backend.app.models.reaction import MessageReaction
+from backend.app.models.receipt import MessageReceipt
+from backend.app.models.user import User
+from backend.app.models.user_session import UserSession
+
+DOCUMENT_MODELS = [
+    User,
+    UserSession,
+    Conversation,
+    Message,
+    MessageState,
+    MessageReaction,
+    MessageReceipt,
+    Attachment,
+]
+
+
+class MongoDatabaseManager:
+    """Manages the PyMongo AsyncMongoClient lifecycle and Beanie initialization."""
+
+    def __init__(self) -> None:
+        self.client: Optional[AsyncMongoClient] = None
+        self.database: Optional[AsyncDatabase] = None
+
+    async def connect(self, settings: Settings) -> AsyncDatabase:
+        """Connect to MongoDB and initialize Beanie models and indexes."""
+        self.client = AsyncMongoClient(
+            settings.mongodb_url,
+            serverSelectionTimeoutMS=5000,
+            tz_aware=True,
+        )
+        self.database = self.client[settings.mongodb_database]
+        await self.database.command("ping")
+        await init_beanie(database=self.database, document_models=DOCUMENT_MODELS)
+        return self.database
+
+    async def ping(self) -> bool:
+        """Return True if MongoDB responds to ping."""
+        if self.database is None:
+            return False
+        try:
+            await self.database.command("ping")
+            return True
+        except Exception:
+            return False
+
+    async def disconnect(self) -> None:
+        """Close the async MongoDB client cleanly."""
+        if self.client is not None:
+            await self.client.close()
+            self.client = None
+            self.database = None
+
+
+db_manager = MongoDatabaseManager()

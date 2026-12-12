@@ -1,0 +1,1038 @@
+/* Core chat state, rendering, search, pinned/starred panels, and real-time sync */
+window.LanApp = window.LanApp || {};
+
+(function (ns) {
+  let currentUser = null;
+  let allUsers = [];
+  let conversations = [];
+  let activeConversationId = null;
+  const messagesByConv = new Map();
+  const cursorByConv = new Map();
+  const hasMoreByConv = new Map();
+  const typingByConv = new Map(); // convId -> Set(userId)
+
+  let replyTarget = null;
+  let editTarget = null;
+  let typingTimeout = null;
+  let isTypingSent = false;
+
+  function setCurrentUser(u) {
+    currentUser = u;
+  }
+
+  function getCurrentUser() {
+    return currentUser;
+  }
+
+  function setUsers(list) {
+    allUsers = list;
+  }
+
+  function getUsers() {
+    return allUsers;
+  }
+
+  function getConversations() {
+    return conversations;
+  }
+
+  function getActiveConversation() {
+    return conversations.find((c) => c.id === activeConversationId) || null;
+  }
+
+  function getConversationTitle(conv) {
+    if (conv.type === "group") return conv.name || "Unnamed Group";
+    const other = conv.members.find((m) => m.user.id !== currentUser.id);
+    return other ? other.user.display_name : "Direct Chat";
+  }
+
+  function getOtherPrivateMember(conv) {
+    if (conv.type !== "private") return null;
+    const entry = conv.members.find((m) => m.user.id !== currentUser.id);
+    return entry ? entry.user : null;
+  }
+
+  function setConversations(list) {
+    conversations = list;
+    renderConversationList();
+    if (activeConversationId) renderChatHeader();
+  }
+
+  function upsertConversation(conv) {
+    const idx = conversations.findIndex((c) => c.id === conv.id);
+    if (idx >= 0) {
+      conversations[idx] = conv;
+    } else {
+      conversations.unshift(conv);
+    }
+    conversations.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+    renderConversationList();
+    if (conv.id === activeConversationId) renderChatHeader();
+  }
+
+  function renderConversationList() {
+    const listEl = document.getElementById("conversation-list");
+    const filterText = (document.getElementById("sidebar-filter")?.value || "").trim().toLowerCase();
+    const filtered = conversations.filter((c) => getConversationTitle(c).toLowerCase().includes(filterText));
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `<div class="muted-state">${
+        conversations.length === 0 ? "No conversations yet. Click ＋ to start chatting." : "No matching conversations."
+      }</div>`;
+      return;
+    }
+
+    listEl.innerHTML = "";
+    filtered.forEach((conv) => {
+      const title = getConversationTitle(conv);
+      const other = getOtherPrivateMember(conv);
+      const isOnline = other ? other.is_online : false;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "conv-item" + (conv.id === activeConversationId ? " active" : "");
+      btn.innerHTML = `
+        <span class="avatar">
+          ${ns.api.escapeHtml(ns.api.initials(title))}
+          ${isOnline ? '<span class="avatar-online" title="Online"></span>' : ""}
+        </span>
+        <span class="conv-body">
+          <span class="conv-top">
+            <span class="conv-title">${ns.api.escapeHtml(title)}</span>
+            <span class="conv-time">${ns.api.escapeHtml(ns.api.formatTime(conv.last_message_at || conv.updated_at))}</span>
+          </span>
+          <span class="conv-bottom">
+            <span class="conv-preview">${ns.api.escapeHtml(conv.last_message_preview || (conv.type === "group" ? `${conv.members.length} members` : "Start a conversation"))}</span>
+            ${conv.unread_count > 0 ? `<span class="unread-badge">${conv.unread_count}</span>` : ""}
+          </span>
+        </span>
+      `;
+      btn.addEventListener("click", () => selectConversation(conv.id));
+      listEl.appendChild(btn);
+    });
+  }
+
+  function renderChatHeader() {
+    const conv = getActiveConversation();
+    if (!conv) return;
+    const title = getConversationTitle(conv);
+    document.getElementById("chat-title").textContent = title;
+    document.getElementById("chat-avatar").textContent = ns.api.initials(title);
+
+    const typingSet = typingByConv.get(conv.id);
+    if (typingSet && typingSet.size > 0) {
+      const names = Array.from(typingSet)
+        .map((uid) => {
+          const m = conv.members.find((x) => x.user.id === uid);
+          return m ? m.user.display_name : "Someone";
+        })
+        .join(", ");
+      document.getElementById("chat-subtitle").textContent = `${names} typing...`;
+      return;
+    }
+
+    if (conv.type === "private") {
+      const other = getOtherPrivateMember(conv);
+      if (other) {
+        document.getElementById("chat-subtitle").textContent = other.is_online
+          ? "Online"
+          : `Last seen ${ns.api.formatDateTime(other.last_seen)}`;
+      }
+    } else {
+      const onlineCount = conv.members.filter((m) => m.user.id !== currentUser.id && m.user.is_online).length;
+      const dis = conv.disappearing_seconds ? ` · ⏱ ${conv.disappearing_seconds}s` : "";
+      document.getElementById("chat-subtitle").textContent = `${conv.members.length} members (${onlineCount} online)${dis}`;
+    }
+  }
+
+  async function refreshPinnedBar(convId) {
+    const bar = document.getElementById("pinned-bar");
+    const textEl = document.getElementById("pinned-bar-text");
+    try {
+      const pinned = await ns.api.get(`/api/conversations/${convId}/pinned`);
+      if (convId !== activeConversationId) return;
+      if (pinned.length === 0) {
+        bar.classList.add("hidden");
+        return;
+      }
+      bar.classList.remove("hidden");
+      const top = pinned[0];
+      textEl.textContent = `${top.sender_name}: ${top.content || `[${top.message_type}]`}`;
+      document.getElementById("pinned-bar-content").onclick = () => scrollToMessage(top.id);
+    } catch (_) {
+      bar.classList.add("hidden");
+    }
+  }
+
+  async function selectConversation(convId) {
+    activeConversationId = convId;
+    setReplyTarget(null);
+    setEditTarget(null);
+    ns.attachments.clearPending();
+    ns.voice.reset();
+
+    document.getElementById("empty-chat").classList.add("hidden");
+    document.getElementById("chat-active").classList.remove("hidden");
+    document.getElementById("app-shell").classList.add("mobile-chat-open");
+
+    renderConversationList();
+    renderChatHeader();
+    ns.ws.send("conversation.active", { conversation_id: convId });
+
+    await loadInitialMessages(convId);
+    await refreshPinnedBar(convId);
+    await acknowledgeVisibleRead(convId);
+  }
+
+  function closeMobileChat() {
+    activeConversationId = null;
+    document.getElementById("app-shell").classList.remove("mobile-chat-open");
+    ns.ws.send("conversation.active", { conversation_id: null });
+    renderConversationList();
+  }
+
+  async function loadInitialMessages(convId) {
+    const listEl = document.getElementById("messages-list");
+    listEl.innerHTML = `<div class="muted-state">Loading messages...</div>`;
+    try {
+      const page = await ns.api.get(`/api/conversations/${convId}/messages?limit=30`);
+      messagesByConv.set(convId, page.items);
+      cursorByConv.set(convId, page.next_cursor);
+      hasMoreByConv.set(convId, page.has_more);
+      renderMessages(convId, true);
+      // Acknowledge delivery for any loaded messages from others
+      const incomingIds = page.items.filter((m) => m.sender_id !== currentUser.id).map((m) => m.id);
+      if (incomingIds.length > 0) {
+        ns.ws.send("message.delivered", { message_ids: incomingIds });
+      }
+    } catch (err) {
+      listEl.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  async function loadOlderMessages() {
+    const convId = activeConversationId;
+    const cursor = cursorByConv.get(convId);
+    if (!convId || !cursor) return;
+    const scrollEl = document.getElementById("messages-scroll");
+    const prevHeight = scrollEl.scrollHeight;
+    try {
+      const page = await ns.api.get(`/api/conversations/${convId}/messages?before=${encodeURIComponent(cursor)}&limit=30`);
+      const existing = messagesByConv.get(convId) || [];
+      const seen = new Set(existing.map((m) => m.id));
+      const merged = [...page.items.filter((m) => !seen.has(m.id)), ...existing];
+      messagesByConv.set(convId, merged);
+      cursorByConv.set(convId, page.next_cursor);
+      hasMoreByConv.set(convId, page.has_more);
+      renderMessages(convId, false);
+      scrollEl.scrollTop = scrollEl.scrollHeight - prevHeight;
+    } catch (err) {
+      ns.notify.toast(err.message, "error");
+    }
+  }
+
+  async function acknowledgeVisibleRead(convId) {
+    const msgs = messagesByConv.get(convId) || [];
+    const lastId = msgs.length > 0 ? msgs[msgs.length - 1].id : null;
+    try {
+      const updated = await ns.api.post(`/api/conversations/${convId}/read`, {
+        last_read_message_id: lastId,
+      });
+      upsertConversation(updated);
+      ns.ws.send("message.read", { conversation_id: convId, last_read_message_id: lastId });
+    } catch (_) {}
+  }
+
+  function renderTick(status) {
+    if (status === "read") return `<span class="message-tick read" title="Read">✓✓</span>`;
+    if (status === "delivered") return `<span class="message-tick" title="Delivered">✓✓</span>`;
+    return `<span class="message-tick" title="Sent">✓</span>`;
+  }
+
+  function renderMessages(convId, scrollToBottom) {
+    if (convId !== activeConversationId) return;
+    const conv = getActiveConversation();
+    const listEl = document.getElementById("messages-list");
+    const olderWrap = document.getElementById("load-older-wrap");
+    olderWrap.classList.toggle("hidden", !hasMoreByConv.get(convId));
+
+    const msgs = messagesByConv.get(convId) || [];
+    if (msgs.length === 0) {
+      listEl.innerHTML = `<div class="muted-state">No messages yet. Say hello!</div>`;
+      return;
+    }
+
+    listEl.innerHTML = "";
+    msgs.forEach((msg) => {
+      const isMine = msg.sender_id === currentUser.id;
+      const row = document.createElement("div");
+      row.className = "message-row " + (isMine ? "outgoing" : "incoming");
+      row.dataset.messageId = msg.id;
+
+      const bubble = document.createElement("div");
+      bubble.className = "message-bubble";
+
+      if (conv && conv.type === "group" && !isMine) {
+        const senderEl = document.createElement("div");
+        senderEl.className = "message-sender";
+        senderEl.textContent = msg.sender_name;
+        bubble.appendChild(senderEl);
+      }
+
+      if (msg.forwarded_from_id && !msg.deleted_at) {
+        const fwd = document.createElement("div");
+        fwd.className = "forwarded-tag";
+        fwd.textContent = msg.forwarded_from_sender_name
+          ? `Forwarded · Originally from ${msg.forwarded_from_sender_name}`
+          : "Forwarded";
+        bubble.appendChild(fwd);
+      }
+
+      if (msg.reply_preview && !msg.deleted_at) {
+        const q = document.createElement("div");
+        q.className = "reply-quote";
+        q.innerHTML = `
+          <div class="reply-quote-sender">${ns.api.escapeHtml(msg.reply_preview.sender_name)}</div>
+          <div class="reply-quote-text">${ns.api.escapeHtml(msg.reply_preview.content)}</div>
+        `;
+        q.addEventListener("click", () => scrollToMessage(msg.reply_preview.id));
+        bubble.appendChild(q);
+      }
+
+      if (msg.deleted_at) {
+        const delEl = document.createElement("div");
+        delEl.className = "message-text message-deleted";
+        delEl.textContent = msg.content;
+        bubble.appendChild(delEl);
+      } else {
+        if (msg.content) {
+          const textEl = document.createElement("div");
+          textEl.className = "message-text";
+          textEl.textContent = msg.content;
+          bubble.appendChild(textEl);
+        }
+        if (msg.attachments && msg.attachments.length > 0) {
+          const attWrap = document.createElement("div");
+          attWrap.className = "message-attachments";
+          msg.attachments.forEach((att) => attWrap.appendChild(ns.attachments.renderAttachmentElement(att)));
+          bubble.appendChild(attWrap);
+        }
+      }
+
+      const footer = document.createElement("div");
+      footer.className = "message-footer";
+      const badges = [];
+      if (msg.is_pinned) badges.push("📌");
+      if (msg.is_starred) badges.push("★");
+      if (msg.expires_at) badges.push("⏱");
+      if (msg.edited_at && !msg.deleted_at) badges.push("edited");
+      footer.innerHTML = `
+        <span>${badges.join(" ")}</span>
+        <span>${ns.api.escapeHtml(ns.api.formatTime(msg.created_at))}</span>
+        ${isMine ? renderTick(msg.status) : ""}
+      `;
+      bubble.appendChild(footer);
+
+      const trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "message-actions-trigger";
+      trigger.textContent = "▾";
+      trigger.setAttribute("aria-label", "Message actions");
+      trigger.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const rect = trigger.getBoundingClientRect();
+        ns.actions.openContextMenu(msg, conv, currentUser, rect.left, rect.bottom + 4);
+      });
+      bubble.appendChild(trigger);
+
+      bubble.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        ns.actions.openContextMenu(msg, conv, currentUser, e.clientX, e.clientY);
+      });
+
+      row.appendChild(bubble);
+
+      if (msg.reactions && msg.reactions.length > 0 && !msg.deleted_at) {
+        const rBar = document.createElement("div");
+        rBar.className = "reactions-bar";
+        msg.reactions.forEach((r) => {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "reaction-chip" + (r.reacted_by_me ? " mine" : "");
+          chip.textContent = `${r.emoji} ${r.count}`;
+          chip.addEventListener("click", async () => {
+            try {
+              if (r.reacted_by_me) {
+                await ns.api.del(`/api/messages/${msg.id}/reactions`);
+              } else {
+                await ns.api.post(`/api/messages/${msg.id}/reactions`, { emoji: r.emoji });
+              }
+            } catch (err) {
+              ns.notify.toast(err.message, "error");
+            }
+          });
+          rBar.appendChild(chip);
+        });
+        row.appendChild(rBar);
+      }
+
+      listEl.appendChild(row);
+    });
+
+    if (scrollToBottom) {
+      const scrollEl = document.getElementById("messages-scroll");
+      scrollEl.scrollTop = scrollEl.scrollHeight;
+    }
+  }
+
+  function scrollToMessage(messageId) {
+    const row = document.querySelector(`.message-row[data-message-id="${messageId}"]`);
+    if (!row) {
+      ns.notify.toast("Original message is outside loaded history; load older messages to view it.", "info");
+      return;
+    }
+    row.scrollIntoView({ behavior: "smooth", block: "center" });
+    const bubble = row.querySelector(".message-bubble");
+    if (bubble) {
+      bubble.classList.add("highlight");
+      setTimeout(() => bubble.classList.remove("highlight"), 1800);
+    }
+  }
+
+  function upsertMessageLocally(msg) {
+    const list = messagesByConv.get(msg.conversation_id) || [];
+    const idx = list.findIndex((m) => m.id === msg.id);
+    if (idx >= 0) {
+      // Preserve local per-user star state on shared broadcast updates unless explicitly overridden
+      const prevStar = list[idx].is_starred;
+      list[idx] = Object.assign({}, msg, { is_starred: msg.is_starred || prevStar });
+    } else {
+      list.push(msg);
+      list.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    }
+    messagesByConv.set(msg.conversation_id, list);
+    if (msg.conversation_id === activeConversationId) {
+      renderMessages(msg.conversation_id, idx < 0);
+    }
+  }
+
+  function removeMessageLocally(convId, messageId) {
+    const list = messagesByConv.get(convId);
+    if (!list) return;
+    messagesByConv.set(
+      convId,
+      list.filter((m) => m.id !== messageId)
+    );
+    if (convId === activeConversationId) renderMessages(convId, false);
+  }
+
+  function updateLocalStar(messageId, isStarred) {
+    messagesByConv.forEach((list, cid) => {
+      const target = list.find((m) => m.id === messageId);
+      if (target) {
+        target.is_starred = isStarred;
+        if (cid === activeConversationId) renderMessages(cid, false);
+      }
+    });
+  }
+
+  function setReplyTarget(msg) {
+    editTarget = null;
+    replyTarget = msg;
+    const banner = document.getElementById("reply-banner");
+    if (!msg) {
+      banner.classList.add("hidden");
+      return;
+    }
+    document.getElementById("reply-banner-title").textContent = `Replying to ${msg.sender_name}`;
+    document.getElementById("reply-banner-text").textContent = msg.content || `[${msg.message_type}]`;
+    banner.classList.remove("hidden");
+    document.getElementById("message-input").focus();
+  }
+
+  function setEditTarget(msg) {
+    replyTarget = null;
+    editTarget = msg;
+    const banner = document.getElementById("reply-banner");
+    const input = document.getElementById("message-input");
+    if (!msg) {
+      banner.classList.add("hidden");
+      return;
+    }
+    document.getElementById("reply-banner-title").textContent = "Editing message";
+    document.getElementById("reply-banner-text").textContent = msg.content;
+    banner.classList.remove("hidden");
+    input.value = msg.content;
+    input.focus();
+  }
+
+  async function sendCurrentMessage() {
+    if (!activeConversationId) return;
+    const input = document.getElementById("message-input");
+
+    if (ns.voice.isRecording()) {
+      ns.voice.stopRecording();
+      return;
+    }
+
+    if (ns.voice.hasPendingVoice()) {
+      try {
+        const att = await ns.voice.uploadAndConsumeVoice(activeConversationId);
+        if (att) {
+          const msg = await ns.api.post(`/api/conversations/${activeConversationId}/messages`, {
+            content: "",
+            message_type: "voice",
+            reply_to_id: replyTarget ? replyTarget.id : null,
+            attachment_ids: [att.id],
+          });
+          setReplyTarget(null);
+          upsertMessageLocally(msg);
+        }
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+      return;
+    }
+
+    const content = input.value.trim();
+    if (editTarget) {
+      if (!content) {
+        ns.notify.toast("Edited message cannot be empty", "error");
+        return;
+      }
+      try {
+        const updated = await ns.api.patch(`/api/messages/${editTarget.id}`, { content });
+        upsertMessageLocally(updated);
+        input.value = "";
+        setEditTarget(null);
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+      return;
+    }
+
+    const pending = ns.attachments.getPending();
+    if (!content && pending.length === 0) return;
+
+    const attachmentIds = pending.map((a) => a.id);
+    const msgType = attachmentIds.length > 0 ? "media" : "text";
+    try {
+      const msg = await ns.api.post(`/api/conversations/${activeConversationId}/messages`, {
+        content,
+        message_type: msgType,
+        reply_to_id: replyTarget ? replyTarget.id : null,
+        attachment_ids: attachmentIds,
+      });
+      input.value = "";
+      input.style.height = "auto";
+      setReplyTarget(null);
+      ns.attachments.clearPending();
+      upsertMessageLocally(msg);
+      if (isTypingSent) {
+        isTypingSent = false;
+        ns.ws.send("typing.stopped", { conversation_id: activeConversationId });
+      }
+    } catch (err) {
+      ns.notify.toast(err.message, "error");
+    }
+  }
+
+  function handleTypingInput() {
+    if (!activeConversationId) return;
+    if (!isTypingSent) {
+      isTypingSent = true;
+      ns.ws.send("typing.started", { conversation_id: activeConversationId });
+    }
+    if (typingTimeout) clearTimeout(typingTimeout);
+    typingTimeout = setTimeout(() => {
+      if (isTypingSent && activeConversationId) {
+        isTypingSent = false;
+        ns.ws.send("typing.stopped", { conversation_id: activeConversationId });
+      }
+    }, 2200);
+  }
+
+  // Side Panels: Search, Pinned, Starred, Conversation Info
+  function openSidePanel(title, renderFn) {
+    const panel = document.getElementById("side-panel");
+    document.getElementById("side-panel-title").textContent = title;
+    const body = document.getElementById("side-panel-body");
+    body.innerHTML = "";
+    panel.classList.remove("hidden");
+    renderFn(body);
+  }
+
+  function closeSidePanel() {
+    document.getElementById("side-panel").classList.add("hidden");
+  }
+
+  function openSearchPanel(scopeConversationId = null) {
+    openSidePanel(scopeConversationId ? "Search in Chat" : "Search Messages", (body) => {
+      body.innerHTML = `
+        <form id="search-form" style="display:flex;flex-direction:column;gap:8px;">
+          <input id="search-q" class="input" type="search" required placeholder="Search message text..." />
+          <select id="search-sender" class="input">
+            <option value="">Any sender</option>
+          </select>
+          <button type="submit" class="btn btn-primary">Search</button>
+        </form>
+        <div id="search-results" class="list-scroll" style="max-height:none;"></div>
+      `;
+      const senderSelect = document.getElementById("search-sender");
+      const participants = [currentUser, ...allUsers];
+      participants.forEach((u) => {
+        const opt = document.createElement("option");
+        opt.value = u.id;
+        opt.textContent = `${u.display_name} (@${u.username})`;
+        senderSelect.appendChild(opt);
+      });
+
+      async function runSearch(page = 1) {
+        const q = document.getElementById("search-q").value.trim();
+        const senderId = senderSelect.value;
+        if (!q) return;
+        const resultsEl = document.getElementById("search-results");
+        resultsEl.innerHTML = `<div class="muted-state">Searching...</div>`;
+        const params = new URLSearchParams({ q, page: String(page), limit: "20" });
+        if (scopeConversationId) params.set("conversation_id", scopeConversationId);
+        if (senderId) params.set("sender_id", senderId);
+        try {
+          const data = await ns.api.get(`/api/messages/search?${params.toString()}`);
+          if (data.items.length === 0) {
+            resultsEl.innerHTML = `<div class="muted-state">No matching messages found.</div>`;
+            return;
+          }
+          resultsEl.innerHTML = `<div style="font-size:0.8rem;color:var(--text-muted);">${data.total} result(s)</div>`;
+          data.items.forEach((m) => {
+            const card = document.createElement("button");
+            card.type = "button";
+            card.className = "list-row";
+            card.style.flexDirection = "column";
+            card.style.alignItems = "flex-start";
+            card.innerHTML = `
+              <div style="font-size:0.8rem;font-weight:700;color:var(--accent);">${ns.api.escapeHtml(m.sender_name)} · ${ns.api.escapeHtml(ns.api.formatDateTime(m.created_at))}</div>
+              <div style="font-size:0.88rem;text-align:left;">${ns.api.escapeHtml(m.content)}</div>
+            `;
+            card.addEventListener("click", async () => {
+              await selectConversation(m.conversation_id);
+              scrollToMessage(m.id);
+            });
+            resultsEl.appendChild(card);
+          });
+        } catch (err) {
+          resultsEl.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      document.getElementById("search-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        runSearch(1);
+      });
+    });
+  }
+
+  async function openPinnedPanel() {
+    if (!activeConversationId) return;
+    const conv = getActiveConversation();
+    const meMember = conv.members.find((m) => m.user.id === currentUser.id);
+    const canPin = conv.type === "private" || Boolean(meMember && meMember.is_admin);
+    openSidePanel("Pinned Messages", async (body) => {
+      body.innerHTML = `<div class="muted-state">Loading pinned messages...</div>`;
+      try {
+        const items = await ns.api.get(`/api/conversations/${activeConversationId}/pinned`);
+        if (items.length === 0) {
+          body.innerHTML = `<div class="muted-state">No pinned messages in this conversation.</div>`;
+          return;
+        }
+        body.innerHTML = "";
+        items.forEach((m) => {
+          const row = document.createElement("div");
+          row.className = "list-row";
+          row.style.flexDirection = "column";
+          row.style.alignItems = "stretch";
+          row.innerHTML = `
+            <div style="font-size:0.8rem;font-weight:700;color:var(--accent);">${ns.api.escapeHtml(m.sender_name)}</div>
+            <div style="font-size:0.88rem;margin:4px 0;">${ns.api.escapeHtml(m.content || `[${m.message_type}]`)}</div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;">
+              <button type="button" class="btn btn-secondary jump-btn" style="min-height:30px;padding:4px 10px;">Jump</button>
+              ${canPin ? `<button type="button" class="btn btn-secondary unpin-btn" style="min-height:30px;padding:4px 10px;">Unpin</button>` : ""}
+            </div>
+          `;
+          row.querySelector(".jump-btn").addEventListener("click", () => scrollToMessage(m.id));
+          const unpin = row.querySelector(".unpin-btn");
+          if (unpin) {
+            unpin.addEventListener("click", async () => {
+              await ns.api.post(`/api/messages/${m.id}/pin`, { pinned: false });
+              openPinnedPanel();
+            });
+          }
+          body.appendChild(row);
+        });
+      } catch (err) {
+        body.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
+      }
+    });
+  }
+
+  async function openStarredPanel() {
+    openSidePanel("Starred Messages", async (body) => {
+      body.innerHTML = `<div class="muted-state">Loading starred messages...</div>`;
+      try {
+        const items = await ns.api.get("/api/messages/starred");
+        if (items.length === 0) {
+          body.innerHTML = `<div class="muted-state">No starred messages yet.</div>`;
+          return;
+        }
+        body.innerHTML = "";
+        items.forEach((m) => {
+          const row = document.createElement("div");
+          row.className = "list-row";
+          row.style.flexDirection = "column";
+          row.style.alignItems = "stretch";
+          row.innerHTML = `
+            <div style="font-size:0.8rem;font-weight:700;color:var(--accent);">${ns.api.escapeHtml(m.sender_name)} · ${ns.api.escapeHtml(ns.api.formatDateTime(m.created_at))}</div>
+            <div style="font-size:0.88rem;margin:4px 0;">${ns.api.escapeHtml(m.content || `[${m.message_type}]`)}</div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;">
+              <button type="button" class="btn btn-secondary jump-btn" style="min-height:30px;padding:4px 10px;">Open</button>
+              <button type="button" class="btn btn-secondary unstar-btn" style="min-height:30px;padding:4px 10px;">Unstar</button>
+            </div>
+          `;
+          row.querySelector(".jump-btn").addEventListener("click", async () => {
+            await selectConversation(m.conversation_id);
+            scrollToMessage(m.id);
+          });
+          row.querySelector(".unstar-btn").addEventListener("click", async () => {
+            await ns.api.post(`/api/messages/${m.id}/star`, { starred: false });
+            updateLocalStar(m.id, false);
+            openStarredPanel();
+          });
+          body.appendChild(row);
+        });
+      } catch (err) {
+        body.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
+      }
+    });
+  }
+
+  function openConversationInfoPanel() {
+    const conv = getActiveConversation();
+    if (!conv) return;
+    const meMember = conv.members.find((m) => m.user.id === currentUser.id);
+    const isAdmin = Boolean(meMember && meMember.is_admin);
+    const canEditSettings = conv.type === "private" || isAdmin;
+
+    openSidePanel("Conversation Info", (body) => {
+      const title = getConversationTitle(conv);
+      body.innerHTML = `
+        <div>
+          <div style="font-weight:700;font-size:1.05rem;">${ns.api.escapeHtml(title)}</div>
+          <div style="font-size:0.82rem;color:var(--text-muted);">${conv.type === "group" ? "Group conversation" : "Private conversation"}</div>
+        </div>
+
+        ${
+          conv.type === "group" && isAdmin
+            ? `<form id="rename-group-form" class="form-group">
+                <label for="group-name-input">Group Name</label>
+                <div style="display:flex;gap:6px;">
+                  <input id="group-name-input" class="input" value="${ns.api.escapeHtml(conv.name || "")}" required maxlength="100" />
+                  <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+              </form>`
+            : ""
+        }
+
+        <div class="form-group">
+          <label for="disappearing-select">Disappearing Messages</label>
+          <select id="disappearing-select" class="input" ${canEditSettings ? "" : "disabled"}>
+            <option value="0">Off</option>
+            <option value="30">30 seconds</option>
+            <option value="300">5 minutes</option>
+            <option value="3600">1 hour</option>
+            <option value="86400">24 hours</option>
+            <option value="604800">7 days</option>
+          </select>
+          <small style="color:var(--text-muted);font-size:0.76rem;">Applies to newly sent messages. Expired messages are purged automatically.</small>
+        </div>
+
+        <div>
+          <h4 style="margin:0 0 8px;font-size:0.9rem;">Members (${conv.members.length})</h4>
+          <div id="info-members-list" class="list-scroll"></div>
+        </div>
+
+        ${
+          conv.type === "group" && isAdmin
+            ? `<form id="add-member-form" style="display:flex;gap:6px;">
+                <select id="add-member-select" class="input"></select>
+                <button type="submit" class="btn btn-primary">Add</button>
+              </form>`
+            : ""
+        }
+      `;
+
+      const disSelect = document.getElementById("disappearing-select");
+      disSelect.value = String(conv.disappearing_seconds || 0);
+      disSelect.addEventListener("change", async () => {
+        try {
+          const updated = await ns.api.patch(`/api/conversations/${conv.id}/settings`, {
+            disappearing_seconds: Number(disSelect.value),
+          });
+          upsertConversation(updated);
+          ns.notify.toast("Disappearing timer updated", "success");
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+
+      const renameForm = document.getElementById("rename-group-form");
+      if (renameForm) {
+        renameForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          try {
+            const updated = await ns.api.patch(`/api/conversations/${conv.id}/settings`, {
+              name: document.getElementById("group-name-input").value,
+            });
+            upsertConversation(updated);
+            ns.notify.toast("Group renamed", "success");
+          } catch (err) {
+            ns.notify.toast(err.message, "error");
+          }
+        });
+      }
+
+      const membersList = document.getElementById("info-members-list");
+      conv.members.forEach((m) => {
+        const row = document.createElement("div");
+        row.className = "list-row";
+        row.innerHTML = `
+          <div>
+            <div style="font-weight:600;">${ns.api.escapeHtml(m.user.display_name)} ${m.is_admin && conv.type === "group" ? '<span class="badge-pill">Admin</span>' : ""}</div>
+            <div style="font-size:0.78rem;color:var(--text-muted);">@${ns.api.escapeHtml(m.user.username)} · ${m.user.is_online ? "Online" : "Offline"}</div>
+          </div>
+        `;
+        if (conv.type === "group" && (isAdmin || m.user.id === currentUser.id)) {
+          const rm = document.createElement("button");
+          rm.type = "button";
+          rm.className = "btn btn-secondary";
+          rm.style.minHeight = "30px";
+          rm.style.padding = "4px 8px";
+          rm.textContent = m.user.id === currentUser.id ? "Leave" : "Remove";
+          rm.addEventListener("click", async () => {
+            try {
+              await ns.api.del(`/api/conversations/${conv.id}/members/${m.user.id}`);
+              if (m.user.id === currentUser.id) {
+                conversations = conversations.filter((c) => c.id !== conv.id);
+                closeSidePanel();
+                closeMobileChat();
+                document.getElementById("chat-active").classList.add("hidden");
+                document.getElementById("empty-chat").classList.remove("hidden");
+                renderConversationList();
+              } else {
+                const refreshed = await ns.api.get(`/api/conversations/${conv.id}`);
+                upsertConversation(refreshed);
+                openConversationInfoPanel();
+              }
+            } catch (err) {
+              ns.notify.toast(err.message, "error");
+            }
+          });
+          row.appendChild(rm);
+        }
+        membersList.appendChild(row);
+      });
+
+      const addForm = document.getElementById("add-member-form");
+      if (addForm) {
+        const memberIds = new Set(conv.members.map((m) => m.user.id));
+        const available = allUsers.filter((u) => !memberIds.has(u.id));
+        const select = document.getElementById("add-member-select");
+        if (available.length === 0) {
+          addForm.innerHTML = `<div class="muted-state" style="padding:6px;">All registered users are already in this group.</div>`;
+        } else {
+          available.forEach((u) => {
+            const opt = document.createElement("option");
+            opt.value = u.id;
+            opt.textContent = `${u.display_name} (@${u.username})`;
+            select.appendChild(opt);
+          });
+          addForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            try {
+              const updated = await ns.api.post(`/api/conversations/${conv.id}/members`, { user_id: select.value });
+              upsertConversation(updated);
+              openConversationInfoPanel();
+              ns.notify.toast("Member added", "success");
+            } catch (err) {
+              ns.notify.toast(err.message, "error");
+            }
+          });
+        }
+      }
+    });
+  }
+
+  function bindWebSocketEvents() {
+    ns.ws.on("ws.open", async () => {
+      try {
+        const convs = await ns.api.get("/api/conversations");
+        setConversations(convs);
+        if (activeConversationId) {
+          ns.ws.send("conversation.active", { conversation_id: activeConversationId });
+          await loadInitialMessages(activeConversationId);
+        }
+      } catch (_) {}
+    });
+
+    ns.ws.on("message.created", async (msg) => {
+      upsertMessageLocally(msg);
+      if (msg.sender_id !== currentUser.id) {
+        ns.ws.send("message.delivered", { message_id: msg.id });
+        if (msg.conversation_id === activeConversationId) {
+          await acknowledgeVisibleRead(msg.conversation_id);
+        }
+      }
+      const convs = await ns.api.get("/api/conversations");
+      setConversations(convs);
+    });
+
+    ns.ws.on("message.updated", (msg) => upsertMessageLocally(msg));
+
+    ns.ws.on("message.deleted", (msg) => {
+      upsertMessageLocally(msg);
+      if (msg.conversation_id === activeConversationId) refreshPinnedBar(msg.conversation_id);
+    });
+
+    ns.ws.on("message.hidden", (data) => {
+      removeMessageLocally(data.conversation_id, data.message_id);
+    });
+
+    ns.ws.on("message.expired", (data) => {
+      removeMessageLocally(data.conversation_id, data.message_id);
+      if (data.conversation_id === activeConversationId) refreshPinnedBar(data.conversation_id);
+    });
+
+    ns.ws.on("message.reaction_added", (data) => {
+      const list = messagesByConv.get(data.conversation_id) || [];
+      const target = list.find((m) => m.id === data.message_id);
+      if (target) {
+        target.reactions = data.reactions.map((r) =>
+          Object.assign({}, r, { reacted_by_me: r.user_ids.includes(currentUser.id) })
+        );
+        if (data.conversation_id === activeConversationId) renderMessages(data.conversation_id, false);
+      }
+    });
+
+    ns.ws.on("message.reaction_removed", (data) => {
+      const list = messagesByConv.get(data.conversation_id) || [];
+      const target = list.find((m) => m.id === data.message_id);
+      if (target) {
+        target.reactions = data.reactions.map((r) =>
+          Object.assign({}, r, { reacted_by_me: r.user_ids.includes(currentUser.id) })
+        );
+        if (data.conversation_id === activeConversationId) renderMessages(data.conversation_id, false);
+      }
+    });
+
+    ns.ws.on("message.pinned", (msg) => {
+      upsertMessageLocally(msg);
+      if (msg.conversation_id === activeConversationId) refreshPinnedBar(msg.conversation_id);
+    });
+
+    ns.ws.on("message.unpinned", (msg) => {
+      upsertMessageLocally(msg);
+      if (msg.conversation_id === activeConversationId) refreshPinnedBar(msg.conversation_id);
+    });
+
+    ns.ws.on("message.delivered", (data) => {
+      const list = messagesByConv.get(data.conversation_id) || [];
+      const target = list.find((m) => m.id === data.message_id);
+      if (target && data.status) {
+        target.status = data.status;
+        if (data.conversation_id === activeConversationId) renderMessages(data.conversation_id, false);
+      }
+    });
+
+    ns.ws.on("message.read", (data) => {
+      const list = messagesByConv.get(data.conversation_id) || [];
+      let changed = false;
+      (data.message_ids || []).forEach((mid) => {
+        const target = list.find((m) => m.id === mid);
+        if (target && data.statuses && data.statuses[mid]) {
+          target.status = data.statuses[mid];
+          changed = true;
+        }
+      });
+      if (changed && data.conversation_id === activeConversationId) {
+        renderMessages(data.conversation_id, false);
+      }
+    });
+
+    ns.ws.on("conversation.updated", (conv) => {
+      upsertConversation(conv);
+    });
+
+    ns.ws.on("user.online", (data) => updatePresence(data.user_id, true, data.last_seen));
+    ns.ws.on("user.offline", (data) => updatePresence(data.user_id, false, data.last_seen));
+
+    ns.ws.on("typing.started", (data) => {
+      let set = typingByConv.get(data.conversation_id);
+      if (!set) {
+        set = new Set();
+        typingByConv.set(data.conversation_id, set);
+      }
+      set.add(data.user_id);
+      if (data.conversation_id === activeConversationId) renderChatHeader();
+    });
+
+    ns.ws.on("typing.stopped", (data) => {
+      const set = typingByConv.get(data.conversation_id);
+      if (set) set.delete(data.user_id);
+      if (data.conversation_id === activeConversationId) renderChatHeader();
+    });
+  }
+
+  function updatePresence(userId, isOnline, lastSeen) {
+    allUsers.forEach((u) => {
+      if (u.id === userId) {
+        u.is_online = isOnline;
+        if (lastSeen) u.last_seen = lastSeen;
+      }
+    });
+    conversations.forEach((c) => {
+      c.members.forEach((m) => {
+        if (m.user.id === userId) {
+          m.user.is_online = isOnline;
+          if (lastSeen) m.user.last_seen = lastSeen;
+        }
+      });
+    });
+    renderConversationList();
+    if (activeConversationId) renderChatHeader();
+  }
+
+  ns.chat = {
+    setCurrentUser,
+    getCurrentUser,
+    setUsers,
+    getUsers,
+    setConversations,
+    getConversations,
+    upsertConversation,
+    getActiveConversation,
+    getConversationTitle,
+    selectConversation,
+    closeMobileChat,
+    loadOlderMessages,
+    sendCurrentMessage,
+    handleTypingInput,
+    setReplyTarget,
+    setEditTarget,
+    updateLocalStar,
+    removeMessageLocally,
+    openSearchPanel,
+    openPinnedPanel,
+    openStarredPanel,
+    openConversationInfoPanel,
+    closeSidePanel,
+    bindWebSocketEvents,
+  };
+})(window.LanApp);

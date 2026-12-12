@@ -1,0 +1,80 @@
+"""Application configuration loaded from environment variables."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import List
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    """Typed application settings."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(ROOT_DIR / ".env"),
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = "LAN Messenger"
+    mongodb_url: str = "mongodb://localhost:27017"
+    mongodb_database: str = "lan_messenger"
+
+    secret_key: str = "dev-insecure-change-me-in-env-file"
+    access_token_expire_minutes: int = Field(default=1440, ge=5, le=43200)
+
+    max_upload_size: int = Field(default=104857600, ge=1024)  # 100 MB
+    storage_path: str = "./storage"
+
+    host: str = "0.0.0.0"
+    port: int = Field(default=8000, ge=1, le=65535)
+    cors_origins: str = "*"
+    cookie_secure: bool = False
+
+    delete_for_everyone_window_minutes: int = Field(default=60, ge=1)
+    max_message_length: int = Field(default=10000, ge=1, le=50000)
+    expiration_cleanup_interval_seconds: int = Field(default=5, ge=1, le=300)
+    rate_limit_enabled: bool = True
+    log_level: str = "INFO"
+
+    @property
+    def resolved_storage_path(self) -> Path:
+        """Resolve storage directory relative to the project root."""
+        p = Path(self.storage_path)
+        if not p.is_absolute():
+            p = (ROOT_DIR / p).resolve()
+        return p
+
+    @property
+    def attachments_dir(self) -> Path:
+        """Directory where uploaded files are stored."""
+        return self.resolved_storage_path / "attachments"
+
+    @property
+    def voice_dir(self) -> Path:
+        """Directory where voice messages are stored."""
+        return self.resolved_storage_path / "voice"
+
+    @property
+    def frontend_dir(self) -> Path:
+        """Directory containing static frontend files."""
+        return ROOT_DIR / "frontend"
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        """Parse comma-separated CORS origins."""
+        raw = self.cors_origins.strip()
+        if not raw:
+            return []
+        return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached settings instance."""
+    return Settings()

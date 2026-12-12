@@ -1,0 +1,294 @@
+"""Secure local file upload, validation, and authorized download service."""
+
+import logging
+import re
+import uuid
+from pathlib import Path
+from typing import Literal, Optional
+
+import aiofiles
+from beanie import PydanticObjectId
+from fastapi import HTTPException, UploadFile, status
+
+from backend.app.config import get_settings
+from backend.app.models.attachment import Attachment
+from backend.app.models.user import User
+from backend.app.repositories.attachment_repository import AttachmentRepository
+from backend.app.repositories.conversation_repository import ConversationRepository
+from backend.app.repositories.message_repository import MessageRepository
+from backend.app.schemas.attachment import AttachmentOut
+from backend.app.utils import ensure_utc, parse_object_id, utc_now
+
+logger = logging.getLogger(__name__)
+
+ALLOWED_ATTACHMENT_MIMES = {
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+    "application/pdf",
+    "text/plain",
+    "text/csv",
+    "text/markdown",
+    "application/json",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/zip",
+    "application/x-zip-compressed",
+    "audio/mpeg",
+    "audio/wav",
+    "audio/ogg",
+    "audio/webm",
+    "audio/mp4",
+    "video/mp4",
+    "video/webm",
+}
+
+ALLOWED_VOICE_MIMES = {
+    "audio/webm",
+    "audio/ogg",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/wav",
+    "audio/aac",
+    "audio/x-m4a",
+    "video/webm",
+}
+
+BLOCKED_EXTENSIONS = {
+    ".exe",
+    ".bat",
+    ".cmd",
+    ".com",
+    ".msi",
+    ".ps1",
+    ".vbs",
+    ".vbe",
+    ".js",
+    ".jse",
+    ".wsf",
+    ".sh",
+    ".dll",
+    ".scr",
+    ".hta",
+}
+
+MIME_DEFAULT_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "application/pdf": ".pdf",
+    "text/plain": ".txt",
+    "text/csv": ".csv",
+    "text/markdown": ".md",
+    "application/json": ".json",
+    "application/zip": ".zip",
+    "audio/webm": ".webm",
+    "audio/ogg": ".ogg",
+    "audio/mp4": ".m4a",
+    "audio/mpeg": ".mp3",
+    "audio/wav": ".wav",
+    "video/mp4": ".mp4",
+    "video/webm": ".webm",
+}
+
+_CHUNK_SIZE = 64 * 1024
+
+
+def sanitize_original_filename(raw_name: Optional[str]) -> str:
+    """Strip path traversal and unsafe characters while preserving readable filename."""
+    base = Path(raw_name or "file").name
+    cleaned = re.sub(r"[\x00-\x1f\x7f<>:\"/\\|?*]+", "_", base).strip(". ")
+    if not cleaned:
+        cleaned = "file"
+    return cleaned[:200]
+
+
+def normalize_mime(raw_mime: Optional[str]) -> str:
+    """Return base MIME type without codec/charset parameters."""
+    if not raw_mime:
+        return "application/octet-stream"
+    return raw_mime.split(";")[0].strip().lower()
+
+
+class AttachmentService:
+    """Manages attachment storage outside the public directory with strict auth."""
+
+    def __init__(self) -> None:
+        self.settings = get_settings()
+        self.att_repo = AttachmentRepository()
+        self.conv_repo = ConversationRepository()
+        self.msg_repo = MessageRepository()
+
+    def ensure_storage_dirs(self) -> None:
+        self.settings.attachments_dir.mkdir(parents=True, exist_ok=True)
+        self.settings.voice_dir.mkdir(parents=True, exist_ok=True)
+
+    @staticmethod
+    def to_out(att: Attachment) -> AttachmentOut:
+        return AttachmentOut(
+            id=str(att.id),
+            message_id=str(att.message_id) if att.message_id else None,
+            conversation_id=str(att.conversation_id) if att.conversation_id else None,
+            uploaded_by=str(att.uploaded_by),
+            original_filename=att.original_filename,
+            mime_type=att.mime_type,
+            size=att.size,
+            kind=att.kind,
+            duration_seconds=att.duration_seconds,
+            download_url=f"/api/attachments/{att.id}",
+            created_at=ensure_utc(att.created_at) or utc_now(),
+        )
+
+    def resolve_safe_disk_path(self, relative_storage_path: str) -> Path:
+        root = self.settings.resolved_storage_path.resolve()
+        candidate = (root / relative_storage_path).resolve()
+        if not candidate.is_relative_to(root):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid storage path")
+        return candidate
+
+    async def upload_file(
+        self,
+        current_user: User,
+        upload: UploadFile,
+        *,
+        conversation_id_str: Optional[str] = None,
+        kind: Literal["attachment", "voice"] = "attachment",
+        duration_seconds: Optional[float] = None,
+    ) -> AttachmentOut:
+        self.ensure_storage_dirs()
+
+        conv_oid: Optional[PydanticObjectId] = None
+        if conversation_id_str:
+            conv_oid = parse_object_id(conversation_id_str, "conversation_id")
+            conv = await self.conv_repo.get_by_id(conv_oid)
+            if conv is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
+            if current_user.id not in conv.member_ids:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this conversation")
+
+        original_name = sanitize_original_filename(upload.filename)
+        ext = Path(original_name).suffix.lower()
+        if ext in BLOCKED_EXTENSIONS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"File extension {ext} is blocked for security reasons",
+            )
+
+        mime = normalize_mime(upload.content_type)
+        allowed_mimes = ALLOWED_VOICE_MIMES if kind == "voice" else ALLOWED_ATTACHMENT_MIMES
+        if mime not in allowed_mimes:
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail=f"Unsupported file type: {mime}",
+            )
+
+        safe_ext = ext if ext and re.fullmatch(r"\.[a-z0-9]{1,10}", ext) else MIME_DEFAULT_EXTENSIONS.get(mime, "")
+        stored_filename = f"{uuid.uuid4().hex}{safe_ext}"
+        subdir = "voice" if kind == "voice" else "attachments"
+        relative_path = f"{subdir}/{stored_filename}"
+        disk_path = self.resolve_safe_disk_path(relative_path)
+
+        total_bytes = 0
+        max_bytes = self.settings.max_upload_size
+        try:
+            async with aiofiles.open(disk_path, "wb") as out_file:
+                while True:
+                    chunk = await upload.read(_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    total_bytes += len(chunk)
+                    if total_bytes > max_bytes:
+                        raise HTTPException(
+                            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                            detail=f"File exceeds maximum allowed upload size of {max_bytes} bytes",
+                        )
+                    await out_file.write(chunk)
+        except HTTPException:
+            if disk_path.exists():
+                disk_path.unlink(missing_ok=True)
+            raise
+        except Exception as exc:
+            if disk_path.exists():
+                disk_path.unlink(missing_ok=True)
+            logger.exception("Failed writing uploaded attachment")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to store uploaded file",
+            ) from exc
+        finally:
+            await upload.close()
+
+        if total_bytes == 0:
+            if disk_path.exists():
+                disk_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty")
+
+        att = Attachment(
+            message_id=None,
+            conversation_id=conv_oid,
+            uploaded_by=current_user.id,
+            original_filename=original_name,
+            stored_filename=stored_filename,
+            mime_type=mime,
+            size=total_bytes,
+            storage_path=relative_path,
+            kind=kind,
+            duration_seconds=duration_seconds if kind == "voice" else None,
+            created_at=utc_now(),
+        )
+        await self.att_repo.create(att)
+        return self.to_out(att)
+
+    async def authorize_and_get(self, attachment_id_str: str, current_user: User) -> tuple[Attachment, Path]:
+        att_oid = parse_object_id(attachment_id_str, "attachment_id")
+        att = await self.att_repo.get_by_id(att_oid)
+        if att is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment not found")
+
+        authorized = att.uploaded_by == current_user.id
+        if not authorized and att.conversation_id is not None:
+            conv = await self.conv_repo.get_by_id(att.conversation_id)
+            if conv is not None and current_user.id in conv.member_ids:
+                if att.message_id is not None:
+                    msg = await self.msg_repo.get_by_id(att.message_id)
+                    if msg is not None and msg.deleted_at is None:
+                        authorized = True
+                else:
+                    authorized = True
+
+        if not authorized:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to access this attachment")
+
+        disk_path = self.resolve_safe_disk_path(att.storage_path)
+        if not disk_path.is_file():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment file missing on server")
+        return att, disk_path
+
+    async def delete_attachment(self, attachment_id_str: str, current_user: User) -> None:
+        att_oid = parse_object_id(attachment_id_str, "attachment_id")
+        att = await self.att_repo.get_by_id(att_oid)
+        if att is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment not found")
+        if att.uploaded_by != current_user.id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the uploader can delete this file")
+        if att.message_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Attachment is linked to a message; delete the message instead",
+            )
+        await self.remove_attachment_record_and_file(att)
+
+    async def remove_attachment_record_and_file(self, att: Attachment) -> None:
+        try:
+            disk_path = self.resolve_safe_disk_path(att.storage_path)
+            if disk_path.exists():
+                disk_path.unlink(missing_ok=True)
+        except Exception as exc:
+            logger.warning("Failed removing file %s: %s", att.storage_path, exc)
+        await self.att_repo.delete_by_id(att.id)

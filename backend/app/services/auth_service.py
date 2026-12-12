@@ -1,0 +1,156 @@
+"""Authentication, password hashing, and session management service."""
+
+import hashlib
+import hmac
+import secrets
+from datetime import timedelta
+from typing import Optional
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from beanie import PydanticObjectId
+from fastapi import HTTPException, status
+from pymongo.errors import DuplicateKeyError
+
+from backend.app.config import get_settings
+from backend.app.models.user import User
+from backend.app.models.user_session import UserSession
+from backend.app.repositories.user_repository import UserRepository
+from backend.app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest, SessionInfo, UserSummary
+from backend.app.utils import ensure_utc, parse_object_id, utc_now
+from backend.app.websocket.manager import ws_manager
+
+_password_hasher = PasswordHasher()
+
+
+class AuthService:
+    """Handles user registration, authentication, and token/session lifecycle."""
+
+    def __init__(self) -> None:
+        self.user_repo = UserRepository()
+        self.settings = get_settings()
+
+    @staticmethod
+    def hash_password(password: str) -> str:
+        return _password_hasher.hash(password)
+
+    @staticmethod
+    def verify_password(password: str, password_hash: str) -> bool:
+        try:
+            return _password_hasher.verify(password_hash, password)
+        except VerifyMismatchError:
+            return False
+
+    def hash_token(self, raw_token: str) -> str:
+        return hmac.new(
+            self.settings.secret_key.encode("utf-8"),
+            raw_token.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+
+    def to_user_summary(self, user: User) -> UserSummary:
+        uid = str(user.id)
+        return UserSummary(
+            id=uid,
+            username=user.username,
+            display_name=user.display_name,
+            avatar=user.avatar,
+            bio=user.bio,
+            is_active=user.is_active,
+            is_online=ws_manager.is_user_online(uid),
+            last_seen=ensure_utc(user.last_seen) or utc_now(),
+            created_at=ensure_utc(user.created_at) or utc_now(),
+        )
+
+    async def _issue_session(self, user: User, device_info: Optional[str] = None) -> AuthResponse:
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = self.hash_token(raw_token)
+        now = utc_now()
+        expires_at = now + timedelta(minutes=self.settings.access_token_expire_minutes)
+        session = UserSession(
+            user_id=user.id,
+            token_hash=token_hash,
+            device_info=device_info[:180] if device_info else None,
+            created_at=now,
+            expires_at=expires_at,
+        )
+        await self.user_repo.create_session(session)
+        return AuthResponse(
+            access_token=raw_token,
+            token_type="bearer",
+            expires_at=expires_at,
+            user=self.to_user_summary(user),
+        )
+
+    async def register(self, payload: RegisterRequest, device_info: Optional[str] = None) -> AuthResponse:
+        existing = await self.user_repo.get_by_username(payload.username)
+        if existing is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Username is already taken",
+            )
+        now = utc_now()
+        user = User(
+            username=payload.username,
+            display_name=payload.display_name,
+            password_hash=self.hash_password(payload.password),
+            created_at=now,
+            last_seen=now,
+        )
+        try:
+            await self.user_repo.create_user(user)
+        except DuplicateKeyError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Username is already taken",
+            ) from exc
+        return await self._issue_session(user, device_info=device_info)
+
+    async def login(self, payload: LoginRequest, device_info: Optional[str] = None) -> AuthResponse:
+        user = await self.user_repo.get_by_username(payload.username)
+        if user is None or not self.verify_password(payload.password, user.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid username or password",
+            )
+        if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User account is disabled",
+            )
+        if _password_hasher.check_needs_rehash(user.password_hash):
+            user.password_hash = self.hash_password(payload.password)
+            await user.save()
+        await self.user_repo.update_last_seen(user.id)
+        return await self._issue_session(user, device_info=device_info)
+
+    async def validate_token(self, raw_token: str) -> Optional[User]:
+        token_hash = self.hash_token(raw_token)
+        session = await self.user_repo.get_valid_session_by_hash(token_hash)
+        if session is None:
+            return None
+        return await self.user_repo.get_by_id(session.user_id)
+
+    async def logout(self, raw_token: str) -> None:
+        token_hash = self.hash_token(raw_token)
+        await self.user_repo.revoke_session_by_hash(token_hash)
+
+    async def list_sessions(self, user_id: PydanticObjectId, current_token: str) -> list[SessionInfo]:
+        current_hash = self.hash_token(current_token)
+        sessions = await self.user_repo.list_active_sessions(user_id)
+        return [
+            SessionInfo(
+                id=str(s.id),
+                device_info=s.device_info,
+                created_at=ensure_utc(s.created_at) or utc_now(),
+                expires_at=ensure_utc(s.expires_at) or utc_now(),
+                is_current=(s.token_hash == current_hash),
+            )
+            for s in sessions
+        ]
+
+    async def revoke_session(self, user_id: PydanticObjectId, session_id_str: str) -> None:
+        session_id = parse_object_id(session_id_str, "session_id")
+        revoked = await self.user_repo.revoke_session_by_id(session_id, user_id)
+        if not revoked:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active session not found")

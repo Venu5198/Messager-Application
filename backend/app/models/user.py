@@ -1,0 +1,34 @@
+"""User MongoDB document model."""
+
+from datetime import datetime, timezone
+from typing import Optional
+
+import pymongo
+from beanie import Document
+from pydantic import Field
+from pymongo import IndexModel
+
+
+def utc_now() -> datetime:
+    """Return current UTC datetime."""
+    return datetime.now(timezone.utc)
+
+
+class User(Document):
+    """Registered user account."""
+
+    username: str = Field(..., min_length=3, max_length=32)
+    display_name: str = Field(..., min_length=1, max_length=64)
+    password_hash: str
+    avatar: Optional[str] = None
+    bio: Optional[str] = Field(default=None, max_length=200)
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=utc_now)
+    last_seen: datetime = Field(default_factory=utc_now)
+
+    class Settings:
+        name = "users"
+        indexes = [
+            IndexModel([("username", pymongo.ASCENDING)], unique=True, name="idx_users_username_unique"),
+            IndexModel([("display_name", pymongo.ASCENDING)], name="idx_users_display_name"),
+        ]
