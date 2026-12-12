@@ -76,7 +76,13 @@ window.LanApp = window.LanApp || {};
     if (rv) rv.srcObject = remoteStream;
 
     peer.ontrack = (evt) => {
-      evt.streams[0].getTracks().forEach((t) => remoteStream.addTrack(t));
+      const tracks = evt.streams && evt.streams[0] ? evt.streams[0].getTracks() : [evt.track];
+      tracks.forEach((t) => {
+        if (t && !remoteStream.getTracks().some((ex) => ex.id === t.id)) {
+          remoteStream.addTrack(t);
+        }
+      });
+      if (rv) rv.play().catch(() => {});
     };
 
     peer.onicecandidate = (evt) => {
@@ -122,11 +128,15 @@ window.LanApp = window.LanApp || {};
 
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    ns.ws.send("call.offer", {
+    const sent = ns.ws.send("call.offer", {
       conversation_id: conversationId,
       media_type: mediaType,
       sdp: offer,
     });
+    if (!sent) {
+      ns.notify.toast("Not connected to server — check WebSocket status", "error", 4500);
+      cleanup();
+    }
   }
 
   async function acceptIncomingCall() {
@@ -230,8 +240,15 @@ window.LanApp = window.LanApp || {};
       }
     });
 
-    ns.ws.on("call.reject", () => {
-      ns.notify.toast("Call declined or busy", "info");
+    ns.ws.on("call.reject", (data) => {
+      const reason = data?.reason;
+      const msg =
+        reason === "offline"
+          ? "Recipient is offline or disconnected"
+          : reason === "busy"
+            ? "Recipient is on another call"
+            : "Call declined";
+      ns.notify.toast(msg, reason === "offline" ? "error" : "info", 4000);
       cleanup();
     });
 

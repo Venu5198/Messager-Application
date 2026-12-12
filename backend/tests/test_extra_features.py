@@ -215,3 +215,17 @@ def test_webrtc_call_signaling_relay(client: TestClient) -> None:
                 break
         assert ans_evt is not None
         assert ans_evt["data"]["from_user_id"] == bob["user"]["id"]
+
+    # Calling an offline recipient returns immediate call.reject with reason="offline"
+    with client.websocket_connect(f"/ws?token={alice['access_token']}") as ws_a2:
+        while ws_a2.receive_json()["event"] != "sync.complete":
+            pass
+        ws_a2.send_json(
+            {
+                "event": "call.offer",
+                "data": {"conversation_id": conv_id, "media_type": "audio", "sdp": {"type": "offer", "sdp": "v=0"}},
+            }
+        )
+        rej_evt = ws_a2.receive_json()
+        assert rej_evt["event"] == "call.reject"
+        assert rej_evt["data"]["reason"] == "offline"

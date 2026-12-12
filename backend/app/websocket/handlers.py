@@ -178,6 +178,18 @@ async def _dispatch_client_event(
                 entry, WSEventType.ERROR, {"detail": "Calls are only allowed in authorized private chats"}
             )
             return
+        if msg.event == WSEventType.CALL_OFFER:
+            other_online = any(
+                str(mid) != entry.user_id and ws_manager.is_user_online(str(mid))
+                for mid in conv.member_ids
+            )
+            if not other_online:
+                await ws_manager.send_to_connection(
+                    entry,
+                    WSEventType.CALL_REJECT,
+                    {"conversation_id": str(conv_oid), "reason": "offline"},
+                )
+                return
         caller = await UserRepository().get_by_id(user_oid)
         payload = dict(msg.data)
         payload["conversation_id"] = str(conv_oid)

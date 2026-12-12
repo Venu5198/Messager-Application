@@ -8,16 +8,16 @@ A self-hosted, real-time, WhatsApp-inspired **LAN Messenger** built with **FastA
 
 ## Screenshots
 
-| Desktop Chat (Light) | Desktop Chat (Dark) |
-| :---: | :---: |
+|                       Desktop Chat (Light)                       |                       Desktop Chat (Dark)                       |
+| :---------------------------------------------------------------: | :-------------------------------------------------------------: |
 | ![Desktop Chat Light](docs/screenshots/03_desktop_chat_light.png) | ![Desktop Chat Dark](docs/screenshots/04_desktop_chat_dark.png) |
 
-| Personal AI Assistant (Draft Ready) | Personal AI Approval Gate |
-| :---: | :---: |
+|                   Personal AI Assistant (Draft Ready)                   |                   Personal AI Approval Gate                   |
+| :----------------------------------------------------------------------: | :-----------------------------------------------------------: |
 | ![AI Assistant Draft Ready](docs/screenshots/08_ai_chat_draft_ready.png) | ![AI Approval Gate](docs/screenshots/09_ai_chat_approval.png) |
 
-| Mobile Conversation List (`390x844`) | Mobile Chat View (`390x844`) | Mobile AI Drawer (`390x844`) |
-| :---: | :---: | :---: |
+|          Mobile Conversation List (`390x844`)          |              Mobile Chat View (`390x844`)              |             Mobile AI Drawer (`390x844`)             |
+| :------------------------------------------------------: | :------------------------------------------------------: | :----------------------------------------------------: |
 | ![Mobile List](docs/screenshots/13_mobile_conv_list.png) | ![Mobile Chat](docs/screenshots/14_mobile_chat_view.png) | ![Mobile AI](docs/screenshots/15_mobile_ai_drawer.png) |
 
 ---
@@ -70,6 +70,7 @@ A self-hosted, real-time, WhatsApp-inspired **LAN Messenger** built with **FastA
   ```
 
   If stopped:
+
   ```powershell
   Start-Service MongoDB
   ```
@@ -85,9 +86,9 @@ A self-hosted, real-time, WhatsApp-inspired **LAN Messenger** built with **FastA
   brew services start mongodb-community
   ```
 
-### Option 2: Full Stack via Docker Compose (MongoDB + Backend)
+### Option 2: Full Stack via Docker Compose (MongoDB + Backend + HTTPS Proxy)
 
-Make sure `.env` exists (copy `.env.example` to `.env` and set `SECRET_KEY` and optional `GROK_API_KEY`), then build and start all services:
+Make sure `.env` exists (copy `.env.example` to `.env` and set `SECRET_KEY`, optional `LAN_IP` for the HTTPS SAN certificate, and optional `GROK_API_KEY`), then build and start all services:
 
 ```bash
 docker compose up -d --build
@@ -150,6 +151,7 @@ Edit `.env` and set a strong random `SECRET_KEY`.
   ```
 
   Or directly:
+
   ```powershell
   .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
   ```
@@ -161,6 +163,7 @@ Edit `.env` and set a strong random `SECRET_KEY`.
   ```
 
   Or directly:
+
   ```bash
   .venv/bin/python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
   ```
@@ -173,6 +176,7 @@ Edit `.env` and set a strong random `SECRET_KEY`.
 ## Connecting from Desktop & Android over LAN
 
 1. **Find the host computer's LAN IP:**
+
    - Windows PowerShell:
      ```powershell
      ipconfig
@@ -186,21 +190,36 @@ Edit `.env` and set a strong random `SECRET_KEY`.
      ```
 2. **Allow port 8000 in Windows Firewall (if connecting from Android/other PCs):**
    Run PowerShell **as Administrator**:
+
    ```powershell
    New-NetFirewallRule -DisplayName "LAN Messenger 8000" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow -Profile Private
    ```
 
    Make sure your Wi-Fi network profile in Windows is set to **Private**, not Public.
 3. **Open in Browser:**
+
    - On the host computer: `http://localhost:8000` (or `https://localhost:8443`)
    - On Android Chrome or another PC on the same Wi-Fi/LAN:
      - **HTTPS/WSS (Docker `https-proxy`, required for Android mic/camera/WebRTC):** `https://<HOST_LAN_IP>:8443` (accept the self-signed certificate prompt once via *Advanced -> Proceed*)
      - **HTTP/WS:** `http://<HOST_LAN_IP>:8000`
 
    If using Docker HTTPS on Windows, allow port `8443` in Windows Firewall too:
+
    ```powershell
    New-NetFirewallRule -DisplayName "LAN Messenger 8443" -Direction Inbound -LocalPort 8443 -Protocol TCP -Action Allow -Profile Private
    ```
+
+### Optional: Trusted HTTPS for Mobile via Cloudflare Quick Tunnel
+
+If Android Chrome blocks camera/mic permissions or `wss://` on a self-signed LAN certificate (or you don't want to edit Windows Firewall rules), expose your local port `8000` over a trusted temporary HTTPS tunnel:
+
+```powershell
+cloudflared tunnel --url http://localhost:8000
+```
+
+- Open the generated `https://<random>.trycloudflare.com` URL on both devices.
+- Real-time WebSockets (`wss://`), voice notes, camera, and 1:1 WebRTC signaling work immediately with zero certificate warnings.
+- Keep the terminal running (URL resets on restart). Keep both devices on the same Wi-Fi/LAN for P2P call media (`iceServers: []`, no cloud STUN/TURN servers).
 
 ---
 
@@ -243,4 +262,4 @@ Every registered user receives an isolated Personal AI Assistant backed by 6 Mon
 - **Sound Chime & Browser Notifications:** Web Audio notification chime and optional OS/browser desktop notifications toggleable in Profile settings.
 - **Interactive Polls & Scheduled Messages:** Live single/multi-choice polls (`POST /api/conversations/{id}/polls`, `POST /api/messages/{id}/vote`) and scheduled message delivery (`POST /api/conversations/{id}/schedule`).
 - **Profile Photo Upload & Chat Wallpapers:** Upload custom avatar images (`POST /api/users/me/avatar`) and pick chat wallpaper presets (`default`, `aurora`, `sunset`, `mint`, `midnight`).
-- **1:1 LAN WebRTC Voice & Video Calls:** Peer-to-peer local Wi-Fi audio/video calling signaled over `/ws` (`call.offer`, `call.answer`, `call.ice`, `call.hangup`, `call.reject`). Note: browsers require HTTPS or `localhost` for camera/mic access on LAN IPs.
+- **1:1 LAN WebRTC Voice & Video Calls:** Peer-to-peer local Wi-Fi audio/video calling signaled over `/ws` (`call.offer`, `call.answer`, `call.ice`, `call.hangup`, `call.reject`), with instant offline-recipient feedback and Android Chrome support via HTTPS (`:8443` or `cloudflared` tunnel).
