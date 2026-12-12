@@ -5,12 +5,27 @@ from typing import Literal, Optional
 
 import pymongo
 from beanie import Document, PydanticObjectId
-from pydantic import Field
+from pydantic import BaseModel, Field
 from pymongo import IndexModel
 
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+class PollOption(BaseModel):
+    """Single poll option with voter IDs."""
+
+    text: str = Field(..., min_length=1, max_length=120)
+    voter_ids: list[PydanticObjectId] = Field(default_factory=list)
+
+
+class PollData(BaseModel):
+    """Interactive poll embedded on a poll message."""
+
+    question: str = Field(..., min_length=1, max_length=240)
+    allow_multiple: bool = False
+    options: list[PollOption] = Field(default_factory=list)
 
 
 class Message(Document):
@@ -19,7 +34,8 @@ class Message(Document):
     conversation_id: PydanticObjectId
     sender_id: PydanticObjectId
     content: str = Field(default="", max_length=10000)
-    message_type: Literal["text", "media", "voice", "system"] = "text"
+    message_type: Literal["text", "media", "voice", "system", "poll"] = "text"
+    poll: Optional[PollData] = None
     reply_to_id: Optional[PydanticObjectId] = None
     forwarded_from_id: Optional[PydanticObjectId] = None
     forwarded_from_sender_id: Optional[PydanticObjectId] = None

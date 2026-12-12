@@ -111,6 +111,10 @@
     min-height: 36px;
   }
 
+  .desktop-only-btn {
+    display: none;
+  }
+
   .toast-container {
     left: 16px;
     right: 16px;

@@ -17,6 +17,7 @@ from backend.app.database.mongodb import db_manager
 from backend.app.services.agent.task_manager import TaskManager
 from backend.app.services.attachment_service import AttachmentService
 from backend.app.services.message_service import MessageService
+from backend.app.services.scheduler_service import SchedulerService
 from backend.app.websocket.handlers import handle_websocket_connection
 from backend.app.websocket.manager import ws_manager
 
@@ -64,6 +65,23 @@ async def _reminder_worker_loop(stop_event: asyncio.Event, interval_seconds: int
             continue
 
 
+async def _scheduled_messages_loop(stop_event: asyncio.Event, interval_seconds: int = 5) -> None:
+    """Periodically deliver due scheduled messages."""
+    logger = logging.getLogger("backend.app.scheduler")
+    scheduler = SchedulerService()
+    while not stop_event.is_set():
+        try:
+            sent = await scheduler.process_due_scheduled_messages()
+            if sent:
+                logger.info("Delivered %d scheduled message(s)", sent)
+        except Exception as exc:
+            logger.warning("Scheduled message loop error: %s", exc)
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+        except asyncio.TimeoutError:
+            continue
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Connect MongoDB, ensure storage directories, run background workers, and shut down cleanly."""
@@ -82,11 +100,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     reminder_task = asyncio.create_task(
         _reminder_worker_loop(stop_event, settings.task_check_interval_seconds)
     )
+    scheduler_task = asyncio.create_task(_scheduled_messages_loop(stop_event, 5))
     try:
         yield
     finally:
         stop_event.set()
-        for bg in (cleanup_task, reminder_task):
+        for bg in (cleanup_task, reminder_task, scheduler_task):
             bg.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await bg

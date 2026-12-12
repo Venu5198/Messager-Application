@@ -2,7 +2,8 @@
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi.responses import FileResponse
 
 from backend.app.dependencies import get_current_user
 from backend.app.models.user import User
@@ -27,6 +28,23 @@ async def update_my_profile(
     current_user: User = Depends(get_current_user),
 ) -> UserSummary:
     return await UserService().update_profile(current_user, payload)
+
+
+@router.post("/me/avatar", response_model=UserSummary)
+async def upload_my_avatar(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+) -> UserSummary:
+    return await UserService().upload_avatar(current_user, file)
+
+
+@router.get("/{user_id}/avatar")
+async def get_user_avatar(
+    user_id: str,
+    _current_user: User = Depends(get_current_user),
+) -> FileResponse:
+    disk_path, mime = await UserService().get_avatar_file(user_id)
+    return FileResponse(path=str(disk_path), media_type=mime, headers={"X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/{user_id}", response_model=UserSummary)

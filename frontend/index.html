@@ -67,6 +67,8 @@
             </div>
           </div>
           <div class="chat-header-actions">
+            <button type="button" id="call-audio-btn" class="icon-btn hidden" title="Voice call (LAN P2P)" aria-label="Voice call">📞</button>
+            <button type="button" id="call-video-btn" class="icon-btn hidden" title="Video call (LAN P2P)" aria-label="Video call">📹</button>
             <button type="button" id="chat-search-btn" class="icon-btn" title="Search in chat" aria-label="Search in chat">🔍</button>
             <button type="button" id="chat-pinned-btn" class="icon-btn" title="Pinned messages" aria-label="Pinned messages">📌</button>
             <button type="button" id="chat-unread-btn" class="icon-btn" title="Mark as unread" aria-label="Mark as unread">●</button>
@@ -98,11 +100,18 @@
         </div>
 
         <div id="pending-attachments" class="pending-attachments hidden"></div>
+        <div id="emoji-popover" class="emoji-popover hidden" role="dialog" aria-label="Emoji picker"></div>
+        <div id="composer-more-menu" class="context-menu hidden" role="menu">
+          <button type="button" id="open-poll-btn" class="context-item">📊 Create Poll</button>
+          <button type="button" id="open-schedule-btn" class="context-item">⏰ Schedule Message</button>
+        </div>
 
         <footer class="composer">
           <input id="file-input" type="file" multiple class="hidden" />
           <button type="button" id="attach-btn" class="icon-btn" title="Attach file or image" aria-label="Attach file">📎</button>
           <button type="button" id="voice-btn" class="icon-btn" title="Record voice message" aria-label="Record voice message">🎤</button>
+          <button type="button" id="emoji-btn" class="icon-btn desktop-only-btn" title="Insert emoji" aria-label="Insert emoji">😊</button>
+          <button type="button" id="more-actions-btn" class="icon-btn" title="Poll or Schedule message" aria-label="More actions">⊕</button>
           <button type="button" id="chat-ai-assist-btn" class="icon-btn ai-glow-btn" title="Ask Personal AI about this chat" aria-label="AI Assist">✨</button>
 
           <textarea id="message-input" class="composer-textarea" rows="1" placeholder="Type a message..." aria-label="Message input"></textarea>
@@ -145,11 +154,36 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="assertive"></div>
 
+  <!-- WebRTC LAN Call Overlay -->
+  <div id="call-overlay" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="LAN Call">
+    <div class="modal-card call-card">
+      <div style="text-align:center;margin-bottom:12px;">
+        <h3 id="call-peer-name" style="margin:0;">Calling...</h3>
+        <div id="call-status-text" style="font-size:0.86rem;color:var(--text-secondary);margin-top:4px;">Connecting</div>
+      </div>
+      <div class="call-video-stage">
+        <video id="call-remote-video" autoplay playsinline></video>
+        <video id="call-local-video" autoplay playsinline muted></video>
+      </div>
+      <div id="call-incoming-actions" class="hidden" style="display:flex;justify-content:center;gap:12px;margin-top:14px;">
+        <button type="button" id="call-accept-btn" class="btn btn-primary">Accept</button>
+        <button type="button" id="call-reject-btn" class="btn btn-danger">Decline</button>
+      </div>
+      <div id="call-active-actions" style="display:flex;justify-content:center;gap:10px;margin-top:14px;">
+        <button type="button" id="call-mute-btn" class="btn btn-secondary">Mute</button>
+        <button type="button" id="call-cam-btn" class="btn btn-secondary">Cam Off</button>
+        <button type="button" id="call-hangup-btn" class="btn btn-danger">End Call</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/js/api.js"></script>
   <script src="/js/notifications.js"></script>
   <script src="/js/websocket.js"></script>
   <script src="/js/attachments.js"></script>
   <script src="/js/voice.js"></script>
+  <script src="/js/emoji-picker.js"></script>
+  <script src="/js/webrtc.js"></script>
   <script src="/js/message-actions.js"></script>
   <script src="/js/chat.js"></script>
   <script src="/js/agent.js"></script>

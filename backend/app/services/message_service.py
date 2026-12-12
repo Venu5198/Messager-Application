@@ -22,6 +22,8 @@ from backend.app.schemas.message import (
     MessageInfoOut,
     MessageOut,
     MessagePageOut,
+    PollOptionOut,
+    PollOut,
     ReactionSummary,
     ReceiptEntryOut,
     ReplyPreview,
@@ -158,6 +160,28 @@ class MessageService:
                 elif all(msg_receipts.get(uid) and msg_receipts[uid].delivered_at is not None for uid in other_members):
                     status_val = "delivered"
 
+            poll_out: Optional[PollOut] = None
+            if m.poll is not None and not is_deleted:
+                opt_outs: list[PollOptionOut] = []
+                total_votes = 0
+                for opt in m.poll.options:
+                    vids = [str(v) for v in opt.voter_ids]
+                    total_votes += len(vids)
+                    opt_outs.append(
+                        PollOptionOut(
+                            text=opt.text,
+                            count=len(vids),
+                            voter_ids=vids,
+                            voted_by_me=(str(viewer_id) in vids),
+                        )
+                    )
+                poll_out = PollOut(
+                    question=m.poll.question,
+                    allow_multiple=m.poll.allow_multiple,
+                    total_votes=total_votes,
+                    options=opt_outs,
+                )
+
             results.append(
                 MessageOut(
                     id=str(m.id),
@@ -167,6 +191,7 @@ class MessageService:
                     sender_username=sender_username,
                     content=display_content,
                     message_type=m.message_type,
+                    poll=poll_out,
                     reply_to_id=str(m.reply_to_id) if m.reply_to_id else None,
                     reply_preview=reply_preview,
                     forwarded_from_id=str(m.forwarded_from_id) if m.forwarded_from_id else None,

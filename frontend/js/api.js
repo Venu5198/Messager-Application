@@ -68,6 +68,45 @@ window.LanApp = window.LanApp || {};
     return AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length];
   }
 
+  const avatarBlobCache = new Map();
+
+  function renderAvatar(el, displayName, avatarUrl, extraHtml = "") {
+    if (!el) return;
+    el.style.background = avatarColor(displayName);
+    if (!avatarUrl) {
+      el.innerHTML = `${escapeHtml(initials(displayName))}${extraHtml}`;
+      return;
+    }
+    el.innerHTML = `${escapeHtml(initials(displayName))}${extraHtml}`;
+    const applyImg = (srcUrl) => {
+      el.innerHTML = `<img class="avatar-img" src="${srcUrl}" alt="${escapeHtml(displayName)}" />${extraHtml}`;
+    };
+    if (avatarBlobCache.has(avatarUrl)) {
+      applyImg(avatarBlobCache.get(avatarUrl));
+      return;
+    }
+    const token = getToken();
+    fetch(avatarUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "same-origin",
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!blob) return;
+        const objUrl = URL.createObjectURL(blob);
+        avatarBlobCache.set(avatarUrl, objUrl);
+        applyImg(objUrl);
+      })
+      .catch(() => {});
+  }
+
+  function applyWallpaper(preset) {
+    const pane = document.querySelector(".chat-pane");
+    if (!pane) return;
+    const valid = ["default", "aurora", "sunset", "mint", "midnight"];
+    pane.setAttribute("data-wallpaper", valid.includes(preset) ? preset : "default");
+  }
+
   function formatTime(isoString) {
     if (!isoString) return "";
     const d = new Date(isoString);
@@ -139,6 +178,8 @@ window.LanApp = window.LanApp || {};
     escapeHtml,
     initials,
     avatarColor,
+    renderAvatar,
+    applyWallpaper,
     formatTime,
     formatDateTime,
     formatBytes,

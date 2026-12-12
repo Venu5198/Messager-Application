@@ -72,6 +72,11 @@ class Settings(BaseSettings):
         return self.resolved_storage_path / "voice"
 
     @property
+    def avatars_dir(self) -> Path:
+        """Directory where user avatar photos are stored."""
+        return self.resolved_storage_path / "avatars"
+
+    @property
     def frontend_dir(self) -> Path:
         """Directory containing static frontend files."""
         return ROOT_DIR / "frontend"

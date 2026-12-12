@@ -227,3 +227,13 @@ Every registered user receives an isolated Personal AI Assistant backed by 6 Mon
   - `deterministic`: Built-in zero-LLM tool router (works without an API key for unread summaries, message/file search, reminders, and memories)
 - **Permissions & Approvals:** Sensitive actions such as `send_message` require explicit user approval (`POST /api/agent/executions/{id}/approve`) unless enabled in the assistant's Settings tab.
 - **Endpoints:** `/api/agent/chat`, `/api/agent/sessions`, `/api/agent/profile`, `/api/agent/settings`, `/api/agent/memories`, `/api/agent/tasks`, `/api/agent/executions`, `/api/agent/permissions`.
+
+---
+
+## Additional Features
+
+- **Composer Emoji Picker & Jumbo Emojis:** Categorized emoji picker popover (`😊`) in the desktop composer + large expressive rendering for 1–3 standalone emojis.
+- **Sound Chime & Browser Notifications:** Web Audio notification chime and optional OS/browser desktop notifications toggleable in Profile settings.
+- **Interactive Polls & Scheduled Messages:** Live single/multi-choice polls (`POST /api/conversations/{id}/polls`, `POST /api/messages/{id}/vote`) and scheduled message delivery (`POST /api/conversations/{id}/schedule`).
+- **Profile Photo Upload & Chat Wallpapers:** Upload custom avatar images (`POST /api/users/me/avatar`) and pick chat wallpaper presets (`default`, `aurora`, `sunset`, `mint`, `midnight`).
+- **1:1 LAN WebRTC Voice & Video Calls:** Peer-to-peer local Wi-Fi audio/video calling signaled over `/ws` (`call.offer`, `call.answer`, `call.ice`, `call.hangup`, `call.reject`). Note: browsers require HTTPS or `localhost` for camera/mic access on LAN IPs.

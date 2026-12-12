@@ -8,17 +8,23 @@ from pydantic import BaseModel
 from backend.app.dependencies import get_current_user
 from backend.app.models.user import User
 from backend.app.schemas.message import (
+    CreatePollRequest,
     EditMessageRequest,
     ForwardMessageRequest,
     MessageInfoOut,
     MessageOut,
     MessagePageOut,
     PinToggleRequest,
+    ScheduleMessageRequest,
+    ScheduledMessageOut,
     SendMessageRequest,
     StarToggleRequest,
+    VotePollRequest,
 )
 from backend.app.services.message_service import MessageService
+from backend.app.services.poll_service import PollService
 from backend.app.services.receipt_service import ReceiptService
+from backend.app.services.scheduler_service import SchedulerService
 from backend.app.utils import parse_object_id
 
 router = APIRouter(tags=["messages"])
@@ -152,3 +158,54 @@ async def get_message_info(
     current_user: User = Depends(get_current_user),
 ) -> MessageInfoOut:
     return await MessageService().get_message_info(message_id, current_user)
+
+
+@router.post(
+    "/api/conversations/{conversation_id}/polls",
+    response_model=MessageOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_poll(
+    conversation_id: str,
+    payload: CreatePollRequest,
+    current_user: User = Depends(get_current_user),
+) -> MessageOut:
+    return await PollService().create_poll(conversation_id, current_user, payload)
+
+
+@router.post("/api/messages/{message_id}/vote", response_model=MessageOut)
+async def vote_poll(
+    message_id: str,
+    payload: VotePollRequest,
+    current_user: User = Depends(get_current_user),
+) -> MessageOut:
+    return await PollService().vote_poll(message_id, current_user, payload.option_index)
+
+
+@router.post(
+    "/api/conversations/{conversation_id}/schedule",
+    response_model=ScheduledMessageOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def schedule_message(
+    conversation_id: str,
+    payload: ScheduleMessageRequest,
+    current_user: User = Depends(get_current_user),
+) -> ScheduledMessageOut:
+    return await SchedulerService().schedule_message(conversation_id, current_user, payload)
+
+
+@router.get("/api/conversations/{conversation_id}/scheduled", response_model=list[ScheduledMessageOut])
+async def list_scheduled_messages(
+    conversation_id: str,
+    current_user: User = Depends(get_current_user),
+) -> list[ScheduledMessageOut]:
+    return await SchedulerService().list_scheduled(conversation_id, current_user)
+
+
+@router.delete("/api/scheduled-messages/{scheduled_id}")
+async def cancel_scheduled_message(
+    scheduled_id: str,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    return await SchedulerService().cancel_scheduled(scheduled_id, current_user)

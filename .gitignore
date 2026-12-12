@@ -19,6 +19,8 @@ storage/attachments/*
 !storage/attachments/.gitkeep
 storage/voice/*
 !storage/voice/.gitkeep
+storage/avatars/*
+!storage/avatars/.gitkeep
 data/*
 !data/.gitkeep
 

@@ -140,8 +140,16 @@
 
     card.innerHTML = `
       <div class="modal-header">
-        <h3>Profile &amp; Sessions</h3>
+        <h3>Profile, Appearance &amp; Sessions</h3>
         <button type="button" class="icon-btn" id="prof-close">✕</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+        <div id="prof-avatar-preview" class="avatar" style="width:56px;height:56px;font-size:1.15rem;"></div>
+        <div>
+          <input id="prof-avatar-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
+          <button type="button" id="prof-avatar-btn" class="btn btn-secondary" style="min-height:34px;padding:6px 12px;">Upload Photo</button>
+          <div style="font-size:0.74rem;color:var(--text-muted);margin-top:4px;">Max 5 MB (JPG, PNG, WEBP, GIF)</div>
+        </div>
       </div>
       <form id="profile-form">
         <div class="form-group">
@@ -156,14 +164,56 @@
           <label for="prof-bio">Status / Bio</label>
           <input id="prof-bio" class="input" value="${api.escapeHtml(me.bio || "")}" maxlength="200" placeholder="Available on LAN" />
         </div>
+        <div class="form-group">
+          <label for="prof-wallpaper">Chat Wallpaper</label>
+          <select id="prof-wallpaper" class="input">
+            <option value="default">Default Dots</option>
+            <option value="aurora">Aurora Indigo</option>
+            <option value="sunset">Sunset Glow</option>
+            <option value="mint">Mint Breeze</option>
+            <option value="midnight">Midnight Stars</option>
+          </select>
+        </div>
         <button type="submit" class="btn btn-primary">Save Profile</button>
       </form>
 
-      <h4 style="margin:18px 0 8px;font-size:0.9rem;">Active Sessions (${sessions.length})</h4>
-      <div id="sessions-list" class="list-scroll" style="max-height:180px;margin-bottom:16px;"></div>
+      <div style="border-top:1px solid var(--border);margin-top:14px;padding-top:10px;">
+        <label class="toggle-row"><span>Sound Chime on New Messages</span><input id="pref-sound" type="checkbox" ${notify.isSoundEnabled() ? "checked" : ""} /></label>
+        <label class="toggle-row"><span>Desktop / Browser Notifications</span><input id="pref-desktop-notify" type="checkbox" ${notify.isDesktopNotifyEnabled() ? "checked" : ""} /></label>
+      </div>
+
+      <h4 style="margin:14px 0 8px;font-size:0.9rem;">Active Sessions (${sessions.length})</h4>
+      <div id="sessions-list" class="list-scroll" style="max-height:160px;margin-bottom:14px;"></div>
 
       <button type="button" id="logout-btn" class="btn btn-danger btn-full">Sign Out</button>
     `;
+
+    api.renderAvatar(document.getElementById("prof-avatar-preview"), me.display_name, me.avatar);
+    document.getElementById("prof-wallpaper").value = me.chat_wallpaper || "default";
+    document.getElementById("prof-wallpaper").addEventListener("change", (e) => api.applyWallpaper(e.target.value));
+    document.getElementById("prof-avatar-btn").addEventListener("click", () => document.getElementById("prof-avatar-input").click());
+    document.getElementById("prof-avatar-input").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      try {
+        const updated = await api.post("/api/users/me/avatar", fd);
+        chat.setCurrentUser(updated);
+        api.renderAvatar(document.getElementById("my-avatar"), updated.display_name, updated.avatar);
+        api.renderAvatar(document.getElementById("prof-avatar-preview"), updated.display_name, updated.avatar);
+        notify.toast("Profile photo updated", "success");
+      } catch (err) {
+        notify.toast(err.message, "error");
+      }
+    });
+    document.getElementById("pref-sound").addEventListener("change", (e) => {
+      notify.setSoundEnabled(e.target.checked);
+      if (e.target.checked) notify.playChime();
+    });
+    document.getElementById("pref-desktop-notify").addEventListener("change", async (e) => {
+      await notify.setDesktopNotifyEnabled(e.target.checked);
+    });
 
     const sList = document.getElementById("sessions-list");
     sessions.forEach((s) => {
@@ -195,12 +245,12 @@
         const updated = await api.patch("/api/users/me", {
           display_name: document.getElementById("prof-display-name").value,
           bio: document.getElementById("prof-bio").value,
+          chat_wallpaper: document.getElementById("prof-wallpaper").value,
         });
         chat.setCurrentUser(updated);
+        api.applyWallpaper(updated.chat_wallpaper);
         document.getElementById("my-display-name").textContent = updated.display_name;
-        const myAv = document.getElementById("my-avatar");
-        myAv.textContent = api.initials(updated.display_name);
-        myAv.style.background = api.avatarColor(updated.display_name);
+        api.renderAvatar(document.getElementById("my-avatar"), updated.display_name, updated.avatar);
         notify.toast("Profile updated", "success");
       } catch (err) {
         notify.toast(err.message, "error");
@@ -232,16 +282,16 @@
     try {
       const me = chat.getCurrentUser() || (await api.get("/api/auth/me"));
       chat.setCurrentUser(me);
+      api.applyWallpaper(me.chat_wallpaper);
       document.getElementById("my-display-name").textContent = me.display_name;
-      const myAv = document.getElementById("my-avatar");
-      myAv.textContent = api.initials(me.display_name);
-      myAv.style.background = api.avatarColor(me.display_name);
+      api.renderAvatar(document.getElementById("my-avatar"), me.display_name, me.avatar);
 
       const [users, convs] = await Promise.all([api.get("/api/users"), api.get("/api/conversations")]);
       chat.setUsers(users);
       chat.setConversations(convs);
 
       chat.bindWebSocketEvents();
+      if (window.LanApp.webrtc) window.LanApp.webrtc.bindEvents();
       ws.connect();
     } catch (err) {
       notify.toast(err.message, "error");
@@ -342,8 +392,149 @@
 
     voice.bindControls();
 
+    const emojiBtn = document.getElementById("emoji-btn");
+    if (emojiBtn && window.LanApp.emojiPicker) {
+      emojiBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.LanApp.emojiPicker.toggle();
+      });
+    }
+
+    const moreMenu = document.getElementById("composer-more-menu");
+    const moreBtn = document.getElementById("more-actions-btn");
+    if (moreBtn && moreMenu) {
+      moreBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const rect = moreBtn.getBoundingClientRect();
+        moreMenu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 210))}px`;
+        moreMenu.style.top = `${Math.max(8, rect.top - 92)}px`;
+        moreMenu.classList.toggle("hidden");
+      });
+      document.addEventListener("click", (e) => {
+        if (!moreMenu.classList.contains("hidden") && !moreMenu.contains(e.target) && e.target !== moreBtn) {
+          moreMenu.classList.add("hidden");
+        }
+      });
+    }
+
+    document.getElementById("open-poll-btn")?.addEventListener("click", () => {
+      moreMenu?.classList.add("hidden");
+      openCreatePollModal();
+    });
+    document.getElementById("open-schedule-btn")?.addEventListener("click", () => {
+      moreMenu?.classList.add("hidden");
+      openScheduleModal();
+    });
+
+    document.getElementById("call-audio-btn")?.addEventListener("click", () => {
+      const c = chat.getActiveConversation();
+      if (c && window.LanApp.webrtc) window.LanApp.webrtc.startCall(c.id, chat.getConversationTitle(c), "audio");
+    });
+    document.getElementById("call-video-btn")?.addEventListener("click", () => {
+      const c = chat.getActiveConversation();
+      if (c && window.LanApp.webrtc) window.LanApp.webrtc.startCall(c.id, chat.getConversationTitle(c), "video");
+    });
+
     document.getElementById("modal-backdrop").addEventListener("click", (e) => {
       if (e.target.id === "modal-backdrop") actions.closeModal();
+    });
+  }
+
+  function openCreatePollModal() {
+    const conv = chat.getActiveConversation();
+    if (!conv) return;
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    card.innerHTML = `
+      <div class="modal-header">
+        <h3>Create Poll</h3>
+        <button type="button" class="icon-btn" id="poll-close">✕</button>
+      </div>
+      <form id="poll-form">
+        <div class="form-group">
+          <label for="poll-q">Question</label>
+          <input id="poll-q" class="input" required maxlength="240" placeholder="e.g. What time works for demo?" />
+        </div>
+        <div class="form-group">
+          <label>Options (2 to 5)</label>
+          <input class="input poll-opt-in" required maxlength="120" placeholder="Option 1" style="margin-bottom:6px;" />
+          <input class="input poll-opt-in" required maxlength="120" placeholder="Option 2" style="margin-bottom:6px;" />
+          <input class="input poll-opt-in" maxlength="120" placeholder="Option 3 (optional)" style="margin-bottom:6px;" />
+          <input class="input poll-opt-in" maxlength="120" placeholder="Option 4 (optional)" />
+        </div>
+        <label class="toggle-row" style="margin-bottom:12px;">
+          <span>Allow multiple choices</span>
+          <input id="poll-multi" type="checkbox" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-full">Send Poll</button>
+      </form>
+    `;
+    backdrop.classList.remove("hidden");
+    document.getElementById("poll-close").onclick = actions.closeModal;
+    document.getElementById("poll-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const question = document.getElementById("poll-q").value.trim();
+      const options = Array.from(card.querySelectorAll(".poll-opt-in"))
+        .map((el) => el.value.trim())
+        .filter(Boolean);
+      const allowMultiple = document.getElementById("poll-multi").checked;
+      try {
+        await api.post(`/api/conversations/${conv.id}/polls`, {
+          question,
+          options,
+          allow_multiple: allowMultiple,
+        });
+        actions.closeModal();
+      } catch (err) {
+        notify.toast(err.message, "error");
+      }
+    });
+  }
+
+  function openScheduleModal() {
+    const conv = chat.getActiveConversation();
+    if (!conv) return;
+    const msgInput = document.getElementById("message-input");
+    const prefill = msgInput ? msgInput.value.trim() : "";
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    const defaultDt = new Date(Date.now() + 10 * 60000);
+    const localIso = new Date(defaultDt.getTime() - defaultDt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+    card.innerHTML = `
+      <div class="modal-header">
+        <h3>Schedule Message</h3>
+        <button type="button" class="icon-btn" id="sched-close">✕</button>
+      </div>
+      <form id="sched-form">
+        <div class="form-group">
+          <label for="sched-text">Message</label>
+          <textarea id="sched-text" class="input" rows="3" required maxlength="10000" placeholder="Message to send later...">${api.escapeHtml(prefill)}</textarea>
+        </div>
+        <div class="form-group">
+          <label for="sched-when">Send At</label>
+          <input id="sched-when" class="input" type="datetime-local" value="${localIso}" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">Schedule</button>
+      </form>
+    `;
+    backdrop.classList.remove("hidden");
+    document.getElementById("sched-close").onclick = actions.closeModal;
+    document.getElementById("sched-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const content = document.getElementById("sched-text").value.trim();
+      const whenRaw = document.getElementById("sched-when").value;
+      try {
+        await api.post(`/api/conversations/${conv.id}/schedule`, {
+          content,
+          scheduled_for: new Date(whenRaw).toISOString(),
+        });
+        if (msgInput && msgInput.value.trim() === content) msgInput.value = "";
+        actions.closeModal();
+        notify.toast("Message scheduled", "success");
+      } catch (err) {
+        notify.toast(err.message, "error");
+      }
     });
   }
 

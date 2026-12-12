@@ -55,6 +55,7 @@ class AuthService:
             username=user.username,
             display_name=user.display_name,
             avatar=user.avatar,
+            chat_wallpaper=user.chat_wallpaper or "default",
             bio=user.bio,
             is_active=user.is_active,
             is_online=ws_manager.is_user_online(uid),

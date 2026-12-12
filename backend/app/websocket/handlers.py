@@ -156,3 +156,36 @@ async def _dispatch_client_event(
             except Exception:
                 last_read_oid = None
         await receipt_service.acknowledge_read(user_oid, conv_oid, last_read_oid)
+        return
+
+    if msg.event in (
+        WSEventType.CALL_OFFER,
+        WSEventType.CALL_ANSWER,
+        WSEventType.CALL_ICE,
+        WSEventType.CALL_HANGUP,
+        WSEventType.CALL_REJECT,
+    ):
+        cid = msg.data.get("conversation_id")
+        if not cid:
+            return
+        try:
+            conv_oid = parse_object_id(str(cid), "conversation_id")
+        except Exception:
+            return
+        conv = await conv_repo.get_by_id(conv_oid)
+        if conv is None or user_oid not in conv.member_ids or conv.type != "private":
+            await ws_manager.send_to_connection(
+                entry, WSEventType.ERROR, {"detail": "Calls are only allowed in authorized private chats"}
+            )
+            return
+        caller = await UserRepository().get_by_id(user_oid)
+        payload = dict(msg.data)
+        payload["conversation_id"] = str(conv_oid)
+        payload["from_user_id"] = entry.user_id
+        payload["from_display_name"] = caller.display_name if caller else "User"
+        await ws_manager.broadcast_to_users(
+            [str(mid) for mid in conv.member_ids],
+            msg.event,
+            payload,
+            exclude_user_id=entry.user_id,
+        )

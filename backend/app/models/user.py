@@ -21,6 +21,9 @@ class User(Document):
     display_name: str = Field(..., min_length=1, max_length=64)
     password_hash: str
     avatar: Optional[str] = None
+    avatar_storage_path: Optional[str] = None
+    avatar_mime_type: Optional[str] = None
+    chat_wallpaper: Optional[str] = "default"
     bio: Optional[str] = Field(default=None, max_length=200)
     is_active: bool = True
     created_at: datetime = Field(default_factory=utc_now)

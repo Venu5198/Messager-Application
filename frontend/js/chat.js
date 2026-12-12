@@ -97,10 +97,7 @@ window.LanApp = window.LanApp || {};
       btn.type = "button";
       btn.className = "conv-item" + (conv.id === activeConversationId ? " active" : "");
       btn.innerHTML = `
-        <span class="avatar" style="background:${ns.api.avatarColor(title)};">
-          ${ns.api.escapeHtml(ns.api.initials(title))}
-          ${isOnline ? '<span class="avatar-online" title="Online"></span>' : ""}
-        </span>
+        <span class="avatar"></span>
         <span class="conv-body">
           <span class="conv-top">
             <span class="conv-title">${ns.api.escapeHtml(title)}</span>
@@ -112,6 +109,12 @@ window.LanApp = window.LanApp || {};
           </span>
         </span>
       `;
+      ns.api.renderAvatar(
+        btn.querySelector(".avatar"),
+        title,
+        other ? other.avatar : conv.avatar,
+        isOnline ? '<span class="avatar-online" title="Online"></span>' : ""
+      );
       btn.addEventListener("click", () => selectConversation(conv.id));
       listEl.appendChild(btn);
     });
@@ -121,10 +124,17 @@ window.LanApp = window.LanApp || {};
     const conv = getActiveConversation();
     if (!conv) return;
     const title = getConversationTitle(conv);
+    const other = getOtherPrivateMember(conv);
     document.getElementById("chat-title").textContent = title;
-    const chatAv = document.getElementById("chat-avatar");
-    chatAv.textContent = ns.api.initials(title);
-    chatAv.style.background = ns.api.avatarColor(title);
+    ns.api.renderAvatar(
+      document.getElementById("chat-avatar"),
+      title,
+      other ? other.avatar : conv.avatar
+    );
+    const callAudioBtn = document.getElementById("call-audio-btn");
+    const callVideoBtn = document.getElementById("call-video-btn");
+    if (callAudioBtn) callAudioBtn.classList.toggle("hidden", conv.type !== "private");
+    if (callVideoBtn) callVideoBtn.classList.toggle("hidden", conv.type !== "private");
 
     const typingSet = typingByConv.get(conv.id);
     if (typingSet && typingSet.size > 0) {
@@ -256,6 +266,20 @@ window.LanApp = window.LanApp || {};
       upsertConversation(updated);
       ns.ws.send("message.read", { conversation_id: convId, last_read_message_id: lastId });
     } catch (_) {}
+  }
+
+  function isJumboEmoji(text) {
+    const trimmed = String(text || "").trim();
+    if (!trimmed || trimmed.length > 24) return false;
+    // Match 1 to 3 emoji clusters with optional whitespace and zero non-emoji text
+    try {
+      const stripped = trimmed.replace(/[\p{Extended_Pictographic}\uFE0F\u200D\s]/gu, "");
+      if (stripped.length > 0) return false;
+      const matches = trimmed.match(/\p{Extended_Pictographic}/gu) || [];
+      return matches.length >= 1 && matches.length <= 3;
+    } catch (_) {
+      return false;
+    }
   }
 
   function renderTextWithLinks(container, text) {
@@ -433,10 +457,39 @@ window.LanApp = window.LanApp || {};
         delEl.className = "message-text message-deleted";
         delEl.textContent = msg.content;
         bubble.appendChild(delEl);
+      } else if (msg.message_type === "poll" && msg.poll) {
+        const pollCard = document.createElement("div");
+        pollCard.className = "poll-card";
+        const total = msg.poll.total_votes || 0;
+        pollCard.innerHTML = `
+          <div class="poll-question">📊 ${ns.api.escapeHtml(msg.poll.question)}</div>
+          <div class="poll-meta">${msg.poll.allow_multiple ? "Multiple choice" : "Single choice"} · ${total} vote(s)</div>
+        `;
+        msg.poll.options.forEach((opt, idx) => {
+          const pct = total > 0 ? Math.round((opt.count / total) * 100) : 0;
+          const optBtn = document.createElement("button");
+          optBtn.type = "button";
+          optBtn.className = "poll-option-btn" + (opt.voted_by_me ? " voted" : "");
+          optBtn.innerHTML = `
+            <span class="poll-bar-fill" style="width:${pct}%"></span>
+            <span class="poll-opt-label">${opt.voted_by_me ? "✓ " : ""}${ns.api.escapeHtml(opt.text)}</span>
+            <span class="poll-opt-pct">${opt.count} (${pct}%)</span>
+          `;
+          optBtn.addEventListener("click", async () => {
+            try {
+              const updated = await ns.api.post(`/api/messages/${msg.id}/vote`, { option_index: idx });
+              upsertMessageLocally(updated);
+            } catch (err) {
+              ns.notify.toast(err.message, "error");
+            }
+          });
+          pollCard.appendChild(optBtn);
+        });
+        bubble.appendChild(pollCard);
       } else {
         if (msg.content) {
           const textEl = document.createElement("div");
-          textEl.className = "message-text";
+          textEl.className = "message-text" + (isJumboEmoji(msg.content) ? " jumbo-emoji" : "");
           const links = renderTextWithLinks(textEl, msg.content);
           bubble.appendChild(textEl);
 
@@ -933,6 +986,11 @@ window.LanApp = window.LanApp || {};
         </div>
 
         <div>
+          <h4 style="margin:0 0 8px;font-size:0.9rem;">Scheduled Messages</h4>
+          <div id="info-scheduled-list" class="list-scroll" style="max-height:150px;"><div class="muted-state" style="padding:8px;">Loading...</div></div>
+        </div>
+
+        <div>
           <h4 style="margin:0 0 8px;font-size:0.9rem;">Members (${conv.members.length})</h4>
           <div id="info-members-list" class="list-scroll"></div>
         </div>
@@ -978,6 +1036,34 @@ window.LanApp = window.LanApp || {};
       }
 
       const membersList = document.getElementById("info-members-list");
+      ns.api
+        .get(`/api/conversations/${conv.id}/scheduled`)
+        .then((schedItems) => {
+          const sBox = document.getElementById("info-scheduled-list");
+          if (!sBox) return;
+          if (!schedItems || schedItems.length === 0) {
+            sBox.innerHTML = `<div class="muted-state" style="padding:8px;">No scheduled messages pending.</div>`;
+            return;
+          }
+          sBox.innerHTML = "";
+          schedItems.forEach((item) => {
+            const row = document.createElement("div");
+            row.className = "list-row";
+            row.innerHTML = `
+              <div style="min-width:0;">
+                <div style="font-size:0.84rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ns.api.escapeHtml(item.content)}</div>
+                <div style="font-size:0.74rem;color:var(--text-muted);">⏰ ${ns.api.escapeHtml(ns.api.formatDateTime(item.scheduled_for))}</div>
+              </div>
+              <button type="button" class="btn btn-secondary cancel-sched-btn" style="min-height:28px;padding:3px 8px;">Cancel</button>
+            `;
+            row.querySelector(".cancel-sched-btn").addEventListener("click", async () => {
+              await ns.api.del(`/api/scheduled-messages/${item.id}`);
+              openConversationInfoPanel();
+            });
+            sBox.appendChild(row);
+          });
+        })
+        .catch(() => {});
       conv.members.forEach((m) => {
         const row = document.createElement("div");
         row.className = "list-row";
@@ -1066,6 +1152,13 @@ window.LanApp = window.LanApp || {};
         ns.ws.send("message.delivered", { message_id: msg.id });
         if (msg.conversation_id === activeConversationId) {
           await acknowledgeVisibleRead(msg.conversation_id);
+        }
+        if (document.hidden || msg.conversation_id !== activeConversationId) {
+          ns.notify.notifyIncomingMessage(
+            msg.sender_name,
+            msg.content || `[${msg.message_type}]`,
+            () => selectConversation(msg.conversation_id)
+          );
         }
       }
       const convs = await ns.api.get("/api/conversations");

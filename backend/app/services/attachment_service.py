@@ -128,6 +128,7 @@ class AttachmentService:
     def ensure_storage_dirs(self) -> None:
         self.settings.attachments_dir.mkdir(parents=True, exist_ok=True)
         self.settings.voice_dir.mkdir(parents=True, exist_ok=True)
+        self.settings.avatars_dir.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
     def to_out(att: Attachment) -> AttachmentOut:

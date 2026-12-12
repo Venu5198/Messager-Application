@@ -417,6 +417,14 @@ button {
   box-shadow: 0 3px 10px rgba(99, 102, 241, 0.22);
 }
 
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+
 .avatar.sm {
   width: 38px;
   height: 38px;
@@ -505,6 +513,135 @@ button {
   background-image: radial-gradient(var(--bg-chat-pattern) 1.25px, transparent 1.25px);
   background-size: 22px 22px;
   position: relative;
+}
+
+.chat-pane[data-wallpaper="aurora"] {
+  background-image:
+    radial-gradient(circle at 18% 20%, rgba(99, 102, 241, 0.16), transparent 46%),
+    radial-gradient(circle at 82% 78%, rgba(6, 182, 212, 0.14), transparent 46%);
+  background-size: cover;
+}
+
+.chat-pane[data-wallpaper="sunset"] {
+  background-image:
+    radial-gradient(circle at 20% 25%, rgba(244, 63, 94, 0.14), transparent 48%),
+    radial-gradient(circle at 80% 75%, rgba(245, 158, 11, 0.14), transparent 48%);
+  background-size: cover;
+}
+
+.chat-pane[data-wallpaper="mint"] {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(16, 185, 129, 0.14), transparent 48%),
+    radial-gradient(circle at 85% 80%, rgba(14, 165, 233, 0.12), transparent 48%);
+  background-size: cover;
+}
+
+.chat-pane[data-wallpaper="midnight"] {
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(139, 92, 246, 0.2), transparent 55%),
+    radial-gradient(var(--bg-chat-pattern) 1px, transparent 1px);
+  background-size: cover, 20px 20px;
+}
+
+/* Interactive Poll Card inside bubbles */
+.poll-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+  margin-top: 4px;
+}
+
+.poll-question {
+  font-weight: 700;
+  font-size: 0.96rem;
+}
+
+.poll-meta {
+  font-size: 0.74rem;
+  opacity: 0.8;
+}
+
+.poll-option-btn {
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+.message-row.outgoing .poll-option-btn {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.poll-option-btn.voted {
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.message-row.outgoing .poll-option-btn.voted {
+  border-color: #ffffff;
+}
+
+.poll-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent-soft);
+  pointer-events: none;
+  transition: width 320ms var(--spring-ios);
+}
+
+.message-row.outgoing .poll-bar-fill {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.poll-opt-label,
+.poll-opt-pct {
+  position: relative;
+  z-index: 1;
+}
+
+/* WebRTC Call Overlay */
+.call-card {
+  max-width: 540px;
+}
+
+.call-video-stage {
+  position: relative;
+  width: 100%;
+  min-height: 220px;
+  background: #0b0e17;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+#call-remote-video {
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+  display: block;
+}
+
+#call-local-video {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  width: 110px;
+  height: 82px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 2px solid #ffffff;
+  background: #1a2135;
 }
 
 .empty-chat {
@@ -816,6 +953,55 @@ button {
   font-size: 0.94rem;
   line-height: 1.44;
   white-space: pre-wrap;
+}
+
+.message-text.jumbo-emoji {
+  font-size: 2.35rem;
+  line-height: 1.2;
+  letter-spacing: 2px;
+}
+
+.emoji-popover {
+  position: absolute;
+  bottom: 76px;
+  left: 16px;
+  z-index: 900;
+  width: 300px;
+  max-height: 280px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow-lg);
+  animation: contextPop 240ms var(--spring-bounce);
+}
+
+.emoji-cat-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 6px 0 4px;
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.emoji-cell {
+  font-size: 1.32rem;
+  padding: 5px;
+  border-radius: 10px;
+  transition: transform 160ms var(--spring-bounce), background-color 140ms var(--ease-out);
+}
+
+.emoji-cell:hover {
+  background: var(--bg-hover);
+  transform: scale(1.2);
 }
 
 .message-deleted {

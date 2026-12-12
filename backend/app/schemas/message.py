@@ -67,6 +67,56 @@ class ReplyPreview(BaseModel):
     deleted: bool = False
 
 
+class PollOptionOut(BaseModel):
+    """Poll option vote totals and current user's vote status."""
+
+    text: str
+    count: int
+    voter_ids: list[str] = Field(default_factory=list)
+    voted_by_me: bool = False
+
+
+class PollOut(BaseModel):
+    """Interactive poll data attached to a message."""
+
+    question: str
+    allow_multiple: bool = False
+    total_votes: int = 0
+    options: list[PollOptionOut] = Field(default_factory=list)
+
+
+class CreatePollRequest(BaseModel):
+    """Create a poll inside a conversation."""
+
+    question: str = Field(..., min_length=1, max_length=240)
+    options: list[str] = Field(..., min_length=2, max_length=6)
+    allow_multiple: bool = False
+
+
+class VotePollRequest(BaseModel):
+    """Toggle a vote on a poll option index."""
+
+    option_index: int = Field(..., ge=0, le=10)
+
+
+class ScheduleMessageRequest(BaseModel):
+    """Schedule a text message for future delivery."""
+
+    content: str = Field(..., min_length=1, max_length=10000)
+    scheduled_for: datetime
+
+
+class ScheduledMessageOut(BaseModel):
+    """Scheduled message summary."""
+
+    id: str
+    conversation_id: str
+    content: str
+    scheduled_for: datetime
+    status: str
+    created_at: datetime
+
+
 class MessageOut(BaseModel):
     """Message representation returned by REST and WebSocket events."""
 
@@ -76,7 +126,8 @@ class MessageOut(BaseModel):
     sender_name: str
     sender_username: str
     content: str
-    message_type: Literal["text", "media", "voice", "system"]
+    message_type: Literal["text", "media", "voice", "system", "poll"]
+    poll: Optional[PollOut] = None
     reply_to_id: Optional[str] = None
     reply_preview: Optional[ReplyPreview] = None
     forwarded_from_id: Optional[str] = None

@@ -1,0 +1,260 @@
+/* Peer-to-peer LAN WebRTC 1:1 audio/video calling over existing WebSocket signaling */
+window.LanApp = window.LanApp || {};
+
+(function (ns) {
+  let pc = null;
+  let localStream = null;
+  let remoteStream = null;
+  let activeCall = null; // { conversationId, mediaType, peerName, isIncoming, offer }
+  let pendingCandidates = [];
+  let micMuted = false;
+  let camOff = false;
+
+  function getOverlay() {
+    return document.getElementById("call-overlay");
+  }
+
+  function showOverlay(title, statusText, mode) {
+    const ov = getOverlay();
+    if (!ov) return;
+    document.getElementById("call-peer-name").textContent = title;
+    document.getElementById("call-status-text").textContent = statusText;
+    const incomingBtns = document.getElementById("call-incoming-actions");
+    const activeBtns = document.getElementById("call-active-actions");
+    const camBtn = document.getElementById("call-cam-btn");
+
+    incomingBtns.classList.toggle("hidden", mode !== "incoming");
+    activeBtns.classList.toggle("hidden", mode === "incoming");
+    if (camBtn) camBtn.classList.toggle("hidden", !activeCall || activeCall.mediaType !== "video");
+    ov.classList.remove("hidden");
+  }
+
+  function hideOverlay() {
+    const ov = getOverlay();
+    if (ov) ov.classList.add("hidden");
+    const lv = document.getElementById("call-local-video");
+    const rv = document.getElementById("call-remote-video");
+    if (lv) lv.srcObject = null;
+    if (rv) rv.srcObject = null;
+  }
+
+  function cleanup() {
+    if (pc) {
+      pc.onicecandidate = null;
+      pc.ontrack = null;
+      pc.onconnectionstatechange = null;
+      pc.close();
+      pc = null;
+    }
+    if (localStream) {
+      localStream.getTracks().forEach((t) => t.stop());
+      localStream = null;
+    }
+    remoteStream = null;
+    activeCall = null;
+    pendingCandidates = [];
+    micMuted = false;
+    camOff = false;
+    hideOverlay();
+  }
+
+  async function acquireMedia(mediaType) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error("Camera/Microphone access requires HTTPS or localhost in this browser.");
+    }
+    return await navigator.mediaDevices.getUserMedia({
+      audio: true,
+      video: mediaType === "video",
+    });
+  }
+
+  function createPeerConnection(conversationId) {
+    // LAN peer-to-peer: zero external STUN/TURN servers required
+    const peer = new RTCPeerConnection({ iceServers: [] });
+    remoteStream = new MediaStream();
+    const rv = document.getElementById("call-remote-video");
+    if (rv) rv.srcObject = remoteStream;
+
+    peer.ontrack = (evt) => {
+      evt.streams[0].getTracks().forEach((t) => remoteStream.addTrack(t));
+    };
+
+    peer.onicecandidate = (evt) => {
+      if (evt.candidate) {
+        ns.ws.send("call.ice", {
+          conversation_id: conversationId,
+          candidate: evt.candidate.toJSON(),
+        });
+      }
+    };
+
+    peer.onconnectionstatechange = () => {
+      const state = peer.connectionState;
+      const statusEl = document.getElementById("call-status-text");
+      if (statusEl) {
+        if (state === "connected") statusEl.textContent = "Connected (LAN P2P)";
+        else if (state === "failed" || state === "closed") cleanup();
+      }
+    };
+
+    return peer;
+  }
+
+  async function startCall(conversationId, peerName, mediaType) {
+    if (activeCall) {
+      ns.notify.toast("A call is already active", "error");
+      return;
+    }
+    try {
+      localStream = await acquireMedia(mediaType);
+    } catch (err) {
+      ns.notify.toast(err.message, "error", 4500);
+      return;
+    }
+
+    activeCall = { conversationId, peerName, mediaType, isIncoming: false };
+    const lv = document.getElementById("call-local-video");
+    if (lv) lv.srcObject = localStream;
+    showOverlay(peerName, mediaType === "video" ? "Calling (Video)..." : "Calling (Audio)...", "outgoing");
+
+    pc = createPeerConnection(conversationId);
+    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    ns.ws.send("call.offer", {
+      conversation_id: conversationId,
+      media_type: mediaType,
+      sdp: offer,
+    });
+  }
+
+  async function acceptIncomingCall() {
+    if (!activeCall || !activeCall.offer) return;
+    try {
+      localStream = await acquireMedia(activeCall.mediaType);
+    } catch (err) {
+      ns.notify.toast(err.message, "error", 4500);
+      rejectIncomingCall();
+      return;
+    }
+
+    const lv = document.getElementById("call-local-video");
+    if (lv) lv.srcObject = localStream;
+    showOverlay(activeCall.peerName, "Connecting...", "active");
+
+    pc = createPeerConnection(activeCall.conversationId);
+    localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+
+    await pc.setRemoteDescription(new RTCSessionDescription(activeCall.offer));
+    for (const c of pendingCandidates) {
+      await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+    }
+    pendingCandidates = [];
+
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    ns.ws.send("call.answer", {
+      conversation_id: activeCall.conversationId,
+      sdp: answer,
+    });
+  }
+
+  function rejectIncomingCall() {
+    if (activeCall) {
+      ns.ws.send("call.reject", { conversation_id: activeCall.conversationId });
+    }
+    cleanup();
+  }
+
+  function hangup() {
+    if (activeCall) {
+      ns.ws.send("call.hangup", { conversation_id: activeCall.conversationId });
+    }
+    cleanup();
+  }
+
+  function toggleMute() {
+    if (!localStream) return;
+    micMuted = !micMuted;
+    localStream.getAudioTracks().forEach((t) => (t.enabled = !micMuted));
+    const btn = document.getElementById("call-mute-btn");
+    if (btn) btn.textContent = micMuted ? "Unmute" : "Mute";
+  }
+
+  function toggleCamera() {
+    if (!localStream) return;
+    camOff = !camOff;
+    localStream.getVideoTracks().forEach((t) => (t.enabled = !camOff));
+    const btn = document.getElementById("call-cam-btn");
+    if (btn) btn.textContent = camOff ? "Cam On" : "Cam Off";
+  }
+
+  function bindEvents() {
+    ns.ws.on("call.offer", (data) => {
+      if (activeCall) {
+        ns.ws.send("call.reject", { conversation_id: data.conversation_id, reason: "busy" });
+        return;
+      }
+      activeCall = {
+        conversationId: data.conversation_id,
+        peerName: data.from_display_name || "Incoming Call",
+        mediaType: data.media_type === "video" ? "video" : "audio",
+        isIncoming: true,
+        offer: data.sdp,
+      };
+      ns.notify.playChime();
+      showOverlay(
+        activeCall.peerName,
+        activeCall.mediaType === "video" ? "Incoming Video Call" : "Incoming Audio Call",
+        "incoming"
+      );
+    });
+
+    ns.ws.on("call.answer", async (data) => {
+      if (!pc || !activeCall || activeCall.conversationId !== data.conversation_id) return;
+      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      for (const c of pendingCandidates) {
+        await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+      }
+      pendingCandidates = [];
+      showOverlay(activeCall.peerName, "Connected (LAN P2P)", "active");
+    });
+
+    ns.ws.on("call.ice", async (data) => {
+      if (!data.candidate || !activeCall || activeCall.conversationId !== data.conversation_id) return;
+      if (pc && pc.remoteDescription) {
+        await pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => {});
+      } else {
+        pendingCandidates.push(data.candidate);
+      }
+    });
+
+    ns.ws.on("call.reject", () => {
+      ns.notify.toast("Call declined or busy", "info");
+      cleanup();
+    });
+
+    ns.ws.on("call.hangup", () => {
+      ns.notify.toast("Call ended", "info");
+      cleanup();
+    });
+
+    const acc = document.getElementById("call-accept-btn");
+    const rej = document.getElementById("call-reject-btn");
+    const end = document.getElementById("call-hangup-btn");
+    const mute = document.getElementById("call-mute-btn");
+    const cam = document.getElementById("call-cam-btn");
+    if (acc) acc.addEventListener("click", acceptIncomingCall);
+    if (rej) rej.addEventListener("click", rejectIncomingCall);
+    if (end) end.addEventListener("click", hangup);
+    if (mute) mute.addEventListener("click", toggleMute);
+    if (cam) cam.addEventListener("click", toggleCamera);
+  }
+
+  ns.webrtc = {
+    startCall,
+    hangup,
+    bindEvents,
+  };
+})(window.LanApp);

@@ -27,6 +27,11 @@ class WSEventType:
     TYPING_STOPPED = "typing.stopped"
     CONVERSATION_ACTIVE = "conversation.active"
     AGENT_REMINDER_DUE = "agent.reminder_due"
+    CALL_OFFER = "call.offer"
+    CALL_ANSWER = "call.answer"
+    CALL_ICE = "call.ice"
+    CALL_HANGUP = "call.hangup"
+    CALL_REJECT = "call.reject"
     SYNC_COMPLETE = "sync.complete"
     PING = "ping"
     PONG = "pong"
@@ -51,6 +56,11 @@ class IncomingWSMessage(BaseModel):
         "conversation.active",
         "message.delivered",
         "message.read",
+        "call.offer",
+        "call.answer",
+        "call.ice",
+        "call.hangup",
+        "call.reject",
         "ping",
     ]
     data: dict[str, Any] = Field(default_factory=dict)

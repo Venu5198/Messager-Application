@@ -49,6 +49,7 @@ class UserSummary(BaseModel):
     username: str
     display_name: str
     avatar: Optional[str] = None
+    chat_wallpaper: Optional[str] = "default"
     bio: Optional[str] = None
     is_active: bool = True
     is_online: bool = False
