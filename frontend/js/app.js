@@ -198,7 +198,9 @@
         });
         chat.setCurrentUser(updated);
         document.getElementById("my-display-name").textContent = updated.display_name;
-        document.getElementById("my-avatar").textContent = api.initials(updated.display_name);
+        const myAv = document.getElementById("my-avatar");
+        myAv.textContent = api.initials(updated.display_name);
+        myAv.style.background = api.avatarColor(updated.display_name);
         notify.toast("Profile updated", "success");
       } catch (err) {
         notify.toast(err.message, "error");
@@ -231,7 +233,9 @@
       const me = chat.getCurrentUser() || (await api.get("/api/auth/me"));
       chat.setCurrentUser(me);
       document.getElementById("my-display-name").textContent = me.display_name;
-      document.getElementById("my-avatar").textContent = api.initials(me.display_name);
+      const myAv = document.getElementById("my-avatar");
+      myAv.textContent = api.initials(me.display_name);
+      myAv.style.background = api.avatarColor(me.display_name);
 
       const [users, convs] = await Promise.all([api.get("/api/users"), api.get("/api/conversations")]);
       chat.setUsers(users);
@@ -253,6 +257,8 @@
     });
     document.getElementById("new-chat-btn").addEventListener("click", openNewChatModal);
     document.getElementById("empty-new-chat-btn").addEventListener("click", openNewChatModal);
+    const emptyAiBtn = document.getElementById("empty-ai-btn");
+    if (emptyAiBtn) emptyAiBtn.addEventListener("click", () => window.LanApp.agent.openPanel());
     document.getElementById("starred-btn").addEventListener("click", () => chat.openStarredPanel());
     document.getElementById("global-search-btn").addEventListener("click", () => chat.openSearchPanel(null));
     document.getElementById("sidebar-filter").addEventListener("input", () => chat.setConversations(chat.getConversations()));
@@ -312,6 +318,27 @@
       }
       fileInput.value = "";
     });
+
+    // Support clipboard paste & drag-and-drop uploads inside the active chat
+    msgInput.addEventListener("paste", async (e) => {
+      const c = chat.getActiveConversation();
+      if (!c || !e.clipboardData || !e.clipboardData.files || e.clipboardData.files.length === 0) return;
+      e.preventDefault();
+      await attachments.handleFileSelection(Array.from(e.clipboardData.files), c.id);
+    });
+
+    const chatPane = document.querySelector(".chat-pane");
+    if (chatPane) {
+      chatPane.addEventListener("dragover", (e) => {
+        if (chat.getActiveConversation()) e.preventDefault();
+      });
+      chatPane.addEventListener("drop", async (e) => {
+        const c = chat.getActiveConversation();
+        if (!c || !e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+        e.preventDefault();
+        await attachments.handleFileSelection(Array.from(e.dataTransfer.files), c.id);
+      });
+    }
 
     voice.bindControls();
 

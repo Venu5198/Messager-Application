@@ -1,7 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#0D9488"/>
-  <path d="M18 22C18 18.6863 20.6863 16 24 16H40C43.3137 16 46 18.6863 46 22V34C46 37.3137 43.3137 40 40 40H29L20 47V40H24C20.6863 40 18 37.3137 18 34V22Z" fill="white"/>
-  <circle cx="26" cy="28" r="2.5" fill="#0D9488"/>
-  <circle cx="32" cy="28" r="2.5" fill="#0D9488"/>
-  <circle cx="38" cy="28" r="2.5" fill="#0D9488"/>
+  <defs>
+    <linearGradient id="lmGrad" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1"/>
+      <stop offset="55%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#06B6D4"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#lmGrad)"/>
+  <path d="M17 23C17 19.134 20.134 16 24 16H40C43.866 16 47 19.134 47 23V34C47 37.866 43.866 41 40 41H28.5L19.5 48V41H24C20.134 41 17 37.866 17 34V23Z" fill="#FFFFFF"/>
+  <circle cx="26" cy="28.5" r="2.6" fill="#6366F1"/>
+  <circle cx="32" cy="28.5" r="2.6" fill="#8B5CF6"/>
+  <circle cx="38" cy="28.5" r="2.6" fill="#06B6D4"/>
 </svg>

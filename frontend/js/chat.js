@@ -10,6 +10,9 @@ window.LanApp = window.LanApp || {};
   const cursorByConv = new Map();
   const hasMoreByConv = new Map();
   const typingByConv = new Map(); // convId -> Set(userId)
+  const animatedMessageIds = new Set();
+  const reactionSnapshot = new Map(); // msgId -> Map(emoji -> count)
+  let pendingReactionBurst = null;
 
   let replyTarget = null;
   let editTarget = null;
@@ -55,6 +58,7 @@ window.LanApp = window.LanApp || {};
   function setConversations(list) {
     conversations = list;
     renderConversationList();
+    updateDocumentTitleUnread();
     if (activeConversationId) renderChatHeader();
   }
 
@@ -67,6 +71,7 @@ window.LanApp = window.LanApp || {};
     }
     conversations.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
     renderConversationList();
+    updateDocumentTitleUnread();
     if (conv.id === activeConversationId) renderChatHeader();
   }
 
@@ -92,7 +97,7 @@ window.LanApp = window.LanApp || {};
       btn.type = "button";
       btn.className = "conv-item" + (conv.id === activeConversationId ? " active" : "");
       btn.innerHTML = `
-        <span class="avatar">
+        <span class="avatar" style="background:${ns.api.avatarColor(title)};">
           ${ns.api.escapeHtml(ns.api.initials(title))}
           ${isOnline ? '<span class="avatar-online" title="Online"></span>' : ""}
         </span>
@@ -117,7 +122,9 @@ window.LanApp = window.LanApp || {};
     if (!conv) return;
     const title = getConversationTitle(conv);
     document.getElementById("chat-title").textContent = title;
-    document.getElementById("chat-avatar").textContent = ns.api.initials(title);
+    const chatAv = document.getElementById("chat-avatar");
+    chatAv.textContent = ns.api.initials(title);
+    chatAv.style.background = ns.api.avatarColor(title);
 
     const typingSet = typingByConv.get(conv.id);
     if (typingSet && typingSet.size > 0) {
@@ -196,6 +203,10 @@ window.LanApp = window.LanApp || {};
     listEl.innerHTML = `<div class="muted-state">Loading messages...</div>`;
     try {
       const page = await ns.api.get(`/api/conversations/${convId}/messages?limit=30`);
+      page.items.forEach((m) => {
+        animatedMessageIds.add(m.id);
+        seedReactionSnapshot(m);
+      });
       messagesByConv.set(convId, page.items);
       cursorByConv.set(convId, page.next_cursor);
       hasMoreByConv.set(convId, page.has_more);
@@ -220,6 +231,10 @@ window.LanApp = window.LanApp || {};
       const page = await ns.api.get(`/api/conversations/${convId}/messages?before=${encodeURIComponent(cursor)}&limit=30`);
       const existing = messagesByConv.get(convId) || [];
       const seen = new Set(existing.map((m) => m.id));
+      page.items.forEach((m) => {
+        animatedMessageIds.add(m.id);
+        seedReactionSnapshot(m);
+      });
       const merged = [...page.items.filter((m) => !seen.has(m.id)), ...existing];
       messagesByConv.set(convId, merged);
       cursorByConv.set(convId, page.next_cursor);
@@ -243,6 +258,108 @@ window.LanApp = window.LanApp || {};
     } catch (_) {}
   }
 
+  function renderTextWithLinks(container, text) {
+    const urlRegex = /https?:\/\/[^\s<>"']+/gi;
+    let lastIdx = 0;
+    const foundUrls = [];
+    let match;
+
+    while ((match = urlRegex.exec(text)) !== null) {
+      if (match.index > lastIdx) {
+        container.appendChild(document.createTextNode(text.slice(lastIdx, match.index)));
+      }
+      // Strip trailing punctuation like .,!?) if not part of URL
+      let rawUrl = match[0];
+      let trailing = "";
+      while (/[.,!?;:)]$/.test(rawUrl) && (rawUrl.match(/\(/g) || []).length <= (rawUrl.match(/\)/g) || []).length) {
+        trailing = rawUrl.slice(-1) + trailing;
+        rawUrl = rawUrl.slice(0, -1);
+      }
+
+      try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          const a = document.createElement("a");
+          a.className = "message-link";
+          a.href = parsed.href;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = rawUrl;
+          container.appendChild(a);
+          if (!foundUrls.some((u) => u.href === parsed.href)) {
+            foundUrls.push(parsed);
+          }
+        } else {
+          container.appendChild(document.createTextNode(rawUrl));
+        }
+      } catch (_) {
+        container.appendChild(document.createTextNode(rawUrl));
+      }
+
+      if (trailing) {
+        container.appendChild(document.createTextNode(trailing));
+      }
+      lastIdx = match.index + match[0].length;
+    }
+
+    if (lastIdx < text.length) {
+      container.appendChild(document.createTextNode(text.slice(lastIdx)));
+    }
+    return foundUrls;
+  }
+
+  function formatDayLabel(isoString) {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return "";
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return "Today";
+    if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+    return d.toLocaleDateString([], { dateStyle: "medium" });
+  }
+
+  function updateDocumentTitleUnread() {
+    const totalUnread = conversations.reduce((sum, c) => sum + (c.unread_count || 0), 0);
+    document.title = totalUnread > 0 ? `(${totalUnread}) LAN Messenger` : "LAN Messenger";
+  }
+
+  function seedReactionSnapshot(msg) {
+    const map = new Map();
+    (msg.reactions || []).forEach((r) => map.set(r.emoji, r.count));
+    reactionSnapshot.set(msg.id, map);
+  }
+
+  function spawnReactionBurst(anchorEl, emoji) {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    requestAnimationFrame(() => {
+      const rect = anchorEl.getBoundingClientRect();
+      if (!rect.width) return;
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const vectors = [
+        { tx: -28, ty: -34, rot: -28, glyph: emoji },
+        { tx: 0, ty: -42, rot: 12, glyph: "✨" },
+        { tx: 28, ty: -34, rot: 26, glyph: emoji },
+        { tx: -34, ty: -10, rot: -20, glyph: "✨" },
+        { tx: 34, ty: -10, rot: 22, glyph: emoji },
+        { tx: 16, ty: 24, rot: 18, glyph: "✨" },
+      ];
+      vectors.forEach((v) => {
+        const p = document.createElement("span");
+        p.className = "reaction-burst-particle";
+        p.textContent = v.glyph;
+        p.style.left = `${cx - 8}px`;
+        p.style.top = `${cy - 8}px`;
+        p.style.setProperty("--tx", `${v.tx}px`);
+        p.style.setProperty("--ty", `${v.ty}px`);
+        p.style.setProperty("--rot", `${v.rot}deg`);
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), 700);
+      });
+    });
+  }
+
   function renderTick(status) {
     if (status === "read") return `<span class="message-tick read" title="Read">✓✓</span>`;
     if (status === "delivered") return `<span class="message-tick" title="Delivered">✓✓</span>`;
@@ -263,10 +380,22 @@ window.LanApp = window.LanApp || {};
     }
 
     listEl.innerHTML = "";
+    let lastDay = "";
     msgs.forEach((msg) => {
+      const dayLabel = formatDayLabel(msg.created_at);
+      if (dayLabel && dayLabel !== lastDay) {
+        lastDay = dayLabel;
+        const divEl = document.createElement("div");
+        divEl.className = "date-divider";
+        divEl.textContent = dayLabel;
+        listEl.appendChild(divEl);
+      }
+
       const isMine = msg.sender_id === currentUser.id;
+      const isFreshMessage = !animatedMessageIds.has(msg.id);
+      if (isFreshMessage) animatedMessageIds.add(msg.id);
       const row = document.createElement("div");
-      row.className = "message-row " + (isMine ? "outgoing" : "incoming");
+      row.className = "message-row " + (isMine ? "outgoing" : "incoming") + (isFreshMessage ? " msg-enter" : "");
       row.dataset.messageId = msg.id;
 
       const bubble = document.createElement("div");
@@ -308,8 +437,26 @@ window.LanApp = window.LanApp || {};
         if (msg.content) {
           const textEl = document.createElement("div");
           textEl.className = "message-text";
-          textEl.textContent = msg.content;
+          const links = renderTextWithLinks(textEl, msg.content);
           bubble.appendChild(textEl);
+
+          if (links.length > 0) {
+            const firstUrl = links[0];
+            const card = document.createElement("a");
+            card.className = "link-preview-card";
+            card.href = firstUrl.href;
+            card.target = "_blank";
+            card.rel = "noopener noreferrer";
+            card.innerHTML = `
+              <span style="font-size:1.15rem;">🔗</span>
+              <span style="min-width:0;flex:1;">
+                <div class="link-preview-host">${ns.api.escapeHtml(firstUrl.hostname)}</div>
+                <div class="link-preview-url">${ns.api.escapeHtml(firstUrl.href)}</div>
+              </span>
+              <span style="font-size:0.85rem;">↗</span>
+            `;
+            bubble.appendChild(card);
+          }
         }
         if (msg.attachments && msg.attachments.length > 0) {
           const attWrap = document.createElement("div");
@@ -353,13 +500,23 @@ window.LanApp = window.LanApp || {};
       row.appendChild(bubble);
 
       if (msg.reactions && msg.reactions.length > 0 && !msg.deleted_at) {
+        const prevMap = reactionSnapshot.get(msg.id) || new Map();
+        const nextMap = new Map();
         const rBar = document.createElement("div");
         rBar.className = "reactions-bar";
         msg.reactions.forEach((r) => {
+          nextMap.set(r.emoji, r.count);
+          const prevCount = prevMap.get(r.emoji) || 0;
+          const isTargetBurst =
+            pendingReactionBurst &&
+            pendingReactionBurst.messageId === msg.id &&
+            pendingReactionBurst.emoji === r.emoji;
+          const shouldPop = isTargetBurst || r.count > prevCount;
+
           const chip = document.createElement("button");
           chip.type = "button";
-          chip.className = "reaction-chip" + (r.reacted_by_me ? " mine" : "");
-          chip.textContent = `${r.emoji} ${r.count}`;
+          chip.className = "reaction-chip" + (r.reacted_by_me ? " mine" : "") + (shouldPop ? " reaction-pop" : "");
+          chip.innerHTML = `<span class="reaction-emoji">${ns.api.escapeHtml(r.emoji)}</span><span class="reaction-count">${r.count}</span>`;
           chip.addEventListener("click", async () => {
             try {
               if (r.reacted_by_me) {
@@ -372,12 +529,19 @@ window.LanApp = window.LanApp || {};
             }
           });
           rBar.appendChild(chip);
+          if (shouldPop) {
+            spawnReactionBurst(chip, r.emoji);
+          }
         });
+        reactionSnapshot.set(msg.id, nextMap);
         row.appendChild(rBar);
+      } else {
+        reactionSnapshot.delete(msg.id);
       }
 
       listEl.appendChild(row);
     });
+    pendingReactionBurst = null;
 
     if (scrollToBottom) {
       const scrollEl = document.getElementById("messages-scroll");
@@ -908,10 +1072,22 @@ window.LanApp = window.LanApp || {};
       setConversations(convs);
     });
 
-    ns.ws.on("message.updated", (msg) => upsertMessageLocally(msg));
+    ns.ws.on("message.updated", (msg) => {
+      upsertMessageLocally(msg);
+      const conv = conversations.find((c) => c.id === msg.conversation_id);
+      if (conv && conv.last_message_id === msg.id) {
+        conv.last_message_preview = msg.content;
+        renderConversationList();
+      }
+    });
 
     ns.ws.on("message.deleted", (msg) => {
       upsertMessageLocally(msg);
+      const conv = conversations.find((c) => c.id === msg.conversation_id);
+      if (conv && conv.last_message_id === msg.id) {
+        conv.last_message_preview = msg.content;
+        renderConversationList();
+      }
       if (msg.conversation_id === activeConversationId) refreshPinnedBar(msg.conversation_id);
     });
 
@@ -931,6 +1107,7 @@ window.LanApp = window.LanApp || {};
         target.reactions = data.reactions.map((r) =>
           Object.assign({}, r, { reacted_by_me: r.user_ids.includes(currentUser.id) })
         );
+        pendingReactionBurst = { messageId: data.message_id, emoji: data.emoji };
         if (data.conversation_id === activeConversationId) renderMessages(data.conversation_id, false);
       }
     });

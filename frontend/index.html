@@ -25,7 +25,7 @@
           </span>
         </button>
         <div class="sidebar-actions">
-          <button type="button" id="agent-btn" class="icon-btn" title="Personal AI Assistant" aria-label="Personal AI Assistant">✨</button>
+          <button type="button" id="agent-btn" class="icon-btn ai-glow-btn" title="Personal AI Assistant" aria-label="Personal AI Assistant">✨</button>
           <button type="button" id="starred-btn" class="icon-btn" title="Starred messages" aria-label="Starred messages">★</button>
           <button type="button" id="global-search-btn" class="icon-btn" title="Search messages" aria-label="Search messages">🔍</button>
           <button type="button" id="new-chat-btn" class="icon-btn" title="New conversation" aria-label="New conversation">＋</button>
@@ -45,10 +45,15 @@
     <!-- Main Chat Area -->
     <main class="chat-pane" aria-label="Chat window">
       <div id="empty-chat" class="empty-chat">
-        <img src="/assets/logo.svg" alt="" width="64" height="64" />
-        <h2>LAN Messenger</h2>
-        <p>Select a conversation or start a new private or group chat on your local network.</p>
-        <button type="button" id="empty-new-chat-btn" class="btn btn-primary">Start New Chat</button>
+        <div class="empty-hero-card">
+          <img src="/assets/logo.svg" alt="" width="68" height="68" style="border-radius:18px;" />
+          <h2>LAN Messenger</h2>
+          <p>Fast private &amp; group messaging over your local Wi-Fi — paired with your Personal AI Assistant.</p>
+          <div class="empty-actions">
+            <button type="button" id="empty-new-chat-btn" class="btn btn-primary">Start New Chat</button>
+            <button type="button" id="empty-ai-btn" class="btn btn-secondary">✨ Ask Personal AI</button>
+          </div>
+        </div>
       </div>
 
       <section id="chat-active" class="chat-active hidden">
@@ -98,7 +103,7 @@
           <input id="file-input" type="file" multiple class="hidden" />
           <button type="button" id="attach-btn" class="icon-btn" title="Attach file or image" aria-label="Attach file">📎</button>
           <button type="button" id="voice-btn" class="icon-btn" title="Record voice message" aria-label="Record voice message">🎤</button>
-          <button type="button" id="chat-ai-assist-btn" class="icon-btn" title="Ask Personal AI about this chat" aria-label="AI Assist">✨</button>
+          <button type="button" id="chat-ai-assist-btn" class="icon-btn ai-glow-btn" title="Ask Personal AI about this chat" aria-label="AI Assist">✨</button>
 
           <textarea id="message-input" class="composer-textarea" rows="1" placeholder="Type a message..." aria-label="Message input"></textarea>
 

@@ -50,6 +50,24 @@ window.LanApp = window.LanApp || {};
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
+  const AVATAR_GRADIENTS = [
+    "linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)",
+    "linear-gradient(135deg, #ec4899 0%, #f43f5e 100%)",
+    "linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%)",
+    "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+    "linear-gradient(135deg, #f59e0b 0%, #ea580c 100%)",
+    "linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%)",
+  ];
+
+  function avatarColor(name) {
+    const str = String(name || "?");
+    let hash = 0;
+    for (let i = 0; i < str.length; i += 1) {
+      hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+    }
+    return AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length];
+  }
+
   function formatTime(isoString) {
     if (!isoString) return "";
     const d = new Date(isoString);
@@ -120,6 +138,7 @@ window.LanApp = window.LanApp || {};
     toggleTheme,
     escapeHtml,
     initials,
+    avatarColor,
     formatTime,
     formatDateTime,
     formatBytes,

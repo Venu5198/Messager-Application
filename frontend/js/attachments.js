@@ -134,6 +134,22 @@ window.LanApp = window.LanApp || {};
       return wrap;
     }
 
+    if (att.mime_type && att.mime_type.startsWith("video/")) {
+      const video = document.createElement("video");
+      video.controls = true;
+      video.preload = "metadata";
+      video.style.maxWidth = "280px";
+      video.style.maxHeight = "240px";
+      video.style.borderRadius = "10px";
+      fetchAuthorizedBlobUrl(att.download_url)
+        .then((u) => {
+          video.src = u;
+        })
+        .catch(() => {});
+      wrap.appendChild(video);
+      return wrap;
+    }
+
     const fileBtn = document.createElement("button");
     fileBtn.type = "button";
     fileBtn.className = "att-file";
