@@ -410,9 +410,23 @@ window.LanApp = window.LanApp || {};
       list.push(msg);
       list.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     }
+
+    // Keep reply-quote excerpts in sync when a parent message is edited or deleted
+    list.forEach((m) => {
+      if (m.reply_preview && m.reply_preview.id === msg.id) {
+        m.reply_preview = Object.assign({}, m.reply_preview, {
+          content: msg.deleted_at ? msg.content : msg.content || `[${msg.message_type}]`,
+          deleted: Boolean(msg.deleted_at),
+        });
+      }
+    });
+
     messagesByConv.set(msg.conversation_id, list);
     if (msg.conversation_id === activeConversationId) {
       renderMessages(msg.conversation_id, idx < 0);
+      if (msg.is_pinned) {
+        refreshPinnedBar(msg.conversation_id);
+      }
     }
   }
 
