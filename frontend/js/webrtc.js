@@ -68,9 +68,17 @@ window.LanApp = window.LanApp || {};
     });
   }
 
-  function createPeerConnection(conversationId) {
-    // LAN peer-to-peer: zero external STUN/TURN servers required
-    const peer = new RTCPeerConnection({ iceServers: [] });
+  async function fetchIceServers() {
+    try {
+      const cfg = await ns.api.get("/api/rtc-config");
+      if (cfg && Array.isArray(cfg.iceServers)) return cfg.iceServers;
+    } catch (_) {}
+    return [];
+  }
+
+  function createPeerConnection(conversationId, iceServers = []) {
+    // Local LAN P2P by default; optional self-hosted STUN/TURN from /api/rtc-config
+    const peer = new RTCPeerConnection({ iceServers });
     remoteStream = new MediaStream();
     const rv = document.getElementById("call-remote-video");
     if (rv) rv.srcObject = remoteStream;
@@ -123,7 +131,8 @@ window.LanApp = window.LanApp || {};
     if (lv) lv.srcObject = localStream;
     showOverlay(peerName, mediaType === "video" ? "Calling (Video)..." : "Calling (Audio)...", "outgoing");
 
-    pc = createPeerConnection(conversationId);
+    const iceServers = await fetchIceServers();
+    pc = createPeerConnection(conversationId, iceServers);
     localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
 
     const offer = await pc.createOffer();
@@ -153,7 +162,8 @@ window.LanApp = window.LanApp || {};
     if (lv) lv.srcObject = localStream;
     showOverlay(activeCall.peerName, "Connecting...", "active");
 
-    pc = createPeerConnection(activeCall.conversationId);
+    const iceServers = await fetchIceServers();
+    pc = createPeerConnection(activeCall.conversationId, iceServers);
     localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
 
     await pc.setRemoteDescription(new RTCSessionDescription(activeCall.offer));

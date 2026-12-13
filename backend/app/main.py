@@ -11,11 +11,26 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.api import agent, auth, attachments, conversations, messages, reactions, search, users
+from backend.app.api import (
+    agent,
+    auth,
+    attachments,
+    care_circles,
+    conversations,
+    messages,
+    reactions,
+    reports,
+    search,
+    sos,
+    symptoms,
+    treatments,
+    users,
+)
 from backend.app.config import get_settings
 from backend.app.database.mongodb import db_manager
 from backend.app.services.agent.task_manager import TaskManager
 from backend.app.services.attachment_service import AttachmentService
+from backend.app.services.medical.medication_service import MedicationService
 from backend.app.services.message_service import MessageService
 from backend.app.services.scheduler_service import SchedulerService
 from backend.app.websocket.handlers import handle_websocket_connection
@@ -82,6 +97,23 @@ async def _scheduled_messages_loop(stop_event: asyncio.Event, interval_seconds: 
             continue
 
 
+async def _medication_worker_loop(stop_event: asyncio.Event, interval_seconds: int = 15) -> None:
+    """Periodically dispatch medication dose reminders and escalate missed critical doses."""
+    logger = logging.getLogger("backend.app.medications")
+    med_service = MedicationService()
+    while not stop_event.is_set():
+        try:
+            sent = await med_service.process_due_medication_reminders()
+            if sent:
+                logger.info("Dispatched %d medication reminder(s)", sent)
+        except Exception as exc:
+            logger.warning("Medication reminder loop error: %s", exc)
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+        except asyncio.TimeoutError:
+            continue
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Connect MongoDB, ensure storage directories, run background workers, and shut down cleanly."""
@@ -101,11 +133,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         _reminder_worker_loop(stop_event, settings.task_check_interval_seconds)
     )
     scheduler_task = asyncio.create_task(_scheduled_messages_loop(stop_event, 5))
+    med_task = asyncio.create_task(_medication_worker_loop(stop_event, 15))
     try:
         yield
     finally:
         stop_event.set()
-        for bg in (cleanup_task, reminder_task, scheduler_task):
+        for bg in (cleanup_task, reminder_task, scheduler_task, med_task):
             bg.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await bg
@@ -137,6 +170,11 @@ def create_app() -> FastAPI:
     app.include_router(reactions.router)
     app.include_router(attachments.router)
     app.include_router(agent.router)
+    app.include_router(care_circles.router)
+    app.include_router(symptoms.router)
+    app.include_router(sos.router)
+    app.include_router(treatments.router)
+    app.include_router(reports.router)
 
     @app.get("/api/health", tags=["health"])
     async def health_check() -> dict[str, object]:

@@ -12,6 +12,7 @@ class UpdateProfileRequest(BaseModel):
     avatar: Optional[str] = Field(default=None, max_length=128)
     chat_wallpaper: Optional[str] = Field(default=None, max_length=32)
     bio: Optional[str] = Field(default=None, max_length=200)
+    specialty: Optional[str] = Field(default=None, max_length=80)
 
     @field_validator("display_name")
     @classmethod

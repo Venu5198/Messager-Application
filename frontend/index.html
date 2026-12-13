@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>LAN Messenger</title>
+  <title>OncoCircle AI — Cancer Care &amp; Clinical Messenger</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/themes.css" />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/medical.css" />
   <link rel="stylesheet" href="/css/responsive.css" />
 </head>
 <body>
@@ -33,6 +34,12 @@
         </div>
       </header>
 
+      <div class="mode-rail" role="navigation" aria-label="Workspace mode">
+        <button type="button" id="mode-hud-btn" class="mode-btn active">🩺 Care HUD</button>
+        <button type="button" id="mode-chat-btn" class="mode-btn">💬 Care Chat</button>
+        <button type="button" id="sos-trigger-btn" class="sos-btn" title="Emergency Oncology SOS">🚨 SOS</button>
+      </div>
+
       <div class="sidebar-search">
         <input id="sidebar-filter" class="input" type="search" placeholder="Filter conversations..." aria-label="Filter conversations" />
       </div>
@@ -42,16 +49,28 @@
       </div>
     </aside>
 
-    <!-- Main Chat Area -->
-    <main class="chat-pane" aria-label="Chat window">
-      <div id="empty-chat" class="empty-chat">
+    <!-- Main Chat & Clinical HUD Area -->
+    <main class="chat-pane" aria-label="Care workspace">
+      <div id="sos-live-banner" class="sos-live-banner hidden" role="alert">
+        <div id="sos-banner-text"><strong>🚨 EMERGENCY SOS ACTIVE</strong></div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="sos-banner-call-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;">📹 Video Consult</button>
+          <button type="button" id="sos-banner-ack-btn" class="btn btn-primary" style="min-height:32px;padding:4px 10px;">Acknowledge</button>
+        </div>
+      </div>
+
+      <section id="medical-hud-view" class="medical-hud-view" aria-label="Oncology Care HUD">
+        <div class="muted-state">Loading your Care Circle Biometric HUD...</div>
+      </section>
+
+      <div id="empty-chat" class="empty-chat hidden">
         <div class="empty-hero-card">
           <img src="/assets/logo.svg" alt="" width="68" height="68" style="border-radius:18px;" />
-          <h2>LAN Messenger</h2>
-          <p>Fast private &amp; group messaging over your local Wi-Fi — paired with your Personal AI Assistant.</p>
+          <h2>OncoCircle AI</h2>
+          <p>Privacy-first cancer care circle messaging, symptom triage, medication tracking, and OncoGuide AI.</p>
           <div class="empty-actions">
-            <button type="button" id="empty-new-chat-btn" class="btn btn-primary">Start New Chat</button>
-            <button type="button" id="empty-ai-btn" class="btn btn-secondary">✨ Ask Personal AI</button>
+            <button type="button" id="empty-new-chat-btn" class="btn btn-primary">Start Care Chat</button>
+            <button type="button" id="empty-ai-btn" class="btn btn-secondary">✨ Ask OncoGuide AI</button>
           </div>
         </div>
       </div>
@@ -187,6 +206,7 @@
   <script src="/js/message-actions.js"></script>
   <script src="/js/chat.js"></script>
   <script src="/js/agent.js"></script>
+  <script src="/js/medical.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

@@ -188,9 +188,12 @@ window.LanApp = window.LanApp || {};
     ns.attachments.clearPending();
     ns.voice.reset();
 
+    document.getElementById("medical-hud-view")?.classList.add("hidden");
     document.getElementById("empty-chat").classList.add("hidden");
     document.getElementById("chat-active").classList.remove("hidden");
     document.getElementById("app-shell").classList.add("mobile-chat-open");
+    document.getElementById("mode-hud-btn")?.classList.remove("active");
+    document.getElementById("mode-chat-btn")?.classList.add("active");
 
     renderConversationList();
     renderChatHeader();

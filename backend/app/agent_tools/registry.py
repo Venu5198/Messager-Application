@@ -9,6 +9,14 @@ from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 from pydantic import BaseModel, ValidationError
 
+from backend.app.agent_tools.medical_tools import (
+    CircleToolArgs,
+    SymptomTrendsArgs,
+    tool_explain_medical_reports,
+    tool_get_medication_schedule,
+    tool_get_symptom_trends,
+    tool_prepare_doctor_visit_brief,
+)
 from backend.app.agent_tools.tools import (
     CreateReminderArgs,
     DraftMessageArgs,
@@ -128,6 +136,30 @@ class ToolRegistry:
                     description="Save a user-stated preference, fact, or note to long-term memory when appropriate.",
                     args_model=SaveMemoryArgs,
                     handler=tool_save_memory,
+                ),
+                RegisteredTool(
+                    name="get_symptom_trends",
+                    description="Retrieve the authorized patient's recent oncology symptom check-ins, vitals, and open triage alerts.",
+                    args_model=SymptomTrendsArgs,
+                    handler=tool_get_symptom_trends,
+                ),
+                RegisteredTool(
+                    name="get_medication_schedule",
+                    description="Retrieve active treatment cycles, today's prescribed medications, and taken/missed status.",
+                    args_model=CircleToolArgs,
+                    handler=tool_get_medication_schedule,
+                ),
+                RegisteredTool(
+                    name="explain_medical_reports",
+                    description="Retrieve recent lab/pathology reports, parsed biomarkers (WBC, ANC, Hb, Platelets), and suggested doctor questions.",
+                    args_model=CircleToolArgs,
+                    handler=tool_explain_medical_reports,
+                ),
+                RegisteredTool(
+                    name="prepare_doctor_visit_brief",
+                    description="Compile a concise pre-visit summary combining treatment cycles, symptoms, medication adherence, and recent lab reports.",
+                    args_model=CircleToolArgs,
+                    handler=tool_prepare_doctor_visit_brief,
                 ),
             )
         }

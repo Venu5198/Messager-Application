@@ -72,12 +72,25 @@
     }
   });
 
+  const roleBtns = document.querySelectorAll("#reg-role-selector .role-opt");
+  const roleInput = document.getElementById("reg-role");
+  const specWrap = document.getElementById("reg-specialty-wrap");
+  roleBtns.forEach((b) => {
+    b.addEventListener("click", () => {
+      roleBtns.forEach((x) => x.classList.toggle("active", x === b));
+      if (roleInput) roleInput.value = b.dataset.role;
+      if (specWrap) specWrap.classList.toggle("hidden", b.dataset.role === "patient");
+    });
+  });
+
   registerForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     showError("");
     const btn = document.getElementById("register-submit");
     btn.disabled = true;
     btn.textContent = "Creating account...";
+    const selectedRole = roleInput ? roleInput.value : "patient";
+    const specEl = document.getElementById("reg-specialty");
     try {
       const res = await api.post(
         "/api/auth/register",
@@ -85,6 +98,8 @@
           username: document.getElementById("reg-username").value,
           display_name: document.getElementById("reg-display-name").value,
           password: document.getElementById("reg-password").value,
+          role: selectedRole,
+          specialty: specEl && specEl.value.trim() ? specEl.value.trim() : null,
         },
         { skipAuthRedirect: true }
       );

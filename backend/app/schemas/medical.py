@@ -1,0 +1,257 @@
+"""Pydantic request and response schemas for OncoCircle AI oncology workflows."""
+
+from datetime import datetime
+from typing import Any, Literal, Optional
+
+from pydantic import BaseModel, Field
+
+from backend.app.schemas.auth import UserSummary
+
+
+class ConsentSettingsSchema(BaseModel):
+    caregiver_reports: bool = True
+    caregiver_symptoms: bool = True
+    caregiver_meds: bool = True
+    clinician_ai_briefs: bool = True
+
+
+class CareCircleCreateRequest(BaseModel):
+    patient_id: Optional[str] = None
+    cancer_type: Optional[str] = Field(default=None, max_length=120)
+    diagnosis_summary: Optional[str] = Field(default=None, max_length=300)
+    stage: Optional[str] = Field(default=None, max_length=60)
+    allergies: list[str] = Field(default_factory=list)
+    emergency_contact_name: Optional[str] = Field(default=None, max_length=80)
+    emergency_contact_phone: Optional[str] = Field(default=None, max_length=40)
+
+
+class CareCircleUpdateRequest(BaseModel):
+    cancer_type: Optional[str] = Field(default=None, max_length=120)
+    diagnosis_summary: Optional[str] = Field(default=None, max_length=300)
+    stage: Optional[str] = Field(default=None, max_length=60)
+    allergies: Optional[list[str]] = None
+    emergency_contact_name: Optional[str] = Field(default=None, max_length=80)
+    emergency_contact_phone: Optional[str] = Field(default=None, max_length=40)
+
+
+class CareCircleMemberRequest(BaseModel):
+    user_id: str
+    circle_role: Literal["caregiver", "clinician"]
+
+
+class ConsentUpdateRequest(BaseModel):
+    caregiver_reports: Optional[bool] = None
+    caregiver_symptoms: Optional[bool] = None
+    caregiver_meds: Optional[bool] = None
+    clinician_ai_briefs: Optional[bool] = None
+
+
+class CareCircleOut(BaseModel):
+    id: str
+    patient_id: str
+    patient: Optional[UserSummary] = None
+    caregivers: list[UserSummary] = Field(default_factory=list)
+    clinicians: list[UserSummary] = Field(default_factory=list)
+    primary_conversation_id: Optional[str] = None
+    cancer_type: Optional[str] = None
+    diagnosis_summary: Optional[str] = None
+    stage: Optional[str] = None
+    allergies: list[str] = Field(default_factory=list)
+    emergency_contact_name: Optional[str] = None
+    emergency_contact_phone: Optional[str] = None
+    consent_settings: ConsentSettingsSchema
+    created_at: datetime
+    updated_at: datetime
+
+
+class PhiAuditLogOut(BaseModel):
+    id: str
+    actor_id: str
+    actor_name: str
+    actor_role: str
+    action: str
+    resource_type: str
+    resource_id: Optional[str] = None
+    ip_address: Optional[str] = None
+    created_at: datetime
+
+
+class SymptomLogCreateRequest(BaseModel):
+    care_circle_id: str
+    temperature_c: Optional[float] = Field(default=None, ge=33.0, le=43.0)
+    spo2: Optional[int] = Field(default=None, ge=50, le=100)
+    heart_rate: Optional[int] = Field(default=None, ge=30, le=240)
+    weight_kg: Optional[float] = Field(default=None, ge=15.0, le=300.0)
+    pain_score: int = Field(default=0, ge=0, le=10)
+    nausea_score: int = Field(default=0, ge=0, le=10)
+    fatigue_score: int = Field(default=0, ge=0, le=10)
+    neuropathy_score: int = Field(default=0, ge=0, le=10)
+    appetite_score: int = Field(default=5, ge=0, le=10)
+    mood_score: int = Field(default=5, ge=0, le=10)
+    hydration_ml: Optional[int] = Field(default=None, ge=0, le=10000)
+    red_flags: list[str] = Field(default_factory=list)
+    notes: Optional[str] = Field(default=None, max_length=2000)
+    voice_attachment_id: Optional[str] = None
+
+
+class SymptomLogOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    logged_by_id: str
+    logged_by_name: str
+    recorded_at: datetime
+    temperature_c: Optional[float] = None
+    spo2: Optional[int] = None
+    heart_rate: Optional[int] = None
+    weight_kg: Optional[float] = None
+    pain_score: int
+    nausea_score: int
+    fatigue_score: int
+    neuropathy_score: int
+    appetite_score: int
+    mood_score: int
+    hydration_ml: Optional[int] = None
+    red_flags: list[str]
+    notes: Optional[str] = None
+    triage_level: Literal["green", "amber", "red"]
+    triage_reasons: list[str]
+    urgent_guidance: Optional[str] = None
+
+
+class TriageAlertOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    patient_name: str
+    triggered_by_id: str
+    source_type: Literal["symptom", "sos", "missed_med"]
+    severity: Literal["red", "amber"]
+    title: str
+    details: Optional[str] = None
+    snapshot: dict[str, Any] = Field(default_factory=dict)
+    status: Literal["open", "acknowledged", "resolved"]
+    acknowledged_by: Optional[str] = None
+    acknowledged_at: Optional[datetime] = None
+    resolved_by: Optional[str] = None
+    resolved_at: Optional[datetime] = None
+    resolution_note: Optional[str] = None
+    created_at: datetime
+
+
+class SosTriggerRequest(BaseModel):
+    care_circle_id: str
+    reason: str = Field(default="Urgent oncology help requested", min_length=2, max_length=300)
+    tags: list[str] = Field(default_factory=list)
+
+
+class AlertResolveRequest(BaseModel):
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+class TreatmentCycleCreateRequest(BaseModel):
+    modality: Literal["chemotherapy", "radiation", "immunotherapy", "targeted", "surgery", "followup"] = "chemotherapy"
+    regimen_name: str = Field(..., min_length=1, max_length=120)
+    cycle_number: int = Field(default=1, ge=1, le=99)
+    total_cycles: int = Field(default=6, ge=1, le=99)
+    start_date: Optional[datetime] = None
+    cycle_length_days: int = Field(default=21, ge=1, le=180)
+    next_infusion_at: Optional[datetime] = None
+    location: Optional[str] = Field(default=None, max_length=120)
+    notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class TreatmentCycleUpdateRequest(BaseModel):
+    cycle_number: Optional[int] = Field(default=None, ge=1, le=99)
+    total_cycles: Optional[int] = Field(default=None, ge=1, le=99)
+    next_infusion_at: Optional[datetime] = None
+    location: Optional[str] = Field(default=None, max_length=120)
+    notes: Optional[str] = Field(default=None, max_length=1000)
+    status: Optional[Literal["active", "completed", "paused"]] = None
+
+
+class TreatmentCycleOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    modality: str
+    regimen_name: str
+    cycle_number: int
+    total_cycles: int
+    cycle_day: int
+    cycle_length_days: int
+    start_date: datetime
+    next_infusion_at: Optional[datetime] = None
+    location: Optional[str] = None
+    notes: Optional[str] = None
+    status: str
+
+
+class MedicationCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    dosage: str = Field(..., min_length=1, max_length=80)
+    schedule_times: list[str] = Field(default_factory=lambda: ["08:00"])
+    frequency_type: Literal["daily", "cycle_days", "prn"] = "daily"
+    instructions: Optional[str] = Field(default=None, max_length=300)
+    is_critical: bool = False
+
+
+class MedicationLogCreateRequest(BaseModel):
+    status: Literal["taken", "skipped", "snoozed"] = "taken"
+    slot_key: Optional[str] = Field(default=None, max_length=32)
+    skip_reason: Optional[str] = Field(default=None, max_length=300)
+
+
+class MedicationLogOut(BaseModel):
+    id: str
+    medication_id: str
+    medication_name: str
+    slot_key: Optional[str] = None
+    status: str
+    acted_at: datetime
+    skip_reason: Optional[str] = None
+
+
+class MedicationOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    name: str
+    dosage: str
+    schedule_times: list[str]
+    frequency_type: str
+    instructions: Optional[str] = None
+    is_critical: bool
+    active: bool
+    taken_today: bool = False
+    today_logs: list[MedicationLogOut] = Field(default_factory=list)
+
+
+class BiomarkerOut(BaseModel):
+    name: str
+    value: float
+    unit: str = ""
+    ref_range: str = ""
+    flag: str = "normal"
+
+
+class MedicalReportOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    title: str
+    category: str
+    report_date: datetime
+    original_filename: str
+    mime_type: str
+    size: int
+    extracted_text_preview: str = ""
+    biomarkers: list[BiomarkerOut] = Field(default_factory=list)
+    ai_plain_summary: Optional[str] = None
+    doctor_questions: list[str] = Field(default_factory=list)
+    disclaimer: str
+    created_at: datetime
+
+
+class RtcConfigOut(BaseModel):
+    iceServers: list[dict[str, Any]] = Field(default_factory=list)

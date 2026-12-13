@@ -1,0 +1,46 @@
+"""CareCircle document linking a cancer patient with caregivers and oncology clinicians."""
+
+from datetime import datetime
+from typing import Optional
+
+import pymongo
+from beanie import Document, PydanticObjectId
+from pydantic import BaseModel, Field
+from pymongo import IndexModel
+
+from backend.app.utils import utc_now
+
+
+class ConsentSettings(BaseModel):
+    """Granular patient-controlled privacy toggles for Care Circle access."""
+
+    caregiver_reports: bool = True
+    caregiver_symptoms: bool = True
+    caregiver_meds: bool = True
+    clinician_ai_briefs: bool = True
+
+
+class CareCircle(Document):
+    """Patient-centered oncology care circle."""
+
+    patient_id: PydanticObjectId
+    caregiver_ids: list[PydanticObjectId] = Field(default_factory=list)
+    clinician_ids: list[PydanticObjectId] = Field(default_factory=list)
+    primary_conversation_id: Optional[PydanticObjectId] = None
+    cancer_type: Optional[str] = Field(default=None, max_length=120)
+    diagnosis_summary: Optional[str] = Field(default=None, max_length=300)
+    stage: Optional[str] = Field(default=None, max_length=60)
+    allergies: list[str] = Field(default_factory=list)
+    emergency_contact_name: Optional[str] = Field(default=None, max_length=80)
+    emergency_contact_phone: Optional[str] = Field(default=None, max_length=40)
+    consent_settings: ConsentSettings = Field(default_factory=ConsentSettings)
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+    class Settings:
+        name = "care_circles"
+        indexes = [
+            IndexModel([("patient_id", pymongo.ASCENDING)], unique=True, name="idx_cc_patient_unique"),
+            IndexModel([("caregiver_ids", pymongo.ASCENDING)], name="idx_cc_caregivers"),
+            IndexModel([("clinician_ids", pymongo.ASCENDING)], name="idx_cc_clinicians"),
+        ]

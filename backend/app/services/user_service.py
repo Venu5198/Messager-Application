@@ -57,6 +57,8 @@ class UserService:
             current_user.chat_wallpaper = wp
         if payload.bio is not None:
             current_user.bio = payload.bio.strip() or None
+        if payload.specialty is not None:
+            current_user.specialty = payload.specialty.strip() or None
         await current_user.save()
         return self.auth_service.to_user_summary(current_user)
 

@@ -27,6 +27,10 @@ TOOL_POLICY_MAP: dict[str, ToolPolicyRule] = {
     "list_tasks": ToolPolicyRule("manage_reminders"),
     "save_memory": ToolPolicyRule("save_memories"),
     "update_user_preferences": ToolPolicyRule("save_memories"),
+    "get_symptom_trends": ToolPolicyRule("read_messages"),
+    "get_medication_schedule": ToolPolicyRule("read_messages"),
+    "explain_medical_reports": ToolPolicyRule("access_attachments"),
+    "prepare_doctor_visit_brief": ToolPolicyRule("read_messages"),
 }
 
 

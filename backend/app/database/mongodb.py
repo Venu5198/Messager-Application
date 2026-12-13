@@ -15,6 +15,13 @@ from backend.app.models.agent.agent_task import AgentTask
 from backend.app.models.agent.user_agent import UserAgent
 from backend.app.models.attachment import Attachment
 from backend.app.models.conversation import Conversation
+from backend.app.models.medical.audit_log import PhiAuditLog
+from backend.app.models.medical.care_circle import CareCircle
+from backend.app.models.medical.medical_report import MedicalReport
+from backend.app.models.medical.medication import Medication, MedicationLog
+from backend.app.models.medical.symptom_log import SymptomLog
+from backend.app.models.medical.treatment_cycle import TreatmentCycle
+from backend.app.models.medical.triage_alert import TriageAlert
 from backend.app.models.message import Message
 from backend.app.models.message_state import MessageState
 from backend.app.models.reaction import MessageReaction
@@ -39,6 +46,14 @@ DOCUMENT_MODELS = [
     AgentTask,
     AgentExecution,
     AgentPermission,
+    CareCircle,
+    PhiAuditLog,
+    SymptomLog,
+    TriageAlert,
+    TreatmentCycle,
+    Medication,
+    MedicationLog,
+    MedicalReport,
 ]
 
 

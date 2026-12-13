@@ -1,0 +1,64 @@
+"""Medical lab, imaging, and pathology report vault routes."""
+
+from datetime import datetime
+from typing import Literal, Optional
+
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
+from fastapi.responses import FileResponse
+
+from backend.app.dependencies import get_current_user, rate_limit
+from backend.app.models.user import User
+from backend.app.schemas.medical import MedicalReportOut
+from backend.app.services.medical.report_service import ReportService
+
+router = APIRouter(prefix="/api", tags=["medical-reports"])
+
+
+@router.post(
+    "/care-circles/{circle_id}/reports",
+    response_model=MedicalReportOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("report_upload", max_requests=25, window_seconds=60))],
+)
+async def upload_medical_report(
+    circle_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+    title: str = Form(..., min_length=1, max_length=160),
+    category: Literal["cbc", "cmp", "pathology", "imaging", "discharge", "prescription", "other"] = Form("cbc"),
+    report_date: Optional[datetime] = Form(default=None),
+    current_user: User = Depends(get_current_user),
+) -> MedicalReportOut:
+    ip = request.client.host if request.client else None
+    return await ReportService().upload_report(
+        current_user,
+        circle_id,
+        upload=file,
+        title=title,
+        category=category,
+        report_date=report_date,
+        ip_address=ip,
+    )
+
+
+@router.get("/care-circles/{circle_id}/reports", response_model=list[MedicalReportOut])
+async def list_medical_reports(
+    circle_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> list[MedicalReportOut]:
+    ip = request.client.host if request.client else None
+    return await ReportService().list_reports(current_user, circle_id, ip_address=ip)
+
+
+@router.get("/reports/{report_id}/download")
+async def download_medical_report(
+    report_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> FileResponse:
+    ip = request.client.host if request.client else None
+    path, mime, orig_name = await ReportService().get_report_file(
+        current_user, report_id, ip_address=ip
+    )
+    return FileResponse(path=str(path), media_type=mime, filename=orig_name)

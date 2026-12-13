@@ -1,7 +1,7 @@
 """User MongoDB document model."""
 
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 import pymongo
 from beanie import Document
@@ -25,6 +25,8 @@ class User(Document):
     avatar_mime_type: Optional[str] = None
     chat_wallpaper: Optional[str] = "default"
     bio: Optional[str] = Field(default=None, max_length=200)
+    role: Literal["patient", "caregiver", "clinician"] = "patient"
+    specialty: Optional[str] = Field(default=None, max_length=80)
     is_active: bool = True
     created_at: datetime = Field(default_factory=utc_now)
     last_seen: datetime = Field(default_factory=utc_now)
@@ -34,4 +36,5 @@ class User(Document):
         indexes = [
             IndexModel([("username", pymongo.ASCENDING)], unique=True, name="idx_users_username_unique"),
             IndexModel([("display_name", pymongo.ASCENDING)], name="idx_users_display_name"),
+            IndexModel([("role", pymongo.ASCENDING)], name="idx_users_role"),
         ]

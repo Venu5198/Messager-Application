@@ -3,19 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign In — LAN Messenger</title>
+  <title>Sign In — OncoCircle AI</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/themes.css" />
   <link rel="stylesheet" href="/css/style.css" />
+  <link rel="stylesheet" href="/css/medical.css" />
   <link rel="stylesheet" href="/css/responsive.css" />
 </head>
 <body class="auth-page">
   <main class="auth-card" aria-labelledby="auth-heading">
     <div class="auth-brand">
-      <img src="/assets/logo.svg" alt="LAN Messenger logo" />
+      <img src="/assets/logo.svg" alt="OncoCircle AI logo" />
       <div>
-        <h1 id="auth-heading">LAN Messenger</h1>
-        <p class="auth-subtitle">Local network messaging — no internet required</p>
+        <h1 id="auth-heading">OncoCircle AI</h1>
+        <p class="auth-subtitle">Cancer Patient Care, Triage &amp; Care-Circle Messaging</p>
       </div>
       <button type="button" id="theme-toggle-btn" class="icon-btn" style="margin-left:auto" title="Toggle theme" aria-label="Toggle theme">🌙</button>
     </div>
@@ -47,6 +48,19 @@
       <div class="form-group">
         <label for="reg-display-name">Display Name</label>
         <input id="reg-display-name" class="input" type="text" required minlength="1" maxlength="64" placeholder="Your name shown in chats" />
+      </div>
+      <div class="form-group">
+        <label>Care Role</label>
+        <div class="role-selector" id="reg-role-selector">
+          <button type="button" class="role-opt active" data-role="patient">🩺 Patient</button>
+          <button type="button" class="role-opt" data-role="caregiver">🤝 Caregiver</button>
+          <button type="button" class="role-opt" data-role="clinician">👩‍⚕️ Clinician</button>
+        </div>
+        <input id="reg-role" type="hidden" value="patient" />
+      </div>
+      <div id="reg-specialty-wrap" class="form-group hidden">
+        <label for="reg-specialty">Specialty / Relationship</label>
+        <input id="reg-specialty" class="input" maxlength="80" placeholder="e.g. Medical Oncologist, Oncology Nurse, Spouse" />
       </div>
       <div class="form-group">
         <label for="reg-password">Password</label>

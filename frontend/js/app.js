@@ -292,7 +292,12 @@
 
       chat.bindWebSocketEvents();
       if (window.LanApp.webrtc) window.LanApp.webrtc.bindEvents();
+      if (window.LanApp.medical) window.LanApp.medical.bindWebSocketEvents();
       ws.connect();
+      if (window.LanApp.medical) {
+        window.LanApp.medical.bindStaticControls();
+        await window.LanApp.medical.refreshHud();
+      }
     } catch (err) {
       notify.toast(err.message, "error");
     }

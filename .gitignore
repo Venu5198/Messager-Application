@@ -21,6 +21,8 @@ storage/voice/*
 !storage/voice/.gitkeep
 storage/avatars/*
 !storage/avatars/.gitkeep
+storage/reports/*
+!storage/reports/.gitkeep
 data/*
 !data/.gitkeep
 certs/

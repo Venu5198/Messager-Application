@@ -57,6 +57,8 @@ class AuthService:
             avatar=user.avatar,
             chat_wallpaper=user.chat_wallpaper or "default",
             bio=user.bio,
+            role=user.role or "patient",
+            specialty=user.specialty,
             is_active=user.is_active,
             is_online=ws_manager.is_user_online(uid),
             last_seen=ensure_utc(user.last_seen) or utc_now(),
@@ -95,6 +97,8 @@ class AuthService:
             username=payload.username,
             display_name=payload.display_name,
             password_hash=self.hash_password(payload.password),
+            role=payload.role,
+            specialty=(payload.specialty.strip() or None) if payload.specialty else None,
             created_at=now,
             last_seen=now,
         )
@@ -108,6 +112,10 @@ class AuthService:
         from backend.app.services.agent.agent_manager import AgentManager
 
         await AgentManager().ensure_user_agent(user.id)
+        if user.role == "patient":
+            from backend.app.services.medical.care_circle_service import CareCircleService
+
+            await CareCircleService().ensure_patient_circle(user)
         return await self._issue_session(user, device_info=device_info)
 
     async def login(self, payload: LoginRequest, device_info: Optional[str] = None) -> AuthResponse:

@@ -1,0 +1,328 @@
+"""Deterministic clinical red-flag triage engine, symptom logging, and Emergency SOS service."""
+
+from typing import Any, Literal, Optional
+
+from beanie import PydanticObjectId
+from fastapi import HTTPException, status
+
+from backend.app.models.medical.symptom_log import SymptomLog
+from backend.app.models.medical.triage_alert import TriageAlert
+from backend.app.models.user import User
+from backend.app.repositories.user_repository import UserRepository
+from backend.app.schemas.medical import (
+    AlertResolveRequest,
+    SosTriggerRequest,
+    SymptomLogCreateRequest,
+    SymptomLogOut,
+    TriageAlertOut,
+)
+from backend.app.services.medical.care_circle_service import CareCircleService
+from backend.app.utils import ensure_utc, parse_object_id, utc_now
+from backend.app.websocket.events import WSEventType
+from backend.app.websocket.manager import ws_manager
+
+CRITICAL_RED_FLAGS = {
+    "fever",
+    "shortness_of_breath",
+    "chest_pain",
+    "bleeding",
+    "fainting",
+    "confusion",
+    "uncontrolled_vomiting",
+}
+
+
+class TriageService:
+    """Evaluates patient symptoms deterministically and dispatches real-time SOS/triage alerts."""
+
+    def __init__(self) -> None:
+        self.circle_service = CareCircleService()
+        self.user_repo = UserRepository()
+
+    @staticmethod
+    def evaluate_triage(
+        payload: SymptomLogCreateRequest,
+    ) -> tuple[Literal["green", "amber", "red"], list[str], Optional[str]]:
+        """Deterministic clinical triage rules executed prior to any LLM interaction."""
+        red_reasons: list[str] = []
+        amber_reasons: list[str] = []
+
+        if payload.temperature_c is not None:
+            if payload.temperature_c >= 38.0:
+                red_reasons.append(f"Fever {payload.temperature_c:.1f}°C (>= 38.0°C neutropenic fever threshold)")
+            elif payload.temperature_c >= 37.5:
+                amber_reasons.append(f"Elevated temperature {payload.temperature_c:.1f}°C (monitor closely)")
+
+        if payload.spo2 is not None:
+            if payload.spo2 < 92:
+                red_reasons.append(f"Low SpO2 ({payload.spo2}% < 92%)")
+            elif payload.spo2 < 95:
+                amber_reasons.append(f"Borderline SpO2 ({payload.spo2}% < 95%)")
+
+        if payload.heart_rate is not None:
+            if payload.heart_rate >= 130 or payload.heart_rate < 45:
+                red_reasons.append(f"Heart rate {payload.heart_rate} bpm outside safe range")
+
+        if payload.pain_score >= 9:
+            red_reasons.append(f"Severe pain ({payload.pain_score}/10)")
+        elif payload.pain_score >= 7:
+            amber_reasons.append(f"High pain score ({payload.pain_score}/10)")
+
+        if payload.nausea_score >= 8:
+            amber_reasons.append(f"Severe nausea ({payload.nausea_score}/10)")
+        if payload.neuropathy_score >= 7:
+            amber_reasons.append(f"Escalating peripheral neuropathy ({payload.neuropathy_score}/10)")
+        if payload.hydration_ml is not None and payload.hydration_ml < 500:
+            amber_reasons.append(f"Low hydration intake ({payload.hydration_ml} ml)")
+
+        normalized_flags = {f.strip().lower() for f in payload.red_flags if f.strip()}
+        matched_crit = sorted(normalized_flags & CRITICAL_RED_FLAGS)
+        if matched_crit:
+            red_reasons.append(f"Reported urgent symptoms: {', '.join(matched_crit).replace('_', ' ')}")
+
+        if red_reasons:
+            guidance = (
+                "URGENT CLINICAL GUIDANCE: Your logged symptoms cross a red-flag safety threshold. "
+                "Your Care Circle has been alerted. Please contact your oncology triage hotline or emergency desk right away."
+            )
+            return "red", red_reasons, guidance
+        if amber_reasons:
+            guidance = (
+                "Same-Day Clinical Review Recommended: Elevated symptoms logged. "
+                "Rest, hydrate as advised, and consider messaging or calling your oncology nurse today."
+            )
+            return "amber", amber_reasons, guidance
+        return "green", [], None
+
+    async def _to_symptom_out(
+        self, log: SymptomLog, logger_name: str, guidance: Optional[str] = None
+    ) -> SymptomLogOut:
+        return SymptomLogOut(
+            id=str(log.id),
+            care_circle_id=str(log.care_circle_id),
+            patient_id=str(log.patient_id),
+            logged_by_id=str(log.logged_by_id),
+            logged_by_name=logger_name,
+            recorded_at=ensure_utc(log.recorded_at) or utc_now(),
+            temperature_c=log.temperature_c,
+            spo2=log.spo2,
+            heart_rate=log.heart_rate,
+            weight_kg=log.weight_kg,
+            pain_score=log.pain_score,
+            nausea_score=log.nausea_score,
+            fatigue_score=log.fatigue_score,
+            neuropathy_score=log.neuropathy_score,
+            appetite_score=log.appetite_score,
+            mood_score=log.mood_score,
+            hydration_ml=log.hydration_ml,
+            red_flags=log.red_flags,
+            notes=log.notes,
+            triage_level=log.triage_level,
+            triage_reasons=log.triage_reasons,
+            urgent_guidance=guidance,
+        )
+
+    async def _to_alert_out(self, alert: TriageAlert, patient_name: str) -> TriageAlertOut:
+        return TriageAlertOut(
+            id=str(alert.id),
+            care_circle_id=str(alert.care_circle_id),
+            patient_id=str(alert.patient_id),
+            patient_name=patient_name,
+            triggered_by_id=str(alert.triggered_by_id),
+            source_type=alert.source_type,
+            severity=alert.severity,
+            title=alert.title,
+            details=alert.details,
+            snapshot=alert.snapshot,
+            status=alert.status,
+            acknowledged_by=str(alert.acknowledged_by) if alert.acknowledged_by else None,
+            acknowledged_at=ensure_utc(alert.acknowledged_at),
+            resolved_by=str(alert.resolved_by) if alert.resolved_by else None,
+            resolved_at=ensure_utc(alert.resolved_at),
+            resolution_note=alert.resolution_note,
+            created_at=ensure_utc(alert.created_at) or utc_now(),
+        )
+
+    async def log_symptom(
+        self, current_user: User, payload: SymptomLogCreateRequest, *, ip_address: Optional[str] = None
+    ) -> SymptomLogOut:
+        circle = await self.circle_service.require_access(
+            current_user,
+            payload.care_circle_id,
+            scope="symptoms",
+            audit_action="log_symptom",
+            ip_address=ip_address,
+        )
+        level, reasons, guidance = self.evaluate_triage(payload)
+        voice_oid = parse_object_id(payload.voice_attachment_id, "voice_attachment_id") if payload.voice_attachment_id else None
+        log = SymptomLog(
+            care_circle_id=circle.id,
+            patient_id=circle.patient_id,
+            logged_by_id=current_user.id,
+            recorded_at=utc_now(),
+            temperature_c=payload.temperature_c,
+            spo2=payload.spo2,
+            heart_rate=payload.heart_rate,
+            weight_kg=payload.weight_kg,
+            pain_score=payload.pain_score,
+            nausea_score=payload.nausea_score,
+            fatigue_score=payload.fatigue_score,
+            neuropathy_score=payload.neuropathy_score,
+            appetite_score=payload.appetite_score,
+            mood_score=payload.mood_score,
+            hydration_ml=payload.hydration_ml,
+            red_flags=[f.strip() for f in payload.red_flags if f.strip()][:15],
+            notes=payload.notes.strip() if payload.notes else None,
+            voice_attachment_id=voice_oid,
+            triage_level=level,
+            triage_reasons=reasons,
+        )
+        await log.insert()
+
+        if level in ("red", "amber"):
+            patient = await self.user_repo.get_by_id(circle.patient_id)
+            patient_name = patient.display_name if patient else "Patient"
+            alert = TriageAlert(
+                care_circle_id=circle.id,
+                patient_id=circle.patient_id,
+                triggered_by_id=current_user.id,
+                source_type="symptom",
+                source_id=log.id,
+                severity=level,
+                title=f"{level.upper()} Triage Alert · {patient_name}",
+                details="; ".join(reasons),
+                snapshot={
+                    "temperature_c": log.temperature_c,
+                    "spo2": log.spo2,
+                    "heart_rate": log.heart_rate,
+                    "pain_score": log.pain_score,
+                    "nausea_score": log.nausea_score,
+                    "fatigue_score": log.fatigue_score,
+                    "conversation_id": str(circle.primary_conversation_id) if circle.primary_conversation_id else None,
+                },
+                created_at=utc_now(),
+            )
+            await alert.insert()
+            alert_out = await self._to_alert_out(alert, patient_name)
+            recipient_ids = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+            await ws_manager.broadcast_to_users(
+                recipient_ids,
+                WSEventType.TRIAGE_ALERT,
+                alert_out.model_dump(mode="json"),
+            )
+
+        return await self._to_symptom_out(log, current_user.display_name, guidance=guidance)
+
+    async def list_symptoms(
+        self, current_user: User, circle_id: str, *, limit: int = 30, ip_address: Optional[str] = None
+    ) -> list[SymptomLogOut]:
+        circle = await self.circle_service.require_access(
+            current_user,
+            circle_id,
+            scope="symptoms",
+            audit_action="view_symptoms",
+            ip_address=ip_address,
+        )
+        rows = (
+            await SymptomLog.find(SymptomLog.care_circle_id == circle.id)
+            .sort("-recorded_at")
+            .limit(min(max(limit, 1), 100))
+            .to_list()
+        )
+        uid_set = list({r.logged_by_id for r in rows})
+        users = await self.user_repo.get_by_ids(uid_set)
+        umap = {u.id: u.display_name for u in users}
+        return [await self._to_symptom_out(r, umap.get(r.logged_by_id, "Care Member")) for r in rows]
+
+    async def trigger_sos(
+        self, current_user: User, payload: SosTriggerRequest, *, ip_address: Optional[str] = None
+    ) -> TriageAlertOut:
+        circle = await self.circle_service.require_access(
+            current_user,
+            payload.care_circle_id,
+            scope="general",
+            audit_action="trigger_sos",
+            ip_address=ip_address,
+        )
+        patient = await self.user_repo.get_by_id(circle.patient_id)
+        patient_name = patient.display_name if patient else current_user.display_name
+        latest = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(1).to_list()
+        snap: dict[str, Any] = {
+            "tags": payload.tags[:8],
+            "cancer_type": circle.cancer_type,
+            "allergies": circle.allergies,
+            "conversation_id": str(circle.primary_conversation_id) if circle.primary_conversation_id else None,
+        }
+        if latest:
+            snap["latest_vitals"] = {
+                "temperature_c": latest[0].temperature_c,
+                "spo2": latest[0].spo2,
+                "pain_score": latest[0].pain_score,
+                "triage_level": latest[0].triage_level,
+            }
+
+        alert = TriageAlert(
+            care_circle_id=circle.id,
+            patient_id=circle.patient_id,
+            triggered_by_id=current_user.id,
+            source_type="sos",
+            severity="red",
+            title=f"EMERGENCY SOS · {patient_name}",
+            details=payload.reason.strip(),
+            snapshot=snap,
+            created_at=utc_now(),
+        )
+        await alert.insert()
+        out = await self._to_alert_out(alert, patient_name)
+        recipient_ids = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(recipient_ids, WSEventType.SOS_TRIGGERED, out.model_dump(mode="json"))
+        return out
+
+    async def list_alerts_for_user(self, current_user: User, *, only_open: bool = False) -> list[TriageAlertOut]:
+        circles = await self.circle_service.list_accessible_circles(current_user)
+        if not circles:
+            return []
+        circle_ids = [c.id for c in circles]
+        query = TriageAlert.find({"care_circle_id": {"$in": circle_ids}})
+        if only_open:
+            query = TriageAlert.find({"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["open", "acknowledged"]}})
+        rows = await query.sort([("status", 1), ("severity", -1), ("created_at", -1)]).limit(60).to_list()
+        pids = list({r.patient_id for r in rows})
+        users = await self.user_repo.get_by_ids(pids)
+        pmap = {u.id: u.display_name for u in users}
+        return [await self._to_alert_out(r, pmap.get(r.patient_id, "Patient")) for r in rows]
+
+    async def acknowledge_alert(self, current_user: User, alert_id: str) -> TriageAlertOut:
+        oid = parse_object_id(alert_id, "alert_id")
+        alert = await TriageAlert.get(oid)
+        if alert is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
+        circle = await self.circle_service.require_access(current_user, str(alert.care_circle_id))
+        if alert.status == "open":
+            alert.status = "acknowledged"
+            alert.acknowledged_by = current_user.id
+            alert.acknowledged_at = utc_now()
+            await alert.save()
+        patient = await self.user_repo.get_by_id(circle.patient_id)
+        out = await self._to_alert_out(alert, patient.display_name if patient else "Patient")
+        recipient_ids = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipient_ids,
+            WSEventType.SOS_ACKNOWLEDGED,
+            {**out.model_dump(mode="json"), "responder_name": current_user.display_name},
+        )
+        return out
+
+    async def resolve_alert(self, current_user: User, alert_id: str, payload: AlertResolveRequest) -> TriageAlertOut:
+        oid = parse_object_id(alert_id, "alert_id")
+        alert = await TriageAlert.get(oid)
+        if alert is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
+        circle = await self.circle_service.require_access(current_user, str(alert.care_circle_id))
+        alert.status = "resolved"
+        alert.resolved_by = current_user.id
+        alert.resolved_at = utc_now()
+        alert.resolution_note = payload.note.strip() if payload.note else None
+        await alert.save()
+        patient = await self.user_repo.get_by_id(circle.patient_id)
+        return await self._to_alert_out(alert, patient.display_name if patient else "Patient")

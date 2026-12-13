@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     ai_request_timeout_seconds: float = Field(default=45.0, ge=5.0, le=180.0)
     task_check_interval_seconds: int = Field(default=15, ge=2, le=300)
 
+    # Optional self-hosted STUN/TURN for cross-network WebRTC tele-consults
+    rtc_stun_urls: str = ""
+    rtc_turn_urls: str = ""
+    rtc_turn_username: str = ""
+    rtc_turn_credential: str = ""
+
     @property
     def resolved_storage_path(self) -> Path:
         """Resolve storage directory relative to the project root."""
@@ -75,6 +81,11 @@ class Settings(BaseSettings):
     def avatars_dir(self) -> Path:
         """Directory where user avatar photos are stored."""
         return self.resolved_storage_path / "avatars"
+
+    @property
+    def reports_dir(self) -> Path:
+        """Directory where uploaded medical lab and pathology reports are stored."""
+        return self.resolved_storage_path / "reports"
 
     @property
     def frontend_dir(self) -> Path:

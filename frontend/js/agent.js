@@ -9,12 +9,60 @@ window.LanApp = window.LanApp || {};
   let pendingApprovals = [];
   let latestDraft = null;
 
+  function formatInlineMarkdown(escapedLine) {
+    return escapedLine
+      .replace(/&lt;br\s*\/?&gt;/gi, "<br>")
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[^a-zA-Z0-9])_([^_]+?)_([^a-zA-Z0-9]|$)/g, "$1<em>$2</em>$3")
+      .replace(/`([^`]+?)`/g, '<code style="background:var(--bg-quote);padding:1px 4px;border-radius:4px;">$1</code>');
+  }
+
   function formatAgentText(rawText) {
     const escaped = ns.api.escapeHtml(rawText || "");
-    return escaped
-      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-      .replace(/`([^`]+?)`/g, '<code style="background:var(--bg-quote);padding:1px 4px;border-radius:4px;">$1</code>')
-      .replace(/^&gt;\s?(.*)$/gm, '<span style="display:block;border-left:3px solid var(--accent);padding-left:8px;color:var(--text-secondary);">$1</span>');
+    const lines = escaped.split(/\r?\n/);
+    const out = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+      if (
+        line.trim().startsWith("|") &&
+        i + 1 < lines.length &&
+        /^\s*\|[\s:\-\|]+\|\s*$/.test(lines[i + 1])
+      ) {
+        const parseCells = (row) =>
+          row
+            .trim()
+            .replace(/^\|/, "")
+            .replace(/\|$/, "")
+            .split("|")
+            .map((c) => formatInlineMarkdown(c.trim()));
+        const headers = parseCells(line);
+        i += 2;
+        const bodyRows = [];
+        while (i < lines.length && lines[i].trim().startsWith("|")) {
+          bodyRows.push(parseCells(lines[i]));
+          i += 1;
+        }
+        const thead = `<thead><tr>${headers.map((h) => `<th>${h}</th>`).join("")}</tr></thead>`;
+        const tbody = `<tbody>${bodyRows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody>`;
+        out.push(`<table class="agent-table">${thead}${tbody}</table>`);
+        continue;
+      }
+
+      if (/^#{1,3}\s+/.test(line)) {
+        const text = formatInlineMarkdown(line.replace(/^#{1,3}\s+/, ""));
+        out.push(`<div style="font-weight:700;margin:6px 0 2px;">${text}</div>`);
+      } else if (/^&gt;\s?/.test(line)) {
+        const text = formatInlineMarkdown(line.replace(/^&gt;\s?/, ""));
+        out.push(`<span style="display:block;border-left:3px solid var(--accent);padding-left:8px;color:var(--text-secondary);">${text}</span>`);
+      } else {
+        out.push(formatInlineMarkdown(line));
+      }
+      i += 1;
+    }
+
+    return out.join("\n").replace(/(<\/table>)\n/g, "$1").replace(/(<\/div>)\n/g, "$1");
   }
 
   function openPanel(convId = null, initialPrompt = null) {
@@ -22,7 +70,7 @@ window.LanApp = window.LanApp || {};
     contextConvId = convId || (activeConv ? activeConv.id : null);
 
     const panel = document.getElementById("side-panel");
-    document.getElementById("side-panel-title").textContent = "Personal AI Assistant";
+    document.getElementById("side-panel-title").textContent = "OncoGuide AI Assistant";
     panel.classList.remove("hidden");
     renderPanel(initialPrompt);
   }
@@ -87,6 +135,9 @@ window.LanApp = window.LanApp || {};
         <span class="badge-pill" style="white-space:nowrap;" title="Active provider">${ns.api.escapeHtml(profile.llm_configured ? profile.settings.model : "Tools mode")}</span>
       </div>
       <div class="agent-chips">
+        <button type="button" class="agent-chip" data-prompt="Check my recent symptom trends and triage status">Symptoms</button>
+        <button type="button" class="agent-chip" data-prompt="What are my medications and active treatment cycle?">Meds &amp; Cycle</button>
+        <button type="button" class="agent-chip" data-prompt="Prepare my oncology doctor visit brief">Visit Brief</button>
         <button type="button" class="agent-chip" data-prompt="Summarize my unread messages">Unread</button>
         <button type="button" class="agent-chip" data-prompt="What are my pending tasks?">Tasks</button>
         ${contextConvId ? `<button type="button" class="agent-chip" data-prompt="Summarize this conversation">Summarize chat</button>` : ""}

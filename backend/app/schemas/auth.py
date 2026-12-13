@@ -1,7 +1,7 @@
 """Authentication and session Pydantic schemas."""
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -12,6 +12,8 @@ class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=32)
     display_name: str = Field(..., min_length=1, max_length=64)
     password: str = Field(..., min_length=6, max_length=128)
+    role: Literal["patient", "caregiver", "clinician"] = "patient"
+    specialty: Optional[str] = Field(default=None, max_length=80)
 
     @field_validator("username")
     @classmethod
@@ -51,6 +53,8 @@ class UserSummary(BaseModel):
     avatar: Optional[str] = None
     chat_wallpaper: Optional[str] = "default"
     bio: Optional[str] = None
+    role: str = "patient"
+    specialty: Optional[str] = None
     is_active: bool = True
     is_online: bool = False
     last_seen: datetime
