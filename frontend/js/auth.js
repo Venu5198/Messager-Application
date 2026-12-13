@@ -75,11 +75,13 @@
   const roleBtns = document.querySelectorAll("#reg-role-selector .role-opt");
   const roleInput = document.getElementById("reg-role");
   const specWrap = document.getElementById("reg-specialty-wrap");
+  const patientWrap = document.getElementById("reg-patient-wrap");
   roleBtns.forEach((b) => {
     b.addEventListener("click", () => {
       roleBtns.forEach((x) => x.classList.toggle("active", x === b));
       if (roleInput) roleInput.value = b.dataset.role;
       if (specWrap) specWrap.classList.toggle("hidden", b.dataset.role === "patient");
+      if (patientWrap) patientWrap.classList.toggle("hidden", b.dataset.role !== "patient");
     });
   });
 
@@ -104,6 +106,27 @@
         { skipAuthRedirect: true }
       );
       api.setToken(res.access_token);
+      if (selectedRole === "patient") {
+        const cancerType = document.getElementById("reg-cancer-type")?.value.trim() || null;
+        const stage = document.getElementById("reg-stage")?.value.trim() || null;
+        const rawAllergies = document.getElementById("reg-allergies")?.value || "";
+        const allergies = rawAllergies.split(",").map((s) => s.trim()).filter(Boolean);
+        const ecName = document.getElementById("reg-ec-name")?.value.trim() || null;
+        const ecPhone = document.getElementById("reg-ec-phone")?.value.trim() || null;
+        await api
+          .post(
+            "/api/care-circles",
+            {
+              cancer_type: cancerType,
+              stage,
+              allergies,
+              emergency_contact_name: ecName,
+              emergency_contact_phone: ecPhone,
+            },
+            { skipAuthRedirect: true }
+          )
+          .catch(() => {});
+      }
       window.location.href = "/";
     } catch (err) {
       showError(err.message);

@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign In — OncoCircle AI</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/themes.css" />
-  <link rel="stylesheet" href="/css/style.css" />
-  <link rel="stylesheet" href="/css/medical.css" />
-  <link rel="stylesheet" href="/css/responsive.css" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261213_5" />
+  <link rel="stylesheet" href="/css/style.css?v=20261213_5" />
+  <link rel="stylesheet" href="/css/medical.css?v=20261213_5" />
+  <link rel="stylesheet" href="/css/responsive.css?v=20261213_5" />
 </head>
 <body class="auth-page">
   <main class="auth-card" aria-labelledby="auth-heading">
@@ -52,15 +52,42 @@
       <div class="form-group">
         <label>Care Role</label>
         <div class="role-selector" id="reg-role-selector">
-          <button type="button" class="role-opt active" data-role="patient">🩺 Patient</button>
-          <button type="button" class="role-opt" data-role="caregiver">🤝 Caregiver</button>
-          <button type="button" class="role-opt" data-role="clinician">👩‍⚕️ Clinician</button>
+          <button type="button" class="role-opt active" data-role="patient">Patient</button>
+          <button type="button" class="role-opt" data-role="caregiver">Caregiver</button>
+          <button type="button" class="role-opt" data-role="clinician">Clinician</button>
         </div>
         <input id="reg-role" type="hidden" value="patient" />
       </div>
       <div id="reg-specialty-wrap" class="form-group hidden">
         <label for="reg-specialty">Specialty / Relationship</label>
         <input id="reg-specialty" class="input" maxlength="80" placeholder="e.g. Medical Oncologist, Oncology Nurse, Spouse" />
+      </div>
+      <div id="reg-patient-wrap" style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:12px;background:var(--bg-chat);">
+        <div style="font-size:0.78rem;font-weight:700;color:var(--text-secondary);margin-bottom:8px;">Patient Care &amp; ER Setup (Optional — Editable Later)</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+          <div>
+            <label for="reg-cancer-type" style="font-size:0.74rem;">Cancer Type</label>
+            <input id="reg-cancer-type" class="input" maxlength="120" placeholder="e.g. Breast Cancer" />
+          </div>
+          <div>
+            <label for="reg-stage" style="font-size:0.74rem;">Stage</label>
+            <input id="reg-stage" class="input" maxlength="60" placeholder="e.g. Stage II" />
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:8px;">
+          <label for="reg-allergies" style="font-size:0.74rem;">Drug Allergies (comma-separated)</label>
+          <input id="reg-allergies" class="input" maxlength="200" placeholder="e.g. Penicillin, Sulfa" />
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div>
+            <label for="reg-ec-name" style="font-size:0.74rem;">ER Contact Name</label>
+            <input id="reg-ec-name" class="input" maxlength="80" placeholder="e.g. Mark (Spouse)" />
+          </div>
+          <div>
+            <label for="reg-ec-phone" style="font-size:0.74rem;">ER Contact Phone</label>
+            <input id="reg-ec-phone" class="input" maxlength="40" placeholder="e.g. +1-555-0199" />
+          </div>
+        </div>
       </div>
       <div class="form-group">
         <label for="reg-password">Password</label>
@@ -70,7 +97,7 @@
     </form>
   </main>
 
-  <script src="/js/api.js"></script>
-  <script src="/js/auth.js"></script>
+  <script src="/js/api.js?v=20261213_5"></script>
+  <script src="/js/auth.js?v=20261213_5"></script>
 </body>
 </html>

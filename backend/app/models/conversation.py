@@ -25,6 +25,8 @@ class Conversation(Document):
     """Private (1-to-1) or group conversation."""
 
     type: Literal["private", "group"]
+    room_type: Literal["private", "group", "clinical", "family", "peer_buddy"] = "private"
+    care_circle_id: Optional[PydanticObjectId] = None
     name: Optional[str] = Field(default=None, max_length=100)
     avatar: Optional[str] = None
     member_ids: list[PydanticObjectId] = Field(default_factory=list)

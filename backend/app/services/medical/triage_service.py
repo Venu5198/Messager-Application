@@ -326,3 +326,42 @@ class TriageService:
         await alert.save()
         patient = await self.user_repo.get_by_id(circle.patient_id)
         return await self._to_alert_out(alert, patient.display_name if patient else "Patient")
+
+    async def inspect_chat_red_flags(
+        self, care_circle_id: PydanticObjectId, sender: User, conversation_id: PydanticObjectId, text: str
+    ) -> Optional[TriageAlertOut]:
+        """Auto-detect dangerous symptoms typed directly inside Clinical or Family chat rooms."""
+        lower = text.lower()
+        hits: list[str] = []
+        if any(k in lower for k in ("chest pain", "trouble breathing", "can't breathe", "cant breathe", "shortness of breath")):
+            hits.append("Breathing / Chest pain emergency symptom")
+        if any(k in lower for k in ("heavy bleeding", "vomiting blood", "fainted", "passed out")):
+            hits.append("Bleeding / Fainting red-flag symptom")
+        if any(k in lower for k in ("100.4", "101", "102", "103", "38.0", "38.2", "38.5", "39.", "high fever")):
+            hits.append("Possible fever >= 38.0°C / 100.4°F")
+        if not hits:
+            return None
+
+        from backend.app.models.medical.care_circle import CareCircle
+
+        circle = await CareCircle.get(care_circle_id)
+        if circle is None:
+            return None
+        patient = await self.user_repo.get_by_id(circle.patient_id)
+        patient_name = patient.display_name if patient else sender.display_name
+        alert = TriageAlert(
+            care_circle_id=circle.id,
+            patient_id=circle.patient_id,
+            triggered_by_id=sender.id,
+            source_type="symptom",
+            severity="red",
+            title=f"RED Chat Safety Alert · {patient_name}",
+            details=f"{'; '.join(hits)} detected in chat: \"{text[:140]}\"",
+            snapshot={"conversation_id": str(conversation_id), "detected_in_chat": True},
+            created_at=utc_now(),
+        )
+        await alert.insert()
+        out = await self._to_alert_out(alert, patient_name)
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(recipients, WSEventType.TRIAGE_ALERT, out.model_dump(mode="json"))
+        return out

@@ -33,8 +33,10 @@ class Message(Document):
 
     conversation_id: PydanticObjectId
     sender_id: PydanticObjectId
+    on_behalf_of_id: Optional[PydanticObjectId] = None
+    on_behalf_of_name: Optional[str] = None
     content: str = Field(default="", max_length=10000)
-    message_type: Literal["text", "media", "voice", "system", "poll"] = "text"
+    message_type: Literal["text", "media", "voice", "system", "poll", "telemetry", "comfort_tip"] = "text"
     poll: Optional[PollData] = None
     reply_to_id: Optional[PydanticObjectId] = None
     forwarded_from_id: Optional[PydanticObjectId] = None

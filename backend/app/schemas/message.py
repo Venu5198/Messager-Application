@@ -15,6 +15,7 @@ class SendMessageRequest(BaseModel):
     message_type: Literal["text", "media", "voice"] = "text"
     reply_to_id: Optional[str] = None
     attachment_ids: list[str] = Field(default_factory=list)
+    on_behalf_of_id: Optional[str] = None
 
 
 class EditMessageRequest(BaseModel):
@@ -125,8 +126,10 @@ class MessageOut(BaseModel):
     sender_id: str
     sender_name: str
     sender_username: str
+    on_behalf_of_id: Optional[str] = None
+    on_behalf_of_name: Optional[str] = None
     content: str
-    message_type: Literal["text", "media", "voice", "system", "poll"]
+    message_type: Literal["text", "media", "voice", "system", "poll", "telemetry", "comfort_tip"]
     poll: Optional[PollOut] = None
     reply_to_id: Optional[str] = None
     reply_preview: Optional[ReplyPreview] = None

@@ -88,35 +88,59 @@ window.LanApp = window.LanApp || {};
     }
 
     listEl.innerHTML = "";
+    const groupOrder = [
+      { key: "clinical", label: "Clinical Room (Care Team)" },
+      { key: "family", label: "Family & Friends Room" },
+      { key: "peer_buddy", label: "Peer Buddy Support" },
+      { key: "other", label: "Direct & Group Chats" },
+    ];
+    const buckets = { clinical: [], family: [], peer_buddy: [], other: [] };
     filtered.forEach((conv) => {
-      const title = getConversationTitle(conv);
-      const other = getOtherPrivateMember(conv);
-      const isOnline = other ? other.is_online : false;
+      const rt = conv.room_type || conv.type;
+      if (rt === "clinical") buckets.clinical.push(conv);
+      else if (rt === "family") buckets.family.push(conv);
+      else if (rt === "peer_buddy") buckets.peer_buddy.push(conv);
+      else buckets.other.push(conv);
+    });
 
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "conv-item" + (conv.id === activeConversationId ? " active" : "");
-      btn.innerHTML = `
-        <span class="avatar"></span>
-        <span class="conv-body">
-          <span class="conv-top">
-            <span class="conv-title">${ns.api.escapeHtml(title)}</span>
-            <span class="conv-time">${ns.api.escapeHtml(ns.api.formatTime(conv.last_message_at || conv.updated_at))}</span>
+    groupOrder.forEach((grp) => {
+      const items = buckets[grp.key];
+      if (!items.length) return;
+      const lbl = document.createElement("div");
+      lbl.className = "room-section-label";
+      lbl.textContent = grp.label;
+      listEl.appendChild(lbl);
+
+      items.forEach((conv) => {
+        const title = getConversationTitle(conv);
+        const other = getOtherPrivateMember(conv);
+        const isOnline = other ? other.is_online : false;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "conv-item" + (conv.id === activeConversationId ? " active" : "");
+        btn.innerHTML = `
+          <span class="avatar"></span>
+          <span class="conv-body">
+            <span class="conv-top">
+              <span class="conv-title">${ns.api.escapeHtml(title)}</span>
+              <span class="conv-time">${ns.api.escapeHtml(ns.api.formatTime(conv.last_message_at || conv.updated_at))}</span>
+            </span>
+            <span class="conv-bottom">
+              <span class="conv-preview">${ns.api.escapeHtml(conv.last_message_preview || (conv.type === "group" ? `${conv.members.length} members` : "Start a conversation"))}</span>
+              ${conv.unread_count > 0 ? `<span class="unread-badge">${conv.unread_count}</span>` : ""}
+            </span>
           </span>
-          <span class="conv-bottom">
-            <span class="conv-preview">${ns.api.escapeHtml(conv.last_message_preview || (conv.type === "group" ? `${conv.members.length} members` : "Start a conversation"))}</span>
-            ${conv.unread_count > 0 ? `<span class="unread-badge">${conv.unread_count}</span>` : ""}
-          </span>
-        </span>
-      `;
-      ns.api.renderAvatar(
-        btn.querySelector(".avatar"),
-        title,
-        other ? other.avatar : conv.avatar,
-        isOnline ? '<span class="avatar-online" title="Online"></span>' : ""
-      );
-      btn.addEventListener("click", () => selectConversation(conv.id));
-      listEl.appendChild(btn);
+        `;
+        ns.api.renderAvatar(
+          btn.querySelector(".avatar"),
+          title,
+          other ? other.avatar : conv.avatar,
+          isOnline ? '<span class="avatar-online" title="Online"></span>' : ""
+        );
+        btn.addEventListener("click", () => selectConversation(conv.id));
+        listEl.appendChild(btn);
+      });
     });
   }
 
@@ -188,15 +212,18 @@ window.LanApp = window.LanApp || {};
     ns.attachments.clearPending();
     ns.voice.reset();
 
+    document.getElementById("app-shell")?.classList.remove("hud-mode");
     document.getElementById("medical-hud-view")?.classList.add("hidden");
     document.getElementById("empty-chat").classList.add("hidden");
     document.getElementById("chat-active").classList.remove("hidden");
     document.getElementById("app-shell").classList.add("mobile-chat-open");
     document.getElementById("mode-hud-btn")?.classList.remove("active");
+    document.getElementById("mode-vault-btn")?.classList.remove("active");
     document.getElementById("mode-chat-btn")?.classList.add("active");
 
     renderConversationList();
     renderChatHeader();
+    if (ns.medical?.syncChatRoomChrome) ns.medical.syncChatRoomChrome(getActiveConversation());
     ns.ws.send("conversation.active", { conversation_id: convId });
 
     await loadInitialMessages(convId);
@@ -348,7 +375,7 @@ window.LanApp = window.LanApp || {};
 
   function updateDocumentTitleUnread() {
     const totalUnread = conversations.reduce((sum, c) => sum + (c.unread_count || 0), 0);
-    document.title = totalUnread > 0 ? `(${totalUnread}) LAN Messenger` : "LAN Messenger";
+    document.title = totalUnread > 0 ? `(${totalUnread}) OncoCircle AI` : "OncoCircle AI";
   }
 
   function seedReactionSnapshot(msg) {
@@ -433,6 +460,13 @@ window.LanApp = window.LanApp || {};
         senderEl.className = "message-sender";
         senderEl.textContent = msg.sender_name;
         bubble.appendChild(senderEl);
+      }
+
+      if (msg.on_behalf_of_name && !msg.deleted_at) {
+        const proxyEl = document.createElement("div");
+        proxyEl.className = "proxy-tag";
+        proxyEl.textContent = `Caregiver Proxy · On behalf of ${msg.on_behalf_of_name}`;
+        bubble.appendChild(proxyEl);
       }
 
       if (msg.forwarded_from_id && !msg.deleted_at) {
@@ -750,12 +784,14 @@ window.LanApp = window.LanApp || {};
 
     const attachmentIds = pending.map((a) => a.id);
     const msgType = attachmentIds.length > 0 ? "media" : "text";
+    const proxyPatientId = ns.medical?.getProxyPatientId ? ns.medical.getProxyPatientId() : null;
     try {
       const msg = await ns.api.post(`/api/conversations/${activeConversationId}/messages`, {
         content,
         message_type: msgType,
         reply_to_id: replyTarget ? replyTarget.id : null,
         attachment_ids: attachmentIds,
+        on_behalf_of_id: proxyPatientId,
       });
       input.value = "";
       input.style.height = "auto";
@@ -1314,7 +1350,9 @@ window.LanApp = window.LanApp || {};
     setReplyTarget,
     setEditTarget,
     updateLocalStar,
+    upsertMessageLocally,
     removeMessageLocally,
+    openSidePanel,
     openSearchPanel,
     openPinnedPanel,
     openStarredPanel,

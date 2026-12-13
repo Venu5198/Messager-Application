@@ -12,10 +12,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.api import (
+    activities,
     agent,
     auth,
     attachments,
     care_circles,
+    care_pack,
     conversations,
     messages,
     reactions,
@@ -161,6 +163,15 @@ def create_app() -> FastAPI:
             allow_headers=["Authorization", "Content-Type"],
         )
 
+    @app.middleware("http")
+    async def no_stale_static_cache(request, call_next):
+        response = await call_next(request)
+        p = request.url.path
+        if p in ("/", "/login", "/login.html") or p.startswith(("/css/", "/js/")):
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
     # API routers (register search & starred before /{message_id} dynamic routes!)
     app.include_router(auth.router)
     app.include_router(users.router)
@@ -175,6 +186,8 @@ def create_app() -> FastAPI:
     app.include_router(sos.router)
     app.include_router(treatments.router)
     app.include_router(reports.router)
+    app.include_router(activities.router)
+    app.include_router(care_pack.router)
 
     @app.get("/api/health", tags=["health"])
     async def health_check() -> dict[str, object]:

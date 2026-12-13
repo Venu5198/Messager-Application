@@ -55,6 +55,8 @@ class ConversationOut(BaseModel):
 
     id: str
     type: Literal["private", "group"]
+    room_type: Literal["private", "group", "clinical", "family", "peer_buddy"] = "private"
+    care_circle_id: Optional[str] = None
     name: Optional[str] = None
     avatar: Optional[str] = None
     created_by: str

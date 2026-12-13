@@ -21,7 +21,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "LAN Messenger"
+    app_name: str = "OncoCircle AI"
     mongodb_url: str = "mongodb://localhost:27017"
     mongodb_database: str = "lan_messenger"
 

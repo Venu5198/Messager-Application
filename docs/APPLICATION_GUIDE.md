@@ -1,74 +1,80 @@
-we have a
+# OncoCircle AI (Cancer-Care 2.0) — Complete Step-by-Step Guide
 
-# LAN Messenger & Personal AI Agent — Application Guide & QA Report
-
-A self-hosted, real-time **LAN Messenger** built with **FastAPI**, **MongoDB + Beanie ODM (PyMongo `AsyncMongoClient`)**, **WebSockets**, **Docker Compose**, and a responsive **Vanilla JavaScript** frontend, paired with an isolated **Personal AI Agent** (`✨`) for every registered user.
+This guide walks through **OncoCircle AI** from first registration to daily symptom monitoring, family coordination, red-flag safety alerts, and oncology appointment prep.
 
 ---
 
-## 1. System Architecture
+## Real-World Example: Maya's Care Circle
 
-- **Core Messaging (`backend/app/`):** `users`, `user_sessions`, `conversations`, `messages`, `message_states`, `message_reactions`, `message_receipts`, `attachments`.
-- **Personal AI Agent (`backend/app/models/agent/`, `services/agent/`, `agent_tools/`):** `user_agents`, `agent_memories`, `agent_sessions`, `agent_tasks`, `agent_executions`, `agent_permissions`.
-- **Storage (`./storage/`):** Stored outside the public static directory and served exclusively through authenticated `/api/attachments/{attachment_id}` checks.
+Follow four users sharing the same local LAN / Wi-Fi server:
 
----
-
-## 2. Authentication & Themes (`/login`)
-
-- Argon2 password hashing and HMAC-SHA256 hashed opaque session tokens (Bearer + `HttpOnly` cookie).
-- Accessible `role="alert"` invalid login feedback, username validation, and persisted Light/Dark themes.
-
-|              Login (Dark Theme)              |                Register (Light Theme)                |
-| :------------------------------------------: | :--------------------------------------------------: |
-| ![Login Dark](screenshots/01_login_dark.png) | ![Register Light](screenshots/02_register_light.png) |
+| User | Role | Responsibility |
+| :--- | :--- | :--- |
+| **Maya** (`patient`) | Patient (`Breast Cancer`, `Stage II`, `AC-T`) | Daily 1-Min Check-In, hydration & med logging, Care Rooms, Voice Dictation, Big-Tap Neuropathy Mode |
+| **Mark** (`caregiver`) | Spouse / Primary Caregiver | Monitors hydration & Red Flags, posts Caregiver Proxy updates when Maya sleeps, coordinates Family Help Board |
+| **Dr. Rao** (`clinician`) | Oncologist | Participates in Clinical Room only, reviews 28-Day Visit Summaries & translated lab PDFs, receives urgent alerts |
+| **Sara** (`patient`) | Peer Buddy (`Breast Cancer`) | 1-on-1 encouragement and side-effect tips in a private Peer Buddy room |
 
 ---
 
-## 3. Desktop Messaging, Media, Receipts & Group Chat (`1440x900`)
+## Step 1: Role-Based Account & ER Setup (`/login`)
 
-- **Live Receipts & Presence:** Single `✓` (sent) -> gray `✓✓` (delivered) -> blue `✓✓` (read), plus live typing indicators.
-- **Context Menu & Live Sync:** Reply (click quote to jump), `👍` reactions, Star/Unstar, Pin/Unpin, live Edit (bubble, pinned banner, and reply quotes update immediately), Forward to group, Copy toast, Delete for me, Delete for everyone (tombstone), Message Info modal, Conversation Info panel (Disappearing Messages + Group Members), and attachment upload/download.
+1. Open `http://localhost:8000` (or `https://<HOST_LAN_IP>:8443` on mobile Chrome for encrypted mic/video permissions).
+2. Switch to **Create Account** and choose **Patient**, **Caregiver**, or **Clinician**.
+3. For **Patients**, expand **Patient Care & ER Setup** (Cancer Type, Stage, Drug Allergies, Emergency Contact Name & Phone) — this initializes the Care Circle automatically upon signup.
 
-|                     Desktop Chat (Light)                     |                    Desktop Chat (Dark)                    |
-| :----------------------------------------------------------: | :--------------------------------------------------------: |
-| ![Desktop Chat Light](screenshots/03_desktop_chat_light.png) | ![Desktop Chat Dark](screenshots/04_desktop_chat_dark.png) |
-
-|                   Message Context Menu                   |                   Message Info Modal                   |                  Conversation Info Panel                  |
-| :------------------------------------------------------: | :----------------------------------------------------: | :--------------------------------------------------------: |
-| ![Context Menu](screenshots/05_message_context_menu.png) | ![Message Info](screenshots/06_message_info_modal.png) | ![Conversation Info](screenshots/07_conversation_info.png) |
+![Role-Based Registration Screen](screenshots/onco_guide_01_register_roles.png)
 
 ---
 
-## 4. Personal AI Agent (`✨`)
+## Step 2: Link Care Team & Structured Care Rooms
 
-1. **Chat Tab:** Summarizes conversations, generates **Draft Ready** cards (`Insert into Composer`), and queues **Approval required: `send_message`** cards (`Approve & Send` / `Reject`).
-2. **Memory Tab:** Stores user-scoped preferences, facts, and notes (`agent_memories`).
-3. **Tasks Tab:** Manages reminders and follow-ups (`agent_tasks`) with due-time WebSocket notifications (`agent.reminder_due`).
-4. **Settings & Audit Tab:** Configures assistant model/personality/timezone, 7 granular permission toggles, and recent tool execution audit logs (`agent_executions`).
-
-|                  AI Chat & Draft Ready                  |                  AI Approval Gate                  |
-| :------------------------------------------------------: | :-------------------------------------------------: |
-| ![AI Chat Draft](screenshots/08_ai_chat_draft_ready.png) | ![AI Approval](screenshots/09_ai_chat_approval.png) |
-
-|                   Memory Tab                   |                   Tasks Tab                   |                  Settings & Audit Log                  |
-| :---------------------------------------------: | :-------------------------------------------: | :-----------------------------------------------------: |
-| ![Memory Tab](screenshots/10_ai_memory_tab.png) | ![Tasks Tab](screenshots/11_ai_tasks_tab.png) | ![Settings Audit](screenshots/12_ai_settings_audit.png) |
+1. Click **Team & Consent** in the top header card of **Today & Activity**.
+2. Link registered **Caregivers** and **Clinicians** and configure patient PHI consent toggles (`caregiver_reports`, `caregiver_symptoms`, `caregiver_meds`).
+3. OncoCircle automatically isolates messaging into focused rooms:
+   - **Clinical Room** — Maya, Mark, and Dr. Rao (medical updates, triage alerts, clinical notes).
+   - **Family & Friends Room** — Supportive check-ins plus the **Help Request Board**.
+   - **Peer Buddy Chat** — Tap **Peer Buddy** in the Care Rooms sidebar to connect 1-on-1 with Sara.
 
 ---
 
-## 5. Mobile Responsive Layout (`390x844`)
+## Step 3: Daily Routine in **Today & Activity**
 
-Mobile-first layout with `0px` horizontal overflow (`scrollWidth === 390`), slide-in chat screen with `←` Back navigation, and full-screen Personal AI Assistant drawer.
+![Today & Activity Bento Dashboard](screenshots/v2_01_today_activity.png)
 
-|              Mobile Conversation List              |                  Mobile Chat View                  |                 Mobile AI Drawer                 |
-| :-------------------------------------------------: | :-------------------------------------------------: | :-----------------------------------------------: |
-| ![Mobile List](screenshots/13_mobile_conv_list.png) | ![Mobile Chat](screenshots/14_mobile_chat_view.png) | ![Mobile AI](screenshots/15_mobile_ai_drawer.png) |
+1. **Daily Activity & Hydration Ring:** Tap **`+250 ml`** / **`+500 ml`** or **`+ Activity`** (steps, walking minutes, sleep, nutrition).
+2. **Cycle & Immunity Watch:** Click **`+ Cycle`** to set regimen, length, and start date. During **Days 7–14** post-chemo, the amber **Low-Immunity Watch (Nadir)** banner activates automatically.
+3. **1-Min Cancer Check-In:** Set Temp (°C), Energy, Pain, Nausea, Neuropathy sliders, and cancer-specific question chips -> auto-computes triage severity (`Green`, `Amber`, or `Red`).
+4. **Today's Meds & Comfort Tips:** Click **`+ Medication`** (local reminder times) and **Mark Taken**; **Verified Comfort Tips** dynamically match logged symptoms with supportive, non-medical guidance.
 
 ---
 
-## 6. Verification Summary
+## Step 4: Everyday Messaging in **Care Rooms**
 
-- **Backend Automated Suite:** `17 / 17` `pytest` tests passed (`test_auth.py`, `test_messaging.py`, `test_attachments.py`, `test_websocket.py`, `test_reliability_and_persistence.py`, `test_agent.py`).
-- **Frontend JS Syntax:** `10 / 10` JS files passed `node --check`.
-- **Live Browser QA (`http://localhost:8000/`):** Verified end-to-end across `1440x900` desktop and `390x844` mobile with live Groq (`openai/gpt-oss-20b`) tool execution and zero JS runtime errors.
+![Structured Care Rooms & Family Help Request Board](screenshots/v2_02_care_rooms_help_board.png)
+
+1. **Status Broadcast Banner:** Set a pinned update (*"Resting after chemo until 6 PM — texts welcome"*) across rooms so family doesn't call repeatedly.
+2. **Inline Chat Quick-Logs:** Tap **`+250ml Water`**, **`+ Took Med`**, or **`+ Pain 1-10`** right above the message composer.
+3. **Caregiver Proxy Posting:** Mark can check **`Post on behalf of patient`** when Maya is resting; outgoing bubbles display a clear attribution pill.
+4. **Family Help Request Board:** Click **Help Board** inside Family & Friends Room to post and 1-tap claim rides, meals, or grocery runs.
+5. **Big-Tap & Dictation:** Enable **`Big Tap`** for larger `>= 48px` buttons and **`Dictate`** for hands-free voice-to-text on HTTPS/LAN.
+
+![Mobile Responsive Big-Tap Layout](screenshots/v2_04_mobile_big_tap.png)
+
+---
+
+## Step 5: Automatic Red-Flag Safety Alerts & Emergency SOS
+
+- Logging a fever `>= 38.0°C (100.4°F)`, typing urgent red-flag symptoms in Clinical Room chat, or tapping the red **`SOS`** navbar pill raises an immediate WebSocket **Emergency SOS Banner** and queue item.
+- Caregivers/clinicians can launch a **Video Consult** directly or click **Acknowledge** -> **Resolve**.
+
+---
+
+## Step 6: Doctor Visit Prep & **Vault & ER** + **OncoGuide AI**
+
+![Vault & ER Emergency Card, 28-Day Summary & Lab Translator](screenshots/v2_03_vault_er.png)
+
+1. **Digital ER Emergency Card:** Displays diagnosis, Nadir immunity status, allergies, medications, oncologist contacts, and emergency phone, with **Edit ER Info** and **Copy ER Info**.
+2. **28-Day Doctor Visit Summary:** Aggregates 28 days of check-ins, pain/fatigue averages, med adherence %, peak temperature, and smart oncologist questions (**Copy Visit Brief**).
+3. **Lab & Pathology Report Translator Vault:** Upload CBC/CMP/pathology PDFs or text reports to extract flagged biomarkers (`WBC`, `ANC`, `Hgb`, `Platelets`) alongside plain-English explanations and strict *"No Diagnosis"* guardrails.
+4. **OncoGuide AI:** Ask questions across authorized Care Rooms, inspect Memories/Tasks, or adjust tool approval settings.

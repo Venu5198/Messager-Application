@@ -15,8 +15,10 @@ from backend.app.models.agent.agent_task import AgentTask
 from backend.app.models.agent.user_agent import UserAgent
 from backend.app.models.attachment import Attachment
 from backend.app.models.conversation import Conversation
+from backend.app.models.medical.activity_log import ActivityLog
 from backend.app.models.medical.audit_log import PhiAuditLog
 from backend.app.models.medical.care_circle import CareCircle
+from backend.app.models.medical.help_request import HelpRequest
 from backend.app.models.medical.medical_report import MedicalReport
 from backend.app.models.medical.medication import Medication, MedicationLog
 from backend.app.models.medical.symptom_log import SymptomLog
@@ -54,6 +56,8 @@ DOCUMENT_MODELS = [
     Medication,
     MedicationLog,
     MedicalReport,
+    HelpRequest,
+    ActivityLog,
 ]
 
 

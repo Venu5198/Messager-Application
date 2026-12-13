@@ -11,6 +11,7 @@ from backend.app.models.medical.care_circle import CareCircle, ConsentSettings
 from backend.app.models.user import User
 from backend.app.repositories.conversation_repository import ConversationRepository
 from backend.app.repositories.user_repository import UserRepository
+from backend.app.schemas.conversation import ConversationOut
 from backend.app.schemas.medical import (
     CareCircleCreateRequest,
     CareCircleMemberRequest,
@@ -18,10 +19,14 @@ from backend.app.schemas.medical import (
     CareCircleUpdateRequest,
     ConsentSettingsSchema,
     ConsentUpdateRequest,
+    PeerBuddyOut,
+    StatusBroadcastRequest,
 )
 from backend.app.services.auth_service import AuthService
 from backend.app.services.medical.audit_service import AuditService
 from backend.app.utils import ensure_utc, parse_object_id, utc_now
+from backend.app.websocket.events import WSEventType
+from backend.app.websocket.manager import ws_manager
 
 
 class CareCircleService:
@@ -33,41 +38,81 @@ class CareCircleService:
         self.auth_service = AuthService()
         self.audit = AuditService()
 
-    async def _sync_circle_conversation(self, circle: CareCircle, patient: User) -> Optional[PydanticObjectId]:
-        members: list[PydanticObjectId] = [circle.patient_id]
-        for uid in [*circle.caregiver_ids, *circle.clinician_ids]:
-            if uid not in members:
-                members.append(uid)
-
+    async def _upsert_circle_room(
+        self,
+        *,
+        existing_id: Optional[PydanticObjectId],
+        name: str,
+        room_type: Literal["clinical", "family"],
+        members: list[PydanticObjectId],
+        admins: list[PydanticObjectId],
+        circle: CareCircle,
+    ) -> PydanticObjectId:
         now = utc_now()
-        if circle.primary_conversation_id is not None:
-            conv = await self.conv_repo.get_by_id(circle.primary_conversation_id)
+        if existing_id is not None:
+            conv = await self.conv_repo.get_by_id(existing_id)
             if conv is not None:
+                conv.name = name
+                conv.room_type = room_type
+                conv.care_circle_id = circle.id
                 conv.member_ids = members
-                conv.admin_ids = [circle.patient_id, *circle.clinician_ids]
+                conv.admin_ids = admins
                 conv.updated_at = now
                 await conv.save()
                 return conv.id
 
         conv = Conversation(
             type="group",
-            name=f"{patient.display_name}'s Care Circle",
+            room_type=room_type,
+            care_circle_id=circle.id,
+            name=name,
             member_ids=members,
-            admin_ids=[circle.patient_id, *circle.clinician_ids],
+            admin_ids=admins,
             created_by=circle.patient_id,
             created_at=now,
             updated_at=now,
         )
         await self.conv_repo.create(conv)
-        circle.primary_conversation_id = conv.id
-        await circle.save()
         return conv.id
+
+    async def _sync_circle_conversation(self, circle: CareCircle, patient: User) -> Optional[PydanticObjectId]:
+        clinical_members: list[PydanticObjectId] = [circle.patient_id]
+        for uid in [*circle.caregiver_ids, *circle.clinician_ids]:
+            if uid not in clinical_members:
+                clinical_members.append(uid)
+
+        family_members: list[PydanticObjectId] = [circle.patient_id]
+        for uid in circle.caregiver_ids:
+            if uid not in family_members:
+                family_members.append(uid)
+
+        clin_id = await self._upsert_circle_room(
+            existing_id=circle.clinical_conversation_id or circle.primary_conversation_id,
+            name=f"{patient.display_name}'s Clinical Room",
+            room_type="clinical",
+            members=clinical_members,
+            admins=[circle.patient_id, *circle.clinician_ids],
+            circle=circle,
+        )
+        fam_id = await self._upsert_circle_room(
+            existing_id=circle.family_conversation_id,
+            name=f"{patient.display_name}'s Family & Friends",
+            room_type="family",
+            members=family_members,
+            admins=[circle.patient_id, *circle.caregiver_ids],
+            circle=circle,
+        )
+        circle.primary_conversation_id = clin_id
+        circle.clinical_conversation_id = clin_id
+        circle.family_conversation_id = fam_id
+        await circle.save()
+        return clin_id
 
     async def ensure_patient_circle(self, patient: User) -> CareCircle:
         """Get or create a CareCircle for a patient user."""
         existing = await CareCircle.find_one(CareCircle.patient_id == patient.id)
         if existing is not None:
-            if existing.primary_conversation_id is None:
+            if existing.primary_conversation_id is None or existing.clinical_conversation_id is None or existing.family_conversation_id is None:
                 await self._sync_circle_conversation(existing, patient)
             return existing
         now = utc_now()
@@ -264,6 +309,94 @@ class CareCircleService:
         await circle.save()
         return await self.to_out(circle)
 
+    async def update_status_broadcast(
+        self, user: User, circle_id: str, payload: StatusBroadcastRequest
+    ) -> CareCircleOut:
+        circle = await self.require_access(user, circle_id)
+        if user.id != circle.patient_id and user.id not in circle.caregiver_ids:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only patient or caregiver can update status broadcast")
+        text = payload.status_broadcast.strip() if payload.status_broadcast else None
+        circle.status_broadcast = text or None
+        circle.status_updated_at = utc_now()
+        circle.updated_at = utc_now()
+        await circle.save()
+        out = await self.to_out(circle)
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CIRCLE_STATUS_UPDATED,
+            {
+                "care_circle_id": out.id,
+                "status_broadcast": out.status_broadcast,
+                "status_updated_at": out.status_updated_at.isoformat() if out.status_updated_at else None,
+            },
+        )
+        return out
+
+    async def list_peer_buddies(self, current_user: User) -> list[PeerBuddyOut]:
+        my_circle = await CareCircle.find_one(CareCircle.patient_id == current_user.id)
+        my_cancer = (my_circle.cancer_type or "").strip().lower() if my_circle else ""
+        circles = await CareCircle.find(CareCircle.share_for_peer_buddy == True).to_list()  # noqa: E712
+        other_pids = [c.patient_id for c in circles if c.patient_id != current_user.id]
+        users = await self.user_repo.get_by_ids(other_pids)
+        umap = {u.id: u for u in users if u.is_active}
+        results: list[PeerBuddyOut] = []
+        for c in circles:
+            if c.patient_id not in umap:
+                continue
+            other_cancer = (c.cancer_type or "").strip().lower()
+            same = bool(my_cancer and other_cancer and my_cancer == other_cancer)
+            results.append(
+                PeerBuddyOut(
+                    user=self.auth_service.to_user_summary(umap[c.patient_id]),
+                    cancer_type=c.cancer_type,
+                    same_cancer_match=same,
+                )
+            )
+        results.sort(key=lambda r: (not r.same_cancer_match, r.user.display_name.lower()))
+        return results
+
+    async def connect_peer_buddy(self, current_user: User, buddy_user_id: str) -> ConversationOut:
+        buddy_oid = parse_object_id(buddy_user_id, "buddy_user_id")
+        if buddy_oid == current_user.id:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot connect with yourself")
+        buddy = await self.user_repo.get_by_id(buddy_oid)
+        if buddy is None or not buddy.is_active:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Peer buddy not found")
+        pair_sorted = sorted([str(current_user.id), str(buddy_oid)])
+        pair_key = f"{pair_sorted[0]}:{pair_sorted[1]}"
+        existing = await self.conv_repo.get_private_by_pair_key(pair_key)
+        if existing is not None:
+            if existing.room_type != "peer_buddy":
+                existing.room_type = "peer_buddy"
+                await existing.save()
+            from backend.app.services.conversation_service import ConversationService
+
+            return await ConversationService().to_conversation_out(existing, current_user.id)
+
+        from backend.app.models.conversation import MemberReadState
+
+        now = utc_now()
+        conv = Conversation(
+            type="private",
+            room_type="peer_buddy",
+            name=None,
+            member_ids=[current_user.id, buddy_oid],
+            admin_ids=[current_user.id, buddy_oid],
+            created_by=current_user.id,
+            private_pair_key=pair_key,
+            member_states={
+                str(current_user.id): MemberReadState(last_read_at=now),
+                str(buddy_oid): MemberReadState(last_read_at=now),
+            },
+            created_at=now,
+            updated_at=now,
+        )
+        await self.conv_repo.create(conv)
+        from backend.app.services.conversation_service import ConversationService
+
+        return await ConversationService().to_conversation_out(conv, current_user.id)
+
     async def to_out(self, circle: CareCircle) -> CareCircleOut:
         all_ids = list({circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids})
         users = await self.user_repo.get_by_ids(all_ids)
@@ -275,12 +408,17 @@ class CareCircleService:
             caregivers=[umap[uid] for uid in circle.caregiver_ids if uid in umap],
             clinicians=[umap[uid] for uid in circle.clinician_ids if uid in umap],
             primary_conversation_id=str(circle.primary_conversation_id) if circle.primary_conversation_id else None,
+            clinical_conversation_id=str(circle.clinical_conversation_id or circle.primary_conversation_id) if (circle.clinical_conversation_id or circle.primary_conversation_id) else None,
+            family_conversation_id=str(circle.family_conversation_id) if circle.family_conversation_id else None,
             cancer_type=circle.cancer_type,
             diagnosis_summary=circle.diagnosis_summary,
             stage=circle.stage,
             allergies=circle.allergies,
             emergency_contact_name=circle.emergency_contact_name,
             emergency_contact_phone=circle.emergency_contact_phone,
+            status_broadcast=circle.status_broadcast,
+            status_updated_at=ensure_utc(circle.status_updated_at),
+            share_for_peer_buddy=circle.share_for_peer_buddy,
             consent_settings=ConsentSettingsSchema(**circle.consent_settings.model_dump()),
             created_at=ensure_utc(circle.created_at) or utc_now(),
             updated_at=ensure_utc(circle.updated_at) or utc_now(),

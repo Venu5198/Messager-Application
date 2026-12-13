@@ -10,7 +10,8 @@ body {
   padding: 0;
   height: 100%;
   width: 100%;
-  font-family: "Segoe UI Variable", "Segoe UI", "Inter", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", "Inter", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   background: var(--bg-app);
   color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
@@ -182,7 +183,7 @@ button {
 .btn-primary {
   background: var(--accent-gradient);
   color: var(--text-on-accent);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.22);
 }
 
 .btn-primary:hover {
@@ -246,25 +247,45 @@ button {
   margin-bottom: 14px;
 }
 
-/* Main App Shell */
+/* Main App Shell (Top Floating Pill Header + Workspace Row) */
 .app-shell {
   display: flex;
+  flex-direction: column;
   height: 100dvh;
   width: 100%;
-  background: var(--bg-surface);
+  background: var(--bg-app);
   overflow: hidden;
 }
 
-/* Left Sidebar */
+.workspace-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Left Sidebar (Collapsible in Care HUD mode) */
 .sidebar {
-  width: 372px;
-  min-width: 330px;
-  max-width: 410px;
+  width: 348px;
+  min-width: 310px;
+  max-width: 380px;
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   background: var(--bg-surface);
   height: 100%;
+  transition: width 320ms var(--spring-ios), min-width 320ms var(--spring-ios), opacity 240ms ease;
+}
+
+.app-shell.hud-mode .sidebar {
+  width: 0;
+  min-width: 0;
+  border-right: none;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 .sidebar-header {

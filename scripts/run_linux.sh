@@ -16,5 +16,5 @@ fi
 
 echo "LAN URLs for Android / other devices:"
 .venv/bin/python scripts/get_lan_ip.py
-echo "Starting LAN Messenger on http://0.0.0.0:8000 ..."
+echo "Starting OncoCircle AI on http://0.0.0.0:8000 ..."
 exec .venv/bin/python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000

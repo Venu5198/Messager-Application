@@ -354,7 +354,7 @@ window.LanApp = window.LanApp || {};
       const tasks = await ns.api.get("/api/agent/tasks");
       container.innerHTML = `
         <form id="add-task-form" style="display:flex;flex-direction:column;gap:6px;">
-          <input id="task-desc" class="input" required placeholder="e.g. Call Priya about the server setup" />
+          <input id="task-desc" class="input" required placeholder="e.g. Pick up Ondansetron refill or check WBC results" />
           <input id="task-when" class="input" type="datetime-local" />
           <button type="submit" class="btn btn-primary">Add Reminder / Task</button>
         </form>

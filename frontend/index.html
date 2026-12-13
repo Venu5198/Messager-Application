@@ -5,75 +5,102 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OncoCircle AI — Cancer Care &amp; Clinical Messenger</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/themes.css" />
-  <link rel="stylesheet" href="/css/style.css" />
-  <link rel="stylesheet" href="/css/medical.css" />
-  <link rel="stylesheet" href="/css/responsive.css" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261213_5" />
+  <link rel="stylesheet" href="/css/style.css?v=20261213_5" />
+  <link rel="stylesheet" href="/css/medical.css?v=20261213_5" />
+  <link rel="stylesheet" href="/css/responsive.css?v=20261213_5" />
 </head>
 <body>
-  <div id="app-shell" class="app-shell">
-    <!-- Left Sidebar -->
-    <aside class="sidebar" aria-label="Conversations">
-      <header class="sidebar-header">
-        <button type="button" id="profile-btn" class="user-pill" title="Profile &amp; sessions">
-          <span id="my-avatar" class="avatar sm">?</span>
-          <span class="user-pill-meta">
-            <span id="my-display-name" class="user-pill-name">Loading...</span>
-            <span class="connection-status">
-              <span id="ws-dot" class="status-dot"></span>
-              <span id="ws-label">Connecting</span>
+  <div id="app-shell" class="app-shell hud-mode">
+    <!-- Top Floating Pill Header -->
+    <div class="top-nav-wrap">
+      <header class="top-floating-nav" aria-label="Primary navigation">
+        <div class="nav-brand-group">
+          <div class="nav-logo-link">
+            <img src="/assets/logo.svg" alt="OncoCircle AI" />
+            <span class="nav-logo-text">OncoCircle AI</span>
+          </div>
+          <button type="button" id="profile-btn" class="user-pill" title="Profile &amp; sessions">
+            <span id="my-avatar" class="avatar sm">?</span>
+            <span class="user-pill-meta">
+              <span id="my-display-name" class="user-pill-name">Loading...</span>
+              <span class="connection-status">
+                <span id="ws-dot" class="status-dot"></span>
+                <span id="ws-label">Connecting</span>
+              </span>
             </span>
-          </span>
-        </button>
-        <div class="sidebar-actions">
-          <button type="button" id="agent-btn" class="icon-btn ai-glow-btn" title="Personal AI Assistant" aria-label="Personal AI Assistant">✨</button>
+          </button>
+        </div>
+
+        <nav class="nav-segmented" aria-label="Workspace mode">
+          <button type="button" id="mode-hud-btn" class="mode-btn active">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            Today &amp; Activity
+          </button>
+          <button type="button" id="mode-chat-btn" class="mode-btn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            Care Rooms
+          </button>
+          <button type="button" id="mode-vault-btn" class="mode-btn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>
+            Vault &amp; ER
+          </button>
+          <button type="button" id="agent-btn" class="mode-btn" title="OncoGuide AI Assistant" aria-label="OncoGuide AI Assistant">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 10.7l-6.1 1.9L12 18.4l-1.9-5.8L4 10.7l6.1-1.9z"/></svg>
+            OncoGuide AI
+          </button>
+        </nav>
+
+        <div class="nav-actions">
+          <button type="button" id="neuropathy-toggle-btn" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.77rem;" title="Low-Fatigue / Neuropathy Big Tap Mode">Big Tap</button>
           <button type="button" id="starred-btn" class="icon-btn" title="Starred messages" aria-label="Starred messages">★</button>
           <button type="button" id="global-search-btn" class="icon-btn" title="Search messages" aria-label="Search messages">🔍</button>
           <button type="button" id="new-chat-btn" class="icon-btn" title="New conversation" aria-label="New conversation">＋</button>
           <button type="button" id="theme-btn" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme">🌙</button>
+          <button type="button" id="sos-trigger-btn" class="sos-btn" title="Emergency Oncology SOS">SOS</button>
         </div>
       </header>
+    </div>
 
-      <div class="mode-rail" role="navigation" aria-label="Workspace mode">
-        <button type="button" id="mode-hud-btn" class="mode-btn active">🩺 Care HUD</button>
-        <button type="button" id="mode-chat-btn" class="mode-btn">💬 Care Chat</button>
-        <button type="button" id="sos-trigger-btn" class="sos-btn" title="Emergency Oncology SOS">🚨 SOS</button>
-      </div>
-
-      <div class="sidebar-search">
-        <input id="sidebar-filter" class="input" type="search" placeholder="Filter conversations..." aria-label="Filter conversations" />
-      </div>
-
-      <div id="conversation-list" class="conversation-list" role="list">
-        <div class="muted-state">Loading conversations...</div>
-      </div>
-    </aside>
-
-    <!-- Main Chat & Clinical HUD Area -->
-    <main class="chat-pane" aria-label="Care workspace">
-      <div id="sos-live-banner" class="sos-live-banner hidden" role="alert">
-        <div id="sos-banner-text"><strong>🚨 EMERGENCY SOS ACTIVE</strong></div>
-        <div style="display:flex;gap:8px;">
-          <button type="button" id="sos-banner-call-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;">📹 Video Consult</button>
-          <button type="button" id="sos-banner-ack-btn" class="btn btn-primary" style="min-height:32px;padding:4px 10px;">Acknowledge</button>
+    <div class="workspace-body">
+      <!-- Left Conversation Sidebar (Shown in Care Rooms mode) -->
+      <aside class="sidebar" aria-label="Care Rooms">
+        <div class="sidebar-search" style="display:flex;gap:6px;align-items:center;">
+          <input id="sidebar-filter" class="input" type="search" placeholder="Filter care rooms..." aria-label="Filter care rooms" />
+          <button type="button" id="peer-buddy-btn" class="btn btn-secondary" style="min-height:38px;padding:6px 10px;font-size:0.78rem;white-space:nowrap;" title="Find a cancer Peer Buddy">Peer Buddy</button>
         </div>
-      </div>
 
-      <section id="medical-hud-view" class="medical-hud-view" aria-label="Oncology Care HUD">
-        <div class="muted-state">Loading your Care Circle Biometric HUD...</div>
-      </section>
+        <div id="conversation-list" class="conversation-list" role="list">
+          <div class="muted-state">Loading conversations...</div>
+        </div>
+      </aside>
 
-      <div id="empty-chat" class="empty-chat hidden">
-        <div class="empty-hero-card">
-          <img src="/assets/logo.svg" alt="" width="68" height="68" style="border-radius:18px;" />
-          <h2>OncoCircle AI</h2>
-          <p>Privacy-first cancer care circle messaging, symptom triage, medication tracking, and OncoGuide AI.</p>
-          <div class="empty-actions">
-            <button type="button" id="empty-new-chat-btn" class="btn btn-primary">Start Care Chat</button>
-            <button type="button" id="empty-ai-btn" class="btn btn-secondary">✨ Ask OncoGuide AI</button>
+      <!-- Main Care HUD / Chat Area -->
+      <main class="chat-pane" aria-label="Care workspace">
+        <div id="sos-live-banner" class="sos-live-banner hidden" role="alert">
+          <div id="sos-banner-text"><strong>EMERGENCY SOS ACTIVE</strong></div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="sos-banner-call-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;">Video Consult</button>
+            <button type="button" id="sos-banner-ack-btn" class="btn btn-primary" style="min-height:32px;padding:4px 10px;">Acknowledge</button>
+            <button type="button" id="sos-banner-resolve-btn" class="btn btn-secondary hidden" style="min-height:32px;padding:4px 10px;">Resolve</button>
           </div>
         </div>
-      </div>
+
+        <section id="medical-hud-view" class="medical-hud-view" aria-label="Oncology Care HUD">
+          <div class="muted-state">Loading your Care Circle...</div>
+        </section>
+
+        <div id="empty-chat" class="empty-chat hidden">
+          <div class="empty-hero-card">
+            <img src="/assets/logo.svg" alt="" width="64" height="64" style="border-radius:16px;" />
+            <h2>OncoCircle AI</h2>
+            <p>Calm, privacy-first oncology care circle messaging, daily symptom triage, medication tracking, and OncoGuide AI.</p>
+            <div class="empty-actions">
+              <button type="button" id="empty-new-chat-btn" class="btn btn-primary">Start Care Chat</button>
+              <button type="button" id="empty-ai-btn" class="btn btn-secondary">Ask OncoGuide AI</button>
+            </div>
+          </div>
+        </div>
 
       <section id="chat-active" class="chat-active hidden">
         <header class="chat-header">
@@ -86,14 +113,20 @@
             </div>
           </div>
           <div class="chat-header-actions">
-            <button type="button" id="call-audio-btn" class="icon-btn hidden" title="Voice call (LAN P2P)" aria-label="Voice call">📞</button>
-            <button type="button" id="call-video-btn" class="icon-btn hidden" title="Video call (LAN P2P)" aria-label="Video call">📹</button>
+            <button type="button" id="chat-help-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;" title="Family Help Request Board">Help Board</button>
+            <button type="button" id="call-audio-btn" class="icon-btn hidden" title="Voice call (Encrypted P2P)" aria-label="Voice call">📞</button>
+            <button type="button" id="call-video-btn" class="icon-btn hidden" title="Video call (Encrypted P2P)" aria-label="Video call">📹</button>
             <button type="button" id="chat-search-btn" class="icon-btn" title="Search in chat" aria-label="Search in chat">🔍</button>
             <button type="button" id="chat-pinned-btn" class="icon-btn" title="Pinned messages" aria-label="Pinned messages">📌</button>
             <button type="button" id="chat-unread-btn" class="icon-btn" title="Mark as unread" aria-label="Mark as unread">●</button>
             <button type="button" id="chat-info-btn" class="icon-btn" title="Conversation info &amp; settings" aria-label="Conversation info">ℹ</button>
           </div>
         </header>
+
+        <div id="chat-status-banner" class="chat-status-banner hidden">
+          <div id="chat-status-text" style="font-size:0.82rem;min-width:0;flex:1;"></div>
+          <button type="button" id="chat-status-edit-btn" class="btn btn-secondary" style="min-height:28px;padding:2px 9px;font-size:0.74rem;">Update Status</button>
+        </div>
 
         <div id="pinned-bar" class="pinned-bar hidden">
           <div id="pinned-bar-content" class="pinned-bar-content">
@@ -123,6 +156,16 @@
         <div id="composer-more-menu" class="context-menu hidden" role="menu">
           <button type="button" id="open-poll-btn" class="context-item">📊 Create Poll</button>
           <button type="button" id="open-schedule-btn" class="context-item">⏰ Schedule Message</button>
+        </div>
+
+        <div id="chat-quick-bar" class="chat-quick-bar" aria-label="Quick care logging">
+          <button type="button" id="ql-water-btn" class="quick-pill">+250ml Water</button>
+          <button type="button" id="ql-med-btn" class="quick-pill">+ Took Med</button>
+          <button type="button" id="ql-pain-btn" class="quick-pill">+ Pain 1-10</button>
+          <button type="button" id="ql-dictate-btn" class="quick-pill" title="Hands-free Voice-to-Text dictation">Dictate</button>
+          <label id="ql-proxy-wrap" class="quick-pill hidden" style="cursor:pointer;">
+            <input id="ql-proxy-toggle" type="checkbox" style="margin-right:5px;" /> Post on behalf of patient
+          </label>
         </div>
 
         <footer class="composer">
@@ -160,6 +203,7 @@
       </header>
       <div id="side-panel-body" class="side-panel-body"></div>
     </aside>
+    </div>
   </div>
 
   <!-- Message Context Menu -->
@@ -173,8 +217,8 @@
   <!-- Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="assertive"></div>
 
-  <!-- WebRTC LAN Call Overlay -->
-  <div id="call-overlay" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="LAN Call">
+  <!-- WebRTC Care Call Overlay -->
+  <div id="call-overlay" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Care Circle Video Call">
     <div class="modal-card call-card">
       <div style="text-align:center;margin-bottom:12px;">
         <h3 id="call-peer-name" style="margin:0;">Calling...</h3>
@@ -196,17 +240,17 @@
     </div>
   </div>
 
-  <script src="/js/api.js"></script>
-  <script src="/js/notifications.js"></script>
-  <script src="/js/websocket.js"></script>
-  <script src="/js/attachments.js"></script>
-  <script src="/js/voice.js"></script>
-  <script src="/js/emoji-picker.js"></script>
-  <script src="/js/webrtc.js"></script>
-  <script src="/js/message-actions.js"></script>
-  <script src="/js/chat.js"></script>
-  <script src="/js/agent.js"></script>
-  <script src="/js/medical.js"></script>
-  <script src="/js/app.js"></script>
+  <script src="/js/api.js?v=20261213_5"></script>
+  <script src="/js/notifications.js?v=20261213_5"></script>
+  <script src="/js/websocket.js?v=20261213_5"></script>
+  <script src="/js/attachments.js?v=20261213_5"></script>
+  <script src="/js/voice.js?v=20261213_5"></script>
+  <script src="/js/emoji-picker.js?v=20261213_5"></script>
+  <script src="/js/webrtc.js?v=20261213_5"></script>
+  <script src="/js/message-actions.js?v=20261213_5"></script>
+  <script src="/js/chat.js?v=20261213_5"></script>
+  <script src="/js/agent.js?v=20261213_5"></script>
+  <script src="/js/medical.js?v=20261213_5"></script>
+  <script src="/js/app.js?v=20261213_5"></script>
 </body>
 </html>

@@ -53,12 +53,17 @@ class CareCircleOut(BaseModel):
     caregivers: list[UserSummary] = Field(default_factory=list)
     clinicians: list[UserSummary] = Field(default_factory=list)
     primary_conversation_id: Optional[str] = None
+    clinical_conversation_id: Optional[str] = None
+    family_conversation_id: Optional[str] = None
     cancer_type: Optional[str] = None
     diagnosis_summary: Optional[str] = None
     stage: Optional[str] = None
     allergies: list[str] = Field(default_factory=list)
     emergency_contact_name: Optional[str] = None
     emergency_contact_phone: Optional[str] = None
+    status_broadcast: Optional[str] = None
+    status_updated_at: Optional[datetime] = None
+    share_for_peer_buddy: bool = True
     consent_settings: ConsentSettingsSchema
     created_at: datetime
     updated_at: datetime
@@ -251,6 +256,164 @@ class MedicalReportOut(BaseModel):
     doctor_questions: list[str] = Field(default_factory=list)
     disclaimer: str
     created_at: datetime
+
+
+class StatusBroadcastRequest(BaseModel):
+    status_broadcast: Optional[str] = Field(default=None, max_length=240)
+
+
+class HelpRequestCreate(BaseModel):
+    title: str = Field(..., min_length=2, max_length=140)
+    category: Literal["ride", "meal", "groceries", "errand", "other"] = "errand"
+    needed_at: Optional[datetime] = None
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class HelpRequestOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    created_by_id: str
+    created_by_name: str
+    title: str
+    category: str
+    needed_at: Optional[datetime] = None
+    notes: Optional[str] = None
+    status: str
+    claimed_by_id: Optional[str] = None
+    claimed_by_name: Optional[str] = None
+    created_at: datetime
+
+
+class PeerBuddyOut(BaseModel):
+    user: UserSummary
+    cancer_type: Optional[str] = None
+    same_cancer_match: bool = False
+
+
+class ActivityLogCreate(BaseModel):
+    water_ml: int = Field(default=0, ge=0, le=5000)
+    steps: int = Field(default=0, ge=0, le=50000)
+    movement_minutes: int = Field(default=0, ge=0, le=600)
+    nutrition_status: Optional[Literal["full_meal", "small_snack", "fluids_only", "unable_to_eat"]] = None
+    sleep_hours: Optional[float] = Field(default=None, ge=0.0, le=24.0)
+    energy_score: Optional[int] = Field(default=None, ge=1, le=10)
+    notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class ActivityLogOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    logged_by_id: str
+    recorded_at: datetime
+    date_key: str
+    water_ml: int
+    steps: int
+    movement_minutes: int
+    nutrition_status: Optional[str] = None
+    sleep_hours: Optional[float] = None
+    energy_score: Optional[int] = None
+    notes: Optional[str] = None
+
+
+class CyclePhaseOut(BaseModel):
+    has_active_cycle: bool
+    regimen_name: Optional[str] = None
+    cycle_number: Optional[int] = None
+    total_cycles: Optional[int] = None
+    cycle_day: Optional[int] = None
+    cycle_length_days: Optional[int] = None
+    phase_label: str
+    is_nadir_window: bool = False
+    water_goal_ml: int = 2000
+    guidance: str
+
+
+class ActivitySummaryOut(BaseModel):
+    care_circle_id: str
+    date_key: str
+    water_ml_today: int
+    water_goal_ml: int
+    water_pct: int
+    steps_today: int
+    movement_minutes_today: int
+    meals_logged_today: int
+    sleep_hours_latest: Optional[float] = None
+    energy_score_latest: Optional[int] = None
+    nutrition_latest: Optional[str] = None
+    cycle_phase: CyclePhaseOut
+    comfort_tips: dict[str, Any] = Field(default_factory=dict)
+
+
+class InlineQuickLogRequest(BaseModel):
+    action: Literal["water", "med_taken", "pain"]
+    conversation_id: Optional[str] = None
+    water_ml: Optional[int] = Field(default=250, ge=50, le=2000)
+    medication_id: Optional[str] = None
+    pain_score: Optional[int] = Field(default=None, ge=0, le=10)
+
+
+class QuestionPackOut(BaseModel):
+    care_circle_id: str
+    cancer_type: Optional[str] = None
+    pack_key: str
+    questions: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class DailyCheckinRequest(BaseModel):
+    energy_score: int = Field(default=5, ge=1, le=10)
+    fever_or_chills: bool = False
+    temperature_c: Optional[float] = Field(default=None, ge=33.0, le=43.0)
+    pain_score: int = Field(default=0, ge=0, le=10)
+    nausea_score: int = Field(default=0, ge=0, le=10)
+    neuropathy_score: int = Field(default=0, ge=0, le=10)
+    nutrition_status: Literal["full_meal", "small_snack", "fluids_only", "unable_to_eat"] = "full_meal"
+    water_ml: int = Field(default=250, ge=0, le=3000)
+    sleep_hours: Optional[float] = Field(default=None, ge=0.0, le=24.0)
+    red_flags: list[str] = Field(default_factory=list)
+    notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class ErEmergencyCardOut(BaseModel):
+    care_circle_id: str
+    patient_name: str
+    cancer_type: Optional[str] = None
+    stage: Optional[str] = None
+    diagnosis_summary: Optional[str] = None
+    allergies: list[str] = Field(default_factory=list)
+    active_regimen: Optional[str] = None
+    cycle_status: str
+    is_nadir_window: bool = False
+    active_medications: list[str] = Field(default_factory=list)
+    emergency_contact_name: Optional[str] = None
+    emergency_contact_phone: Optional[str] = None
+    oncologists: list[str] = Field(default_factory=list)
+    precaution_note: str
+    generated_at: datetime
+
+
+class VisitSummaryOut(BaseModel):
+    care_circle_id: str
+    patient_name: str
+    cancer_type: Optional[str] = None
+    window_days: int
+    symptom_checkins: int
+    avg_pain: float
+    avg_nausea: float
+    avg_fatigue: float
+    avg_neuropathy: float
+    max_temp_c: Optional[float] = None
+    red_alerts_count: int
+    amber_alerts_count: int
+    medication_adherence_pct: int
+    avg_daily_water_ml: int
+    flagged_biomarkers: list[str] = Field(default_factory=list)
+    chat_highlights: list[str] = Field(default_factory=list)
+    suggested_questions: list[str] = Field(default_factory=list)
+    printable_markdown: str
+    disclaimer: str
+    generated_at: datetime
 
 
 class RtcConfigOut(BaseModel):

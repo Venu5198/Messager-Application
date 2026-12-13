@@ -75,6 +75,8 @@ class ConversationService:
         return ConversationOut(
             id=str(conv.id),
             type=conv.type,
+            room_type=getattr(conv, "room_type", conv.type),
+            care_circle_id=str(conv.care_circle_id) if getattr(conv, "care_circle_id", None) else None,
             name=conv.name,
             avatar=conv.avatar,
             created_by=str(conv.created_by),
@@ -168,6 +170,7 @@ class ConversationService:
                 )
             conv = Conversation(
                 type="group",
+                room_type="group",
                 name=payload.name,
                 member_ids=target_oids,
                 admin_ids=[current_user.id],

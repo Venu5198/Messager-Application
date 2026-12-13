@@ -189,6 +189,8 @@ class MessageService:
                     sender_id=str(m.sender_id),
                     sender_name=sender_name,
                     sender_username=sender_username,
+                    on_behalf_of_id=str(m.on_behalf_of_id) if m.on_behalf_of_id else None,
+                    on_behalf_of_name=m.on_behalf_of_name,
                     content=display_content,
                     message_type=m.message_type,
                     poll=poll_out,
@@ -336,6 +338,21 @@ class MessageService:
             atts_loaded = await self.att_repo.get_by_ids(att_oids)
             msg_type = "voice" if any(a.kind == "voice" for a in atts_loaded) else "media"
 
+        on_behalf_oid = None
+        on_behalf_name = None
+        if payload.on_behalf_of_id and payload.on_behalf_of_id != str(current_user.id):
+            on_behalf_oid = parse_object_id(payload.on_behalf_of_id, "on_behalf_of_id")
+            from backend.app.models.medical.care_circle import CareCircle
+
+            circle = await CareCircle.find_one(CareCircle.patient_id == on_behalf_oid)
+            if circle is None or current_user.id not in circle.caregiver_ids or on_behalf_oid not in conv.member_ids:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Proxy posting requires linked caregiver authorization for that patient",
+                )
+            patient_user = await self.user_repo.get_by_id(on_behalf_oid)
+            on_behalf_name = patient_user.display_name if patient_user else "Patient"
+
         now = utc_now()
         expires_at = (
             now + timedelta(seconds=conv.disappearing_seconds)
@@ -346,6 +363,8 @@ class MessageService:
         msg = Message(
             conversation_id=conv_oid,
             sender_id=current_user.id,
+            on_behalf_of_id=on_behalf_oid,
+            on_behalf_of_name=on_behalf_name,
             content=content,
             message_type=msg_type,
             reply_to_id=reply_to_oid,
@@ -367,6 +386,10 @@ class MessageService:
             WSEventType.MESSAGE_CREATED,
             out.model_dump(mode="json"),
         )
+        if getattr(conv, "room_type", None) in ("clinical", "family") and getattr(conv, "care_circle_id", None) and content:
+            from backend.app.services.medical.triage_service import TriageService
+
+            await TriageService().inspect_chat_red_flags(conv.care_circle_id, current_user, conv_oid, content)
         return out
 
     async def edit_message(

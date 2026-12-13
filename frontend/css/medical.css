@@ -1,49 +1,131 @@
-/* OncoCircle AI — Calm Biometric HUD Styles */
-.mode-rail {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 6px;
-  padding: 8px 12px;
+/* Apple Health / Linear Minimalist — Top Floating Pill Header & 12-Col Bento HUD */
+.top-nav-wrap {
+  padding: 10px 18px;
+  background: var(--bg-app);
   border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+  z-index: 60;
+}
+
+.top-floating-nav {
+  width: 100%;
+  max-width: 1280px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
   background: var(--bg-surface-alt);
-  backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  backdrop-filter: blur(18px);
+  box-shadow: var(--shadow-sm);
+}
+
+.nav-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.nav-logo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 6px;
+  border-right: 1px solid var(--border);
+}
+
+.nav-logo-link img {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.nav-logo-text {
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.nav-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  border-radius: 999px;
 }
 
 .mode-btn {
-  border: 1px solid var(--border);
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  border-radius: 11px;
-  padding: 8px 10px;
-  font-size: 0.82rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 0.83rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
   cursor: pointer;
-  min-height: 38px;
-  transition: transform 180ms var(--spring-ios), background 180ms ease, border-color 180ms ease;
+  white-space: nowrap;
+  transition: background-color 200ms var(--spring-ios), color 200ms ease, box-shadow 200ms ease, transform 180ms var(--spring-ios);
+}
+
+.mode-btn:hover {
+  color: var(--text-primary);
 }
 
 .mode-btn.active {
-  background: var(--accent-gradient);
-  color: #fff;
-  border-color: transparent;
-  box-shadow: 0 6px 18px rgba(8, 145, 178, 0.28);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav-actions .icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
 }
 
 .sos-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: none;
-  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  background: var(--triage-red);
   color: #fff;
-  border-radius: 11px;
-  padding: 8px 12px;
-  font-size: 0.82rem;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 0.81rem;
   font-weight: 700;
+  letter-spacing: 0.01em;
   cursor: pointer;
-  min-height: 38px;
-  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.35);
+  white-space: nowrap;
+  margin-left: 4px;
+  transition: transform 180ms var(--spring-ios), filter 180ms ease;
 }
 
 .sos-btn:hover {
-  filter: brightness(1.06);
+  filter: brightness(1.07);
+}
+
+.sos-btn:active,
+.mode-btn:active {
+  transform: scale(0.95);
 }
 
 .sos-live-banner {
@@ -51,26 +133,76 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 16px;
-  background: linear-gradient(90deg, rgba(220, 38, 38, 0.96), rgba(185, 28, 28, 0.96));
+  padding: 10px 20px;
+  background: var(--triage-red);
   color: #fff;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   z-index: 30;
-  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.35);
+  animation: sosAlertSlide 320ms var(--spring-ios);
 }
 
+/* Smooth iOS / Apple Health High-Refresh Keyframes */
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bentoCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.982);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sosAlertSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes statusBannerSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Full-Width Bento Canvas */
 .medical-hud-view {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 20px 32px;
+  padding: 22px 24px 40px;
+  background: var(--bg-app);
+  animation: fadeInScale 320ms var(--spring-ios);
+  will-change: transform, opacity;
+}
+
+.hud-container {
+  max-width: 1240px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  background:
-    radial-gradient(circle at top right, rgba(34, 211, 238, 0.08), transparent 42%),
-    radial-gradient(circle at bottom left, rgba(20, 184, 166, 0.08), transparent 46%),
-    var(--bg-chat);
 }
 
 .hud-topbar {
@@ -78,31 +210,65 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 14px;
+  padding: 16px 20px;
   border-radius: 18px;
-  background: var(--bg-surface-alt);
+  background: var(--bg-surface);
   border: 1px solid var(--border);
-  backdrop-filter: blur(18px);
   box-shadow: var(--shadow-sm);
 }
 
-.hud-grid {
+.hud-bento-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 16px;
 }
 
+.bento-span-4 {
+  grid-column: span 4;
+}
+
+.bento-span-5 {
+  grid-column: span 5;
+}
+
+.bento-span-7 {
+  grid-column: span 7;
+}
+
+.bento-span-12 {
+  grid-column: span 12;
+}
+
 .hud-card {
-  background: var(--bg-surface-alt);
+  background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 18px;
-  padding: 16px 18px;
+  padding: 18px 20px;
   box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(16px);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  transition: transform 260ms var(--spring-ios), border-color 220ms ease, box-shadow 260ms var(--spring-ios);
+}
+
+.hud-bento-grid > .hud-card {
+  animation: bentoCardEnter 260ms var(--spring-ios) both;
+}
+
+.hud-bento-grid > .hud-card:nth-child(1) { animation-delay: 0ms; }
+.hud-bento-grid > .hud-card:nth-child(2) { animation-delay: 25ms; }
+.hud-bento-grid > .hud-card:nth-child(3) { animation-delay: 50ms; }
+.hud-bento-grid > .hud-card:nth-child(4) { animation-delay: 75ms; }
+.hud-bento-grid > .hud-card:nth-child(5) { animation-delay: 95ms; }
+.hud-bento-grid > .hud-card:nth-child(6) { animation-delay: 115ms; }
+.hud-bento-grid > .hud-card:nth-child(7) { animation-delay: 130ms; }
+.hud-bento-grid > .hud-card:nth-child(8) { animation-delay: 145ms; }
+
+.hud-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  box-shadow: var(--shadow-md);
 }
 
 .hud-card-header {
@@ -118,49 +284,48 @@
   flex-shrink: 0;
 }
 
-.agent-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 6px 0;
-  font-size: 0.78rem;
-  display: block;
-  overflow-x: auto;
-}
-
-.agent-table th,
-.agent-table td {
-  border: 1px solid var(--border);
-  padding: 5px 7px;
-  text-align: left;
-  vertical-align: top;
-}
-
-.agent-table th {
-  background: var(--bg-hover);
-  font-weight: 700;
-}
-
 .hud-card-title {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   font-weight: 700;
+  letter-spacing: -0.015em;
   display: flex;
   align-items: center;
   gap: 8px;
+  color: var(--text-primary);
+}
+
+.hud-icon-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hud-icon-badge.danger {
+  background: var(--triage-red-soft);
+  color: var(--triage-red);
 }
 
 .role-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 3px 8px;
+  letter-spacing: 0.05em;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .triage-badge {
@@ -169,9 +334,11 @@
   gap: 5px;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
 }
 
 .triage-badge.red {
@@ -193,6 +360,11 @@
   display: flex;
   align-items: center;
   gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cycle-ring-wrap svg circle:nth-child(2) {
+  transition: stroke-dashoffset 720ms var(--spring-ios);
 }
 
 .vitals-grid {
@@ -203,16 +375,17 @@
 
 .slider-row {
   display: grid;
-  grid-template-columns: 112px 1fr 34px;
+  grid-template-columns: 96px 1fr 28px;
   align-items: center;
-  gap: 8px;
-  font-size: 0.84rem;
+  gap: 10px;
+  font-size: 0.83rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .slider-row input[type="range"] {
   width: 100%;
   accent-color: var(--accent);
-  height: 24px;
+  height: 22px;
 }
 
 .flag-chips {
@@ -223,32 +396,54 @@
 
 .flag-chip {
   border: 1px solid var(--border);
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  border-radius: 999px;
-  padding: 7px 12px;
-  font-size: 0.78rem;
+  background: var(--bg-chat);
+  color: var(--text-secondary);
+  border-radius: 14px;
+  padding: 6px 12px;
+  font-size: 0.77rem;
   font-weight: 600;
   cursor: pointer;
-  min-height: 36px;
+  min-height: 34px;
+  text-align: left;
+  line-height: 1.3;
+  max-width: 100%;
+  transition: transform 180ms var(--spring-bounce), background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.flag-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+.flag-chip:active {
+  transform: scale(0.95);
 }
 
 .flag-chip.selected {
   background: var(--triage-red-soft);
   border-color: var(--triage-red);
   color: var(--triage-red);
+  transform: scale(1.02);
 }
 
 .med-row,
 .alert-row,
 .report-card {
   border: 1px solid var(--border);
-  border-radius: 13px;
-  padding: 11px 13px;
-  background: var(--bg-surface);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: var(--bg-chat);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
+  transition: transform 200ms var(--spring-ios), border-color 180ms ease, background-color 180ms ease;
+}
+
+.med-row:hover,
+.alert-row:hover,
+.report-card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
 }
 
 .biomarker-grid {
@@ -258,11 +453,12 @@
 }
 
 .biomarker-pill {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   padding: 4px 9px;
-  border-radius: 9px;
-  background: var(--bg-hover);
+  border-radius: 8px;
+  background: var(--bg-surface);
   border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
 }
 
 .biomarker-pill.low,
@@ -279,31 +475,32 @@
 }
 
 .clinical-disclaimer {
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   color: var(--text-muted);
-  border-left: 3px solid var(--accent);
+  border-left: 2px solid var(--accent);
   padding: 6px 10px;
-  background: var(--bg-hover);
+  background: var(--bg-surface);
   border-radius: 6px;
 }
 
 .role-selector {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 8px;
 }
 
 .role-opt {
   border: 1px solid var(--border);
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  border-radius: 10px;
-  padding: 8px 6px;
-  font-size: 0.78rem;
+  background: var(--bg-chat);
+  color: var(--text-secondary);
+  border-radius: 12px;
+  padding: 10px 6px;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
   text-align: center;
   min-height: 44px;
+  transition: all 180ms var(--spring-ios);
 }
 
 .role-opt.active {
@@ -312,11 +509,223 @@
   color: var(--accent);
 }
 
+.agent-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 0.78rem;
+  display: block;
+  overflow-x: auto;
+}
+
+.agent-table th,
+.agent-table td {
+  border: 1px solid var(--border);
+  padding: 5px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.agent-table th {
+  background: var(--bg-hover);
+  font-weight: 700;
+}
+
+/* Structured Care Rooms, Quick-Log Bar, Status Banner, ER Card & Neuropathy Accessibility */
+.room-section-label {
+  padding: 10px 14px 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.chat-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 16px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+  animation: statusBannerSlide 260ms var(--spring-ios);
+}
+
+.chat-quick-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 2px;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.quick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  min-height: 32px;
+  transition: transform 180ms var(--spring-bounce), background-color 160ms ease, border-color 160ms ease, box-shadow 180ms ease;
+}
+
+.quick-pill:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.quick-pill:active {
+  transform: scale(0.95);
+}
+
+.quick-pill.recording {
+  background: var(--triage-red-soft);
+  border-color: var(--triage-red);
+  color: var(--triage-red);
+}
+
+.proxy-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: 6px;
+  margin-bottom: 4px;
+  display: inline-block;
+}
+
+.message-row.outgoing .proxy-tag {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.activity-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.metric-chip {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-chat);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  transition: transform 180ms var(--spring-ios), border-color 180ms ease;
+}
+
+.metric-chip:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+
+.metric-chip-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.metric-chip-val {
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.nadir-banner {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--triage-amber-soft);
+  border: 1px solid var(--triage-amber);
+  font-size: 0.8rem;
+  color: var(--text-primary);
+}
+
+.er-wallet-card {
+  border: 1.5px solid var(--triage-red);
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bento-span-6 {
+  grid-column: span 6;
+}
+
+/* Low-Fatigue / Neuropathy Accessibility Mode */
+body.neuropathy-mode {
+  font-size: 16.5px;
+}
+
+body.neuropathy-mode .btn,
+body.neuropathy-mode .mode-btn,
+body.neuropathy-mode .quick-pill,
+body.neuropathy-mode .flag-chip {
+  min-height: 48px;
+  padding: 10px 16px;
+  font-size: 0.94rem;
+}
+
+body.neuropathy-mode .slider-row input[type="range"] {
+  height: 34px;
+}
+
+@media (max-width: 1120px) {
+  .bento-span-4,
+  .bento-span-5,
+  .bento-span-6,
+  .bento-span-7 {
+    grid-column: span 6;
+  }
+}
+
 @media (max-width: 768px) {
+  .bento-span-4,
+  .bento-span-5,
+  .bento-span-6,
+  .bento-span-7 {
+    grid-column: span 12;
+  }
   .medical-hud-view {
-    padding: 12px 12px 24px;
+    padding: 12px 12px 28px;
   }
   .vitals-grid {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .medical-hud-view,
+  .hud-bento-grid > .hud-card,
+  .sos-live-banner,
+  .chat-status-banner {
+    animation: none !important;
+  }
+  .cycle-ring-wrap svg circle:nth-child(2),
+  .hud-card,
+  .quick-pill,
+  .flag-chip,
+  .med-row,
+  .alert-row,
+  .report-card,
+  .metric-chip,
+  .mode-btn,
+  .sos-btn {
+    transition: none !important;
   }
 }

@@ -5,17 +5,23 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from backend.app.config import get_settings
 from backend.app.dependencies import get_current_user
 from backend.app.models.user import User
+from backend.app.schemas.conversation import ConversationOut
 from backend.app.schemas.medical import (
     CareCircleCreateRequest,
     CareCircleMemberRequest,
     CareCircleOut,
     CareCircleUpdateRequest,
     ConsentUpdateRequest,
+    HelpRequestCreate,
+    HelpRequestOut,
+    PeerBuddyOut,
     PhiAuditLogOut,
     RtcConfigOut,
+    StatusBroadcastRequest,
 )
 from backend.app.services.medical.audit_service import AuditService
 from backend.app.services.medical.care_circle_service import CareCircleService
+from backend.app.services.medical.help_service import HelpService
 
 router = APIRouter(prefix="/api", tags=["care-circles"])
 
@@ -23,6 +29,19 @@ router = APIRouter(prefix="/api", tags=["care-circles"])
 @router.get("/care-circles/me", response_model=list[CareCircleOut])
 async def list_my_care_circles(current_user: User = Depends(get_current_user)) -> list[CareCircleOut]:
     return await CareCircleService().list_my_circles(current_user)
+
+
+@router.get("/care-circles/peer-buddies", response_model=list[PeerBuddyOut])
+async def list_peer_buddies(current_user: User = Depends(get_current_user)) -> list[PeerBuddyOut]:
+    return await CareCircleService().list_peer_buddies(current_user)
+
+
+@router.post("/care-circles/peer-buddy/{buddy_user_id}", response_model=ConversationOut)
+async def connect_peer_buddy(
+    buddy_user_id: str,
+    current_user: User = Depends(get_current_user),
+) -> ConversationOut:
+    return await CareCircleService().connect_peer_buddy(current_user, buddy_user_id)
 
 
 @router.post("/care-circles", response_model=CareCircleOut, status_code=status.HTTP_201_CREATED)
@@ -84,6 +103,52 @@ async def update_care_circle_consent(
     current_user: User = Depends(get_current_user),
 ) -> CareCircleOut:
     return await CareCircleService().update_consent(current_user, circle_id, payload)
+
+
+@router.patch("/care-circles/{circle_id}/status", response_model=CareCircleOut)
+async def update_care_circle_status_broadcast(
+    circle_id: str,
+    payload: StatusBroadcastRequest,
+    current_user: User = Depends(get_current_user),
+) -> CareCircleOut:
+    return await CareCircleService().update_status_broadcast(current_user, circle_id, payload)
+
+
+@router.get("/care-circles/{circle_id}/help-requests", response_model=list[HelpRequestOut])
+async def list_help_requests(
+    circle_id: str,
+    current_user: User = Depends(get_current_user),
+) -> list[HelpRequestOut]:
+    return await HelpService().list_requests(current_user, circle_id)
+
+
+@router.post(
+    "/care-circles/{circle_id}/help-requests",
+    response_model=HelpRequestOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_help_request(
+    circle_id: str,
+    payload: HelpRequestCreate,
+    current_user: User = Depends(get_current_user),
+) -> HelpRequestOut:
+    return await HelpService().create_request(current_user, circle_id, payload)
+
+
+@router.post("/help-requests/{help_id}/claim", response_model=HelpRequestOut)
+async def claim_help_request(
+    help_id: str,
+    current_user: User = Depends(get_current_user),
+) -> HelpRequestOut:
+    return await HelpService().claim_request(current_user, help_id)
+
+
+@router.post("/help-requests/{help_id}/complete", response_model=HelpRequestOut)
+async def complete_help_request(
+    help_id: str,
+    current_user: User = Depends(get_current_user),
+) -> HelpRequestOut:
+    return await HelpService().complete_request(current_user, help_id)
 
 
 @router.get("/care-circles/{circle_id}/audit-logs", response_model=list[PhiAuditLogOut])

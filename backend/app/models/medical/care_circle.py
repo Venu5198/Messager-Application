@@ -27,12 +27,17 @@ class CareCircle(Document):
     caregiver_ids: list[PydanticObjectId] = Field(default_factory=list)
     clinician_ids: list[PydanticObjectId] = Field(default_factory=list)
     primary_conversation_id: Optional[PydanticObjectId] = None
+    clinical_conversation_id: Optional[PydanticObjectId] = None
+    family_conversation_id: Optional[PydanticObjectId] = None
     cancer_type: Optional[str] = Field(default=None, max_length=120)
     diagnosis_summary: Optional[str] = Field(default=None, max_length=300)
     stage: Optional[str] = Field(default=None, max_length=60)
     allergies: list[str] = Field(default_factory=list)
     emergency_contact_name: Optional[str] = Field(default=None, max_length=80)
     emergency_contact_phone: Optional[str] = Field(default=None, max_length=40)
+    status_broadcast: Optional[str] = Field(default=None, max_length=240)
+    status_updated_at: Optional[datetime] = None
+    share_for_peer_buddy: bool = True
     consent_settings: ConsentSettings = Field(default_factory=ConsentSettings)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
