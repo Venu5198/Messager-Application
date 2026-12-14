@@ -4,18 +4,18 @@
 
 Operates on a local Windows/Linux/macOS computer over LAN or Wi-Fi with zero mandatory cloud messaging dependencies.
 
-> Complete Guides: **[Complete Application & Use-Case Guide](COMPLETE_APPLICATION_GUIDE.md)** · **[Quick Walkthrough](docs/APPLICATION_GUIDE.md)**
+> Complete Guides: **[Complete Application &amp; Use-Case Guide](COMPLETE_APPLICATION_GUIDE.md)** · **[Quick Walkthrough](docs/APPLICATION_GUIDE.md)**
 
 ---
 
 ## Screenshots (Cancer-Care 2.0)
 
-|                     Today & Activity Bento HUD                      |                     Structured Care Rooms & Help Board                     |
-| :-----------------------------------------------------------------: | :------------------------------------------------------------------------: |
+|                     Today & Activity Bento HUD                     |                      Structured Care Rooms & Help Board                      |
+| :----------------------------------------------------------------: | :--------------------------------------------------------------------------: |
 | ![Today & Activity HUD](docs/screenshots/v2_01_today_activity.png) | ![Care Rooms & Help Board](docs/screenshots/v2_02_care_rooms_help_board.png) |
 
-|                     Vault, ER Card & Lab Translator                      |                Role-Based Sign Up                |              Mobile Big-Tap Neuropathy Mode              |
-| :----------------------------------------------------------------------: | :----------------------------------------------: | :------------------------------------------------------: |
+|                  Vault, ER Card & Lab Translator                  |                        Role-Based Sign Up                        |                Mobile Big-Tap Neuropathy Mode                |
+| :---------------------------------------------------------------: | :--------------------------------------------------------------: | :----------------------------------------------------------: |
 | ![Vault & ER Emergency Card](docs/screenshots/v2_03_vault_er.png) | ![Role Setup](docs/screenshots/onco_guide_01_register_roles.png) | ![Mobile Big Tap](docs/screenshots/v2_04_mobile_big_tap.png) |
 
 ---
@@ -277,6 +277,7 @@ chmod +x scripts/run_linux.sh
 ## Connecting from Desktop & Android over LAN
 
 1. **Find your host computer's LAN IP:**
+
    - Windows: `ipconfig` or `.\.venv\Scripts\python.exe scripts\get_lan_ip.py`
    - Linux/macOS: `hostname -I` or `ipconfig getifaddr en0`
 2. **Allow ports in Windows Firewall (PowerShell as Administrator):**
@@ -286,6 +287,7 @@ chmod +x scripts/run_linux.sh
    New-NetFirewallRule -DisplayName "OncoCircle HTTPS 8443" -Direction Inbound -LocalPort 8443 -Protocol TCP -Action Allow -Profile Private
    ```
 3. **Open in Browser:**
+
    - **Host Desktop:** `http://localhost:8000` (or `https://localhost:8443`)
    - **Android Chrome / Other LAN Devices:** `https://<HOST_LAN_IP>:8443` (HTTPS is required for microphone/voice dictation & WebRTC calls) or `http://<HOST_LAN_IP>:8000`
 4. **Optional Trusted HTTPS via Cloudflare Quick Tunnel:**

@@ -441,3 +441,57 @@ def test_accessibility_onboarding_reports_export_appointments_and_waveforms(clie
     assert len(peaks) == 28
     assert all(0.1 <= p <= 1.0 for p in peaks)
     assert max(peaks) > min(peaks)
+
+
+def test_agent_missed_medication_guidance_and_reminder_priority(client: TestClient) -> None:
+    pat = _reg(client, "lina_care", "Lina Care", "patient")
+    p_hdr = auth_headers(pat["access_token"])
+    circle = client.get("/api/care-circles/me", headers=p_hdr).json()[0]
+    cid = circle["id"]
+
+    # Log hydration + add active cycle in Nadir window + add critical medication
+    client.post(f"/api/care-circles/{cid}/activities", json={"water_ml": 500, "steps": 900}, headers=p_hdr)
+    client.post(
+        f"/api/care-circles/{cid}/cycles",
+        json={
+            "modality": "chemotherapy",
+            "regimen_name": "AC-T",
+            "cycle_number": 2,
+            "total_cycles": 4,
+            "cycle_length_days": 21,
+            "start_date": (utc_now() - timedelta(days=9)).isoformat(),
+        },
+        headers=p_hdr,
+    )
+    client.post(
+        f"/api/care-circles/{cid}/medications",
+        json={"name": "Ondansetron", "dosage": "8 mg", "schedule_times": ["08:00"], "is_critical": True},
+        headers=p_hdr,
+    )
+
+    # 1. Asking about missed dose returns progress, safety warnings, and reminder offer
+    res = client.post(
+        "/api/agent/chat",
+        json={"message": "I missed taking my Ondansetron medicine dose — what should I do?"},
+        headers=p_hdr,
+    )
+    assert res.status_code == 200, res.text
+    reply = res.json()["reply"]
+    assert "500/" in reply and "Ondansetron" in reply
+    assert "Do not double up" in reply
+    assert "Nadir" in reply
+    assert "reminder" in reply.lower()
+
+    # 2. Asking to schedule a daily medication reminder invokes create_reminder (not hijacked by med keyword)
+    rem = client.post(
+        "/api/agent/chat",
+        json={"message": "Remind me daily at 8 PM to take Ondansetron medications"},
+        headers=p_hdr,
+    )
+    assert rem.status_code == 200, rem.text
+    exec_tools = [ex["tool_name"] for ex in rem.json()["executions"]]
+    assert "create_reminder" in exec_tools
+    assert "Ondansetron" in rem.json()["reply"]
+
+    tasks = client.get("/api/agent/tasks", headers=p_hdr).json()
+    assert any("Ondansetron" in t["description"] for t in tasks)

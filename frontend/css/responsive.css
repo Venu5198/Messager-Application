@@ -1,11 +1,12 @@
 @media (max-width: 900px) {
-  .side-panel {
+  .side-panel,
+  .side-panel.expanded {
     position: fixed;
     top: 0;
     right: 0;
     bottom: 0;
     width: 100%;
-    max-width: 390px;
+    max-width: 480px;
     z-index: 1050;
     box-shadow: var(--shadow-lg);
   }

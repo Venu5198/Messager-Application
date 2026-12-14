@@ -139,70 +139,75 @@ window.LanApp = window.LanApp || {};
     const conv = ns.chat.getActiveConversation();
     const convId = conv ? conv.id : circle.clinical_conversation_id || circle.primary_conversation_id || null;
 
+    const hasMissedMed = (hudState.alerts || []).some(
+      (a) => a.source_type === "missed_med" || /missed/i.test(a.title || "")
+    );
     const payloads = {
       onboarding: {
         convId,
-        markdown: `# OncoCircle Care Setup\n- Patient: ${escName}\n- Cancer Type: ${circle.cancer_type || "Not set"}\n- Active Cycles: ${hudState.cycles.length}\n- Team Members: ${circle.caregivers.length} Caregiver(s), ${circle.clinicians.length} Clinician(s)\n- Check-Ins Logged: ${hudState.symptoms.length}`,
-        prompt: `Review my OncoCircle setup status for ${escName} (${circle.cancer_type || "general oncology"}) and tell me concisely what step to complete next.`,
+        markdown: `OncoCircle Care Setup (${escName})\n- Cancer Type: ${circle.cancer_type || "Not set"}\n- Active Cycles: ${hudState.cycles.length}\n- Team Members: ${circle.caregivers.length} Caregiver(s), ${circle.clinicians.length} Clinician(s)\n- Check-Ins Logged: ${hudState.symptoms.length}`,
+        prompt: `Review my Care Circle progress for ${escName} (${circle.cancer_type || "oncology care"}) — celebrate what's already set up, encourage me, and guide me calmly on the most helpful next step.`,
       },
       activity: {
         convId,
-        markdown: `# Daily Activity & Hydration\n- Water Today: ${sum?.water_ml_today || 0} / ${sum?.water_goal_ml || 2000} ml (${sum?.water_pct || 0}%)\n- Movement: ${sum?.steps_today || 0} steps, ${sum?.movement_minutes_today || 0}m\n- Sleep: ${sum?.sleep_hours_latest ?? "—"} hrs · Energy: ${sum?.energy_score_latest ?? "—"}/10\n- Nutrition: ${(sum?.nutrition_latest || "Not logged").replace(/_/g, " ")}`,
-        prompt: `Look at today's hydration (${sum?.water_ml_today || 0}/${sum?.water_goal_ml || 2000} ml), sleep (${sum?.sleep_hours_latest ?? "not logged"} hrs), and meals, and suggest gentle supportive tips.`,
+        markdown: `Daily Activity & Hydration (${escName})\n- Water Today: ${sum?.water_ml_today || 0} / ${sum?.water_goal_ml || 2000} ml (${sum?.water_pct || 0}%)\n- Movement: ${sum?.steps_today || 0} steps, ${sum?.movement_minutes_today || 0}m\n- Sleep: ${sum?.sleep_hours_latest ?? "—"} hrs · Energy: ${sum?.energy_score_latest ?? "—"}/10\n- Nutrition: ${(sum?.nutrition_latest || "Not logged").replace(/_/g, " ")}`,
+        prompt: `Check my hydration (${sum?.water_ml_today || 0}/${sum?.water_goal_ml || 2000} ml), sleep (${sum?.sleep_hours_latest ?? "not logged"} hrs), and activity progress today — motivate me on what's going well and give calm doctor-style tips for the rest of today.`,
       },
       cycle: {
         convId,
         markdown: cyc
-          ? `# Treatment Cycle\n- Regimen: ${cyc.regimen_name} (${cyc.modality})\n- Cycle ${cyc.cycle_number}/${cyc.total_cycles}, Day ${cyc.cycle_day} of ${cyc.cycle_length_days}\n- Phase: ${sum?.cycle_phase?.phase_label || "Active"}\n- Guidance: ${sum?.cycle_phase?.guidance || "Monitor temperature and hydration."}`
-          : `# Treatment Cycle\nNo active cycle configured yet.`,
+          ? `Treatment Cycle (${cyc.regimen_name})\n- Modality: ${cyc.modality}\n- Cycle ${cyc.cycle_number}/${cyc.total_cycles}, Day ${cyc.cycle_day} of ${cyc.cycle_length_days}\n- Phase: ${sum?.cycle_phase?.phase_label || "Active"}\n- Guidance: ${sum?.cycle_phase?.guidance || "Monitor temperature and hydration."}`
+          : `Treatment Cycle\nNo active cycle configured yet.`,
         prompt: cyc
-          ? `Explain what Cycle ${cyc.cycle_number} Day ${cyc.cycle_day} of ${cyc.regimen_name} means in simple words and what signs to watch during this phase.`
-          : `Explain how adding my chemo or radiation cycle in OncoCircle helps watch Days 7–14 low immunity.`,
+          ? `I'm on Cycle ${cyc.cycle_number} Day ${cyc.cycle_day} of ${cyc.regimen_name}. Encourage me on my progress so far, explain simply what my body is doing during this phase, and tell me the clear safety warning signs to watch for.`
+          : `Explain how adding my chemo or radiation cycle in OncoCircle protects me during Days 7–14 low immunity, and help me get set up.`,
       },
       triage: {
         convId,
         markdown: hudState.alerts.length
           ? hudState.alerts.map((a) => `- [${a.severity.toUpperCase()}] ${a.title}: ${a.details || ""}`).join("\n")
-          : "# Triage & SOS Queue\nNo open red or amber triage alerts.",
+          : "Triage & SOS Queue: No open red or amber alerts.",
         prompt: hudState.alerts.length
-          ? `Summarize my open oncology triage alerts clearly and remind me what questions to share with my doctor:\n${hudState.alerts.map((a) => `${a.severity}: ${a.title}`).join("; ")}`
-          : `Explain what fever or warning signs trigger OncoCircle's red-flag triage safety alerts.`,
+          ? hasMissedMed
+            ? `I missed a scheduled dose (${hudState.alerts.map((a) => a.title).join("; ")}). Guide me like a caring oncology doctor: explain what warning signs to watch out for (and not to double up without checking), encourage me using my progress today, and offer to schedule a daily reminder so I don't miss it next time.`
+            : `Look at my active alert (${hudState.alerts.map((a) => `${a.severity}: ${a.title}`).join("; ")}). Give me clear safety warnings on what to watch out for right now, acknowledge my progress today, and guide me step-by-step on what to do next.`
+          : `All my monitored signs look calm right now — encourage me on my tracking progress and remind me briefly which warning signs need urgent attention.`,
       },
       checkin: {
         convId,
-        markdown: `# Latest Check-In Guidance\n- Care Pack: ${PACK_LABELS[hudState.questionPack?.pack_key] || "General Care"}\n- Recent Logs: ${hudState.symptoms.length}`,
-        prompt: `Help me understand how to track my daily pain, nausea, neuropathy, and temperature for my oncology visits.`,
+        markdown: `Latest Check-In (${PACK_LABELS[hudState.questionPack?.pack_key] || "General Care"})\n- Recent Check-Ins Logged: ${hudState.symptoms.length}`,
+        prompt: `Look at my recent symptom check-ins and overall progress today like a caring doctor — reassure me, highlight any warning signs to watch for, and suggest calm comfort steps.`,
       },
       meds: {
         convId,
-        markdown: `# Today's Medications\n${hudState.meds.map((m) => `- ${m.name} (${m.dosage}) · ${m.taken_today ? "Taken" : "Pending"} · ${(m.schedule_times || []).join(", ")}`).join("\n") || "No medications configured yet."}`,
-        prompt: `Summarize today's medication schedule and give supportive non-medical comfort reminders for taking them safely.`,
+        markdown: `Today's Medications\n${hudState.meds.map((m) => `- ${m.name} (${m.dosage}) · ${m.taken_today ? "Taken" : "Pending"} · ${(m.schedule_times || []).join(", ")}`).join("\n") || "No medications configured yet."}`,
+        prompt: `Check my medications and progress today — if any dose is missed or pending, give me clear safety warnings, celebrate what I've completed, and offer to schedule daily reminders so I stay on track.`,
       },
       er: {
         convId,
         markdown: hudState.erCard
-          ? `# ONCOLOGY ER CARD\n- Patient: ${hudState.erCard.patient_name}\n- Diagnosis: ${hudState.erCard.cancer_type || "Not set"} ${hudState.erCard.stage || ""}\n- Cycle: ${hudState.erCard.cycle_status}\n- Allergies: ${hudState.erCard.allergies.join(", ") || "None"}\n- Meds: ${hudState.erCard.active_medications.join("; ") || "None"}\n- ${hudState.erCard.precaution_note}`
-          : `# ONCOLOGY ER CARD\nPatient: ${escName}`,
-        prompt: `Review my Oncology ER Card details and tell me if anything important is missing before an emergency visit.`,
+          ? `ONCOLOGY ER CARD\n- Patient: ${hudState.erCard.patient_name}\n- Diagnosis: ${hudState.erCard.cancer_type || "Not set"} ${hudState.erCard.stage || ""}\n- Cycle: ${hudState.erCard.cycle_status}\n- Allergies: ${hudState.erCard.allergies.join(", ") || "None"}\n- Meds: ${hudState.erCard.active_medications.join("; ") || "None"}\n- ${hudState.erCard.precaution_note}`
+          : `ONCOLOGY ER CARD (${escName})`,
+        prompt: `Review my Oncology ER Card details like an ER doctor and tell me clearly if anything important is missing before an emergency visit.`,
       },
       visit: {
         convId,
-        markdown: hudState.visitSummary?.printable_markdown || `# 28-Day Visit Summary\nNo visit data loaded yet.`,
-        prompt: `Turn my 28-day symptom & medication summary into 4 short, easy-to-ask questions for my upcoming oncologist visit.`,
+        markdown: hudState.visitSummary?.printable_markdown || `28-Day Visit Summary\nNo visit data loaded yet.`,
+        prompt: `Review my 28-day symptom, hydration, and medication progress — encourage me on my consistency and turn key trends into clear takeaways and 4 questions for my oncologist.`,
       },
       chat: {
         convId,
-        markdown: conv ? `# Care Room: ${ns.chat.getConversationTitle(conv)}\n- Type: ${conv.room_type || conv.type}\n- Status Banner: ${circle.status_broadcast || "None"}` : "# Care Room",
-        prompt: `Summarize recent updates in this Care Room and suggest a polite, calm reply.`,
+        markdown: conv ? `Care Room: ${ns.chat.getConversationTitle(conv)}\n- Type: ${conv.room_type || conv.type}\n- Status Banner: ${circle.status_broadcast || "None"}` : "Care Room",
+        prompt: `Look over the recent updates in this Care Room, reassure me, and suggest a warm reply if needed.`,
       },
       appointments: {
         convId,
         markdown: hudState.appointments.length
-          ? `# Oncology Appointments\n${hudState.appointments.map((a) => `- [${a.status.toUpperCase()}] ${a.title} (${new Date(a.scheduled_at).toLocaleString()})${a.location ? ` · ${a.location}` : ""}${a.doctor_name ? ` · ${a.doctor_name}` : ""}`).join("\n")}`
-          : "# Oncology Appointments\nNo appointments scheduled yet.",
+          ? `Oncology Appointments\n${hudState.appointments.map((a) => `- [${a.status.toUpperCase()}] ${a.title} (${new Date(a.scheduled_at).toLocaleString()})${a.location ? ` · ${a.location}` : ""}${a.doctor_name ? ` · ${a.doctor_name}` : ""}`).join("\n")}`
+          : "Oncology Appointments: None scheduled yet.",
         prompt: hudState.appointments.length
-          ? `Review my upcoming oncology appointments and suggest 3 concise preparation items or comfort reminders.`
-          : `Help me organize questions to prepare before scheduling my next oncology visit.`,
+          ? `Look at my upcoming oncology appointments and tell me simply how to prepare comfortably — and offer to set a reminder beforehand.`
+          : `Encourage me on keeping track of my care and suggest what to prepare before my next oncology visit.`,
       },
     };
 
@@ -210,8 +215,8 @@ window.LanApp = window.LanApp || {};
       const bioLine = (r.biomarkers || []).map((b) => `${b.name}: ${b.value} ${b.unit} (${b.flag})`).join(", ");
       payloads[`report:${r.id}`] = {
         convId,
-        markdown: `# Lab Report: ${r.title}\n- Category: ${r.category}\n- Biomarkers: ${bioLine || "None extracted"}\n- Summary: ${r.ai_plain_summary || ""}\n- Note: ${r.disclaimer || ""}`,
-        prompt: `Explain this lab report ("${r.title}") in simple calm everyday language and suggest 3 questions for my doctor:\nBiomarkers: ${bioLine || "none"}\nSummary: ${r.ai_plain_summary || ""}`,
+        markdown: `Lab Report: ${r.title}\n- Category: ${r.category}\n- Biomarkers: ${bioLine || "None extracted"}\n- Summary: ${r.ai_plain_summary || ""}\n- Note: ${r.disclaimer || ""}`,
+        prompt: `Explain this lab report ("${r.title}") like a calm, caring oncology doctor — tell me what looks reassuring, what needs watching, and what signs to flag:\nBiomarkers: ${bioLine || "none"}\nSummary: ${r.ai_plain_summary || ""}`,
       };
     });
 
@@ -232,7 +237,7 @@ window.LanApp = window.LanApp || {};
             <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">Four calm steps that take under 5 minutes and make daily safety &amp; ER visits effortless.</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <button type="button" class="copy-ai-btn" data-copy-ai="onboarding">Copy for AI ▾</button>
+            <button type="button" class="copy-ai-btn" data-copy-ai="onboarding">✨ Ask AI ▾</button>
             <button type="button" id="onboard-dismiss-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.74rem;">Hide</button>
           </div>
         </div>
@@ -650,7 +655,7 @@ window.LanApp = window.LanApp || {};
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>Daily Activity &amp; Hydration</h3>
               <div style="display:flex;gap:4px;align-items:center;">
-                <button type="button" class="copy-ai-btn" data-copy-ai="activity">Copy for AI ▾</button>
+                <button type="button" class="copy-ai-btn" data-copy-ai="activity">✨ Ask AI ▾</button>
                 <button type="button" id="hud-log-act-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Activity</button>
               </div>
             </div>
@@ -667,7 +672,7 @@ window.LanApp = window.LanApp || {};
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Cycle &amp; Immunity Watch</h3>
               <div style="display:flex;gap:4px;align-items:center;">
-                <button type="button" class="copy-ai-btn" data-copy-ai="cycle">Copy for AI ▾</button>
+                <button type="button" class="copy-ai-btn" data-copy-ai="cycle">✨ Ask AI ▾</button>
                 <button type="button" id="hud-add-cycle-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Cycle</button>
               </div>
             </div>
@@ -678,7 +683,7 @@ window.LanApp = window.LanApp || {};
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge danger"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>Triage &amp; SOS Queue</h3>
               <div style="display:flex;gap:4px;align-items:center;">
-                <button type="button" class="copy-ai-btn" data-copy-ai="triage">Copy for AI ▾</button>
+                <button type="button" class="copy-ai-btn" data-copy-ai="triage">✨ Ask AI ▾</button>
                 <span class="role-pill">${hudState.alerts.length} Open</span>
               </div>
             </div>
@@ -693,7 +698,7 @@ window.LanApp = window.LanApp || {};
                   <button type="button" id="dc-mode-full" class="checkin-mode-tab ${checkinMode === "full" ? "active" : ""}">Full Form</button>
                   <button type="button" id="dc-mode-guided" class="checkin-mode-tab ${checkinMode === "guided" ? "active" : ""}">Guided Steps</button>
                 </div>
-                <button type="button" class="copy-ai-btn" data-copy-ai="checkin">Copy for AI ▾</button>
+                <button type="button" class="copy-ai-btn" data-copy-ai="checkin">✨ Ask AI ▾</button>
               </div>
             </div>
             ${
@@ -736,7 +741,7 @@ window.LanApp = window.LanApp || {};
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 20.5 19 12a4.95 4.95 0 1 0-7-7L3.5 13.5a4.95 4.95 0 1 0 7 7Z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg></span>Today's Meds &amp; Comfort Tips</h3>
               <div style="display:flex;gap:4px;align-items:center;">
-                <button type="button" class="copy-ai-btn" data-copy-ai="meds">Copy for AI ▾</button>
+                <button type="button" class="copy-ai-btn" data-copy-ai="meds">✨ Ask AI ▾</button>
                 <button type="button" id="hud-add-med-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Medication</button>
               </div>
             </div>
@@ -758,7 +763,7 @@ window.LanApp = window.LanApp || {};
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>Upcoming Appointments &amp; Infusions</h3>
               <div style="display:flex;gap:4px;align-items:center;">
-                <button type="button" class="copy-ai-btn" data-copy-ai="appointments">Copy for AI ▾</button>
+                <button type="button" class="copy-ai-btn" data-copy-ai="appointments">✨ Ask AI ▾</button>
                 <button type="button" id="hud-add-appt-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Appointment</button>
               </div>
             </div>
@@ -785,7 +790,7 @@ window.LanApp = window.LanApp || {};
               <div><strong>${esc(r.title)}</strong> <span class="role-pill" style="margin-left:6px;">${esc(r.category)}</span></div>
               <div style="display:flex;gap:5px;align-items:center;">
                 ${r.ai_plain_summary ? `<button type="button" class="listen-btn" data-speak="${esc(r.ai_plain_summary)}">🔊 Listen</button>` : ""}
-                <button type="button" class="copy-ai-btn" data-copy-ai="report:${r.id}">Copy for AI ▾</button>
+                <button type="button" class="copy-ai-btn" data-copy-ai="report:${r.id}">✨ Ask AI ▾</button>
                 <button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download</button>
                 <button type="button" class="btn btn-secondary report-del-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:var(--danger);">Delete</button>
               </div>
@@ -811,7 +816,7 @@ window.LanApp = window.LanApp || {};
             <div class="hud-card-header">
               <h3 class="hud-card-title">Digital ER Emergency Card</h3>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="copy-ai-btn" data-copy-ai="er">Copy for AI ▾</button>
+                <button type="button" class="copy-ai-btn" data-copy-ai="er">✨ Ask AI ▾</button>
                 <button type="button" id="er-edit-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Edit ER Info</button>
                 <button type="button" id="er-copy-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Copy ER Info</button>
               </div>
@@ -837,7 +842,7 @@ window.LanApp = window.LanApp || {};
               <h3 class="hud-card-title">28-Day Doctor Visit Summary</h3>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${vs ? `<button type="button" class="listen-btn" data-speak="${esc((vs.suggested_questions || []).join(". "))}">🔊 Listen</button>` : ""}
-                <button type="button" class="copy-ai-btn" data-copy-ai="visit">Copy for AI ▾</button>
+                <button type="button" class="copy-ai-btn" data-copy-ai="visit">✨ Ask AI ▾</button>
                 <button type="button" id="visit-export-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Export .md</button>
                 <button type="button" id="visit-copy-btn" class="btn btn-primary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Copy Visit Brief</button>
               </div>

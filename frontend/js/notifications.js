@@ -169,12 +169,12 @@ window.LanApp = window.LanApp || {};
     pop.dataset.owner = anchorBtn.id || "btn";
     pop.innerHTML = `
       <button type="button" class="copy-ai-opt" data-act="ask">✨ Ask OncoGuide AI</button>
-      <button type="button" class="copy-ai-opt" data-act="md">📋 Copy Markdown</button>
-      <button type="button" class="copy-ai-opt" data-act="prompt">💬 Copy AI Prompt</button>
+      <button type="button" class="copy-ai-opt" data-act="md">📋 Copy Summary</button>
+      <button type="button" class="copy-ai-opt" data-act="prompt">💬 Copy Question</button>
     `;
     document.body.appendChild(pop);
     const rect = anchorBtn.getBoundingClientRect();
-    const popW = Math.min(210, window.innerWidth - 20);
+    const popW = Math.min(220, window.innerWidth - 20);
     const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.right - popW));
     const top = Math.min(window.innerHeight - 140, rect.bottom + 6);
     pop.style.left = `${left}px`;
@@ -184,7 +184,7 @@ window.LanApp = window.LanApp || {};
     pop.querySelector('[data-act="ask"]').addEventListener("click", () => {
       closeCopyForAiMenu();
       if (ns.agent && typeof ns.agent.openWithPrompt === "function") {
-        ns.agent.openWithPrompt(payload.prompt || payload.markdown || "", payload.convId || null);
+        ns.agent.openWithPrompt(payload.prompt || payload.markdown || "", payload.convId || null, true);
       }
     });
     pop.querySelector('[data-act="md"]').addEventListener("click", () => {

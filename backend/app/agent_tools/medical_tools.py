@@ -98,6 +98,15 @@ async def tool_get_medication_schedule(user: User, args: CircleToolArgs) -> tupl
         MedicationLog.acted_at >= day_start,
     ).to_list()
     taken_ids = {l.medication_id for l in today_logs if l.status == "taken"}
+    open_alerts = (
+        await TriageAlert.find(
+            TriageAlert.care_circle_id == circle.id,
+            TriageAlert.status != "resolved",
+        )
+        .sort("-created_at")
+        .limit(5)
+        .to_list()
+    )
     return (
         {
             "care_circle_id": str(circle.id),
@@ -107,6 +116,8 @@ async def tool_get_medication_schedule(user: User, args: CircleToolArgs) -> tupl
                     "regimen_name": c.regimen_name,
                     "cycle_number": c.cycle_number,
                     "total_cycles": c.total_cycles,
+                    "cycle_length_days": c.cycle_length_days,
+                    "start_date": c.start_date.isoformat(),
                 }
                 for c in cycles
             ],
@@ -116,9 +127,14 @@ async def tool_get_medication_schedule(user: User, args: CircleToolArgs) -> tupl
                     "dosage": m.dosage,
                     "schedule_times": m.schedule_times,
                     "is_critical": m.is_critical,
+                    "instructions": m.instructions,
                     "taken_today": m.id in taken_ids,
                 }
                 for m in meds
+            ],
+            "open_alerts": [
+                {"severity": a.severity, "source_type": a.source_type, "title": a.title, "details": a.details}
+                for a in open_alerts
             ],
         },
         f"Loaded {len(meds)} medication(s) and {len(cycles)} active cycle(s)",
