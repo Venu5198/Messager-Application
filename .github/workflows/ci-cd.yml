@@ -65,7 +65,7 @@ jobs:
         env:
           MONGODB_URL: mongodb://127.0.0.1:27017
           MONGODB_DATABASE: lan_messenger_test
-        run: pytest backend/tests -v --tb=short
+        run: python -m pytest backend/tests -v --tb=short
 
   docker-build-and-smoke:
     name: Docker Compose Build & Live Smoke Test
