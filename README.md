@@ -4,7 +4,7 @@
 
 Operates on a local Windows/Linux/macOS computer over LAN or Wi-Fi with zero mandatory cloud messaging dependencies.
 
-> Complete step-by-step walkthrough & real-world Care Circle scenario: [docs/APPLICATION_GUIDE.md](docs/APPLICATION_GUIDE.md)
+> Complete step-by-step walkthrough: [docs/APPLICATION_GUIDE.md](docs/APPLICATION_GUIDE.md) | 5-minute live demo script: [docs/LIVE_DEMO_SCRIPT.md](docs/LIVE_DEMO_SCRIPT.md)
 
 ---
 
@@ -41,13 +41,198 @@ Operates on a local Windows/Linux/macOS computer over LAN or Wi-Fi with zero man
 - **Modular Monolith** under `backend/app/`:
   - `api/` — Auth, users, conversations, messages, attachments, reactions, search, OncoGuide agent, and oncology modules (`care_circles`, `care_pack`, `activities`, `symptoms`, `treatments`, `reports`, `sos`)
   - `services/medical/` — `CareCircleService`, `ActivityService`, `CarePackService`, `TriageService`, `TreatmentService`, `ReportService`, `ComfortService`, `HelpService`, `AuditService`
-  - `services/agent/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `ToolRegistry` (`14` controlled oncology + messaging tools)
-  - `models/` — MongoDB Beanie ODM documents (`AsyncMongoClient`, no Motor) with explicit PHI audit logging
+  - `services/agent/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `ToolRegistry` (`15` controlled oncology + messaging tools)
+  - `models/` — `25` MongoDB Beanie ODM documents (`AsyncMongoClient`, no Motor) with explicit PHI audit logging
   - `websocket/` — Real-time event delivery (`sos.triggered`, `triage.alert`, `activity.updated`, `circle.status_updated`, `message.*`, WebRTC call signaling)
 - **Frontend** under `frontend/`:
   - Mobile-first HTML5/CSS3/Vanilla JS (`index.html`, `login.html`), smooth iOS spring animations (`medical.css`, `style.css`), light/dark themes, and zero-build deployment.
 - **Storage** under `storage/`:
-  - Uploaded attachments, voice notes, and lab/pathology PDFs stored outside static directories behind authenticated membership & consent checks.
+  - Uploaded attachments, voice notes, avatars, and lab/pathology PDFs stored outside static directories behind authenticated membership & consent checks.
+
+---
+
+## High-Level Architecture (HLA) & Low-Level Workflows (LLA)
+
+### High-Level Architecture (HLA)
+
+```mermaid
+flowchart LR
+    subgraph Clients["Client Devices (LAN / Wi-Fi / Mobile)"]
+        D["Desktop Browser\n(Today HUD, Care Rooms, Vault & ER, OncoGuide AI)"]
+        M["Android Chrome / Mobile\n(Big Tap Mode, Dictate, WebRTC P2P)"]
+    end
+
+    subgraph Edge["Local Network Edge"]
+        NGINX["Nginx HTTPS/WSS Proxy\n(:8443 self-signed TLS / cloudflared)"]
+        HTTP["Direct LAN HTTP/WS\n(:8000)"]
+    end
+
+    subgraph Backend["FastAPI Modular Monolith (--workers 1)"]
+        API["REST API Layer\n(auth, conversations, messages, care_circles,\nactivities, care_pack, reports, sos, agent)"]
+        WS["WebSocketManager (/ws)\n(In-memory connections, presence, receipts, WebRTC signaling)"]
+        SVC["Domain Services\n(MessageService, CareCircleService, TriageService,\nActivityService, CarePackService, ReportService,\nHelpService, ComfortService, AuditService)"]
+        AI["OncoGuide AI Module\n(Orchestrator, MemoryManager, ToolRegistry - 15 tools, ModelRouter)"]
+        WORKERS["Async Background Workers\n(Expiration, Scheduled msgs, Med reminders, Agent reminders)"]
+    end
+
+    subgraph Persistence["Local Persistence & Inference"]
+        MONGO[("MongoDB 7 (25 Collections)\nMessaging + Oncology + Agent + phi_audit_logs")]
+        DISK[("Local Filesystem (./storage)\nattachments, voice, avatars, reports")]
+        LLM["ModelRouter Inference\n(Grok / Groq / Ollama or Deterministic Mode)"]
+    end
+
+    D --> NGINX
+    M --> NGINX
+    D --> HTTP
+    NGINX --> API
+    NGINX --> WS
+    HTTP --> API
+    HTTP --> WS
+    API --> SVC
+    API --> AI
+    SVC --> WS
+    WORKERS --> SVC
+    WORKERS --> WS
+    SVC --> MONGO
+    SVC --> DISK
+    AI --> SVC
+    AI --> MONGO
+    AI --> LLM
+```
+
+---
+
+### Low-Level Workflow 1 (LLA): Messaging, Caregiver Proxy & Real-Time Red-Flag Safety
+
+When any member sends a message into a **Clinical** or **Family & Friends** room, persistence completes first, live WebSocket broadcast runs immediately, and `TriageService.inspect_chat_red_flags` scans text deterministically without blocking message delivery:
+
+```mermaid
+sequenceDiagram
+    actor Sender as Patient / Caregiver
+    participant UI as Care Rooms JS
+    participant API as POST /api/conversations/{id}/messages
+    participant MsgSvc as MessageService
+    participant Triage as TriageService
+    participant DB as MongoDB
+    participant WS as WebSocketManager
+    actor Team as Linked Caregiver & Oncologist
+
+    Sender->>UI: Send message (optional on_behalf_of_id proxy toggle)
+    UI->>API: HTTP POST + Bearer token
+    API->>MsgSvc: Validate membership & caregiver relationship
+    MsgSvc->>DB: Insert Message (persisted before broadcast)
+    MsgSvc->>WS: Broadcast "message.created" to room members
+    WS-->>Team: Real-time chat bubble (with Caregiver Proxy badge if proxied)
+
+    alt Room linked to CareCircle (clinical or family)
+        MsgSvc->>Triage: inspect_chat_red_flags(circle_id, sender, text)
+        Triage->>Triage: Match fever >= 38.0C/101F, chest pain, breathing, bleeding
+        opt Red-flag symptom matched
+            Triage->>DB: Insert TriageAlert (severity="red", status="open")
+            Triage->>WS: Broadcast "triage.alert" to Patient + Caregivers + Clinicians
+            WS-->>UI: Drop down Emergency SOS Banner
+            WS-->>Team: Drop down Emergency SOS Banner + Chime + Video Consult option
+        end
+    end
+```
+
+---
+
+### Low-Level Workflow 2 (LLA): Daily Activity Monitoring, Hydration Ring & Immunity Nadir Watch
+
+Daily hydration, steps, sleep, medications, and **1-Min Cancer Check-In** scores feed both the Bento HUD and longitudinal visit metrics:
+
+```mermaid
+flowchart TD
+    A["Patient triggers:\n1-Min Check-In (/daily-checkin)\nor Chat Quick-Log (/quick-log)"] --> B["CareCircleService.require_access()"]
+    B --> C{"Action Type?"}
+
+    C -->|"+250ml Water / Activity"| D["ActivityService.log_activity()\nInsert ActivityLog (water_ml, steps, sleep, meals)"]
+    C -->|"+ Pain 1-10 or Check-In"| E["TriageService.log_symptom()\nEvaluate Temp, Pain, Nausea, Fatigue, Neuropathy, Flags"]
+    C -->|"+ Took Med"| F["MedicationService.log_dose()\nInsert MedicationLog (status='taken')"]
+
+    D --> G["ActivityService.get_daily_summary()\nCheck active TreatmentCycle start_date"]
+    E --> G
+    F --> G
+
+    G --> H{"Cycle Day Phase?\n(start_date -> cycle_day)"}
+    H -->|"Day 1: Infusion Day"| I["water_goal_ml = 2400 ml"]
+    H -->|"Days 2-6: Early Recovery"| J1["water_goal_ml = 2200 ml"]
+    H -->|"Days 7-14: Nadir Watch"| J2["is_nadir_window = true\nwater_goal_ml = 2000 ml"]
+    H -->|"Day 15+ / No Cycle"| J3["water_goal_ml = 2000 ml"]
+
+    I --> K["ComfortService.get_tips()\nMatch verified non-medical comfort guidance"]
+    J1 --> K
+    J2 --> K
+    J3 --> K
+    K --> L["Broadcast activity.updated (+ triage.alert if Amber/Red)\nAnimate SVG Hydration Ring + Update Comfort Card"]
+```
+
+---
+
+### Low-Level Workflow 3 (LLA): Secure Lab Report Upload, Biomarker Extraction & PHI Audit
+
+Medical files stay outside public static folders and every upload or read writes an immutable PHI audit record:
+
+```mermaid
+sequenceDiagram
+    actor Patient as Patient / Authorized Caregiver
+    participant Vault as Vault & ER UI
+    participant API as POST /api/care-circles/{id}/reports
+    participant Circle as CareCircleService
+    participant Audit as AuditService
+    participant Report as ReportService
+    participant Disk as ./storage/reports (UUID)
+    participant DB as MongoDB
+
+    Patient->>Vault: Select CBC / CMP / Pathology PDF or image
+    Vault->>API: ns.api.upload() FormData (title, category, file)
+    API->>Circle: require_access(scope="reports", audit_action="upload_report")
+    Circle->>Circle: Verify role + patient ConsentSettings (caregiver_reports)
+    Circle->>Audit: Insert PhiAuditLog (actor_id, role, action, ip_address)
+    Report->>Report: Validate MIME & size -> generate UUID filename
+    Report->>Disk: Stream bytes outside static webroot
+    Report->>Report: Extract text (pypdf / UTF-8) + run deterministic BIOMARKER_RULES
+    Report->>Report: Generate plain-English summary + strict No-Diagnosis disclaimer
+    Report->>DB: Save MedicalReport (biomarkers, storage_path, summary)
+    Report-->>Vault: Render color-coded biomarker pills + Smart Oncologist Questions
+```
+
+---
+
+### Low-Level Workflow 4 (LLA): OncoGuide AI Request & Human-Approval Tool Gate
+
+OncoGuide AI separates read-only clinical context lookup from state-changing actions:
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant AI_UI as OncoGuide AI Drawer
+    participant API as POST /api/agent/chat
+    participant Orch as Agent Orchestrator
+    participant Mem as MemoryManager
+    participant Reg as ToolRegistry (15 Tools)
+    participant Perm as PermissionEngine
+    participant DB as MongoDB
+
+    User->>AI_UI: Ask question or request action
+    AI_UI->>API: Forward prompt + optional conversation_id
+    API->>Orch: Scope strictly to authenticated user session
+    Orch->>Mem: Retrieve user-scoped memories (agent_memories)
+    Orch->>Reg: Route via LLM tool-calls or deterministic fallback
+
+    alt Read-Only Tools (e.g. get_symptom_trends, prepare_doctor_visit_brief, summarize_conversation)
+        Reg->>DB: Execute within CareCircle / Conversation membership checks
+        Reg-->>Orch: Return sanitized structured data (prompt-injection fenced)
+    else Protected Write Tool (send_message without auto-send permission)
+        Reg->>Perm: Check AgentPermission.send_messages
+        Perm-->>Reg: Approval required -> create AgentExecution (status="pending_approval")
+        Reg-->>Orch: Pause execution and return pending_approval payload
+        Orch-->>AI_UI: Render Approve & Send / Reject card
+        User->>API: POST /api/agent/executions/{id}/approve
+        API->>Reg: Execute verified send_message & mark execution completed
+    end
+```
 
 ---
 
@@ -120,8 +305,16 @@ chmod +x scripts/run_linux.sh
 
 ---
 
-## Running Automated Tests
+## Running Automated Tests & Live Demo Seed
+
+Run the full automated test suite (`29` tests across auth, messaging, attachments, WebSockets, OncoGuide AI, and Cancer-Care 2.0):
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v
+```
+
+Pre-populate a realistic 5-persona demo (**Maya** in Chemo Day 10 Nadir, **Mark** Caregiver, **Dr. Rao** Oncologist, **Liam** isolated Family Friend, **Sara** Peer Buddy + `docs/sample_cbc_report.txt`):
+
+```powershell
+docker compose exec -T backend python scripts/seed_demo.py
 ```

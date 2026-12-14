@@ -10,9 +10,10 @@ WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 RUN pip install --upgrade pip && pip install -r /app/requirements.txt
 
-# Copy backend, frontend, and config
+# Copy backend, frontend, scripts, and config
 COPY backend /app/backend
 COPY frontend /app/frontend
+COPY scripts /app/scripts
 COPY pyproject.toml /app/pyproject.toml
 
 # Create non-root user and persistent storage directories outside static frontend
