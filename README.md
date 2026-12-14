@@ -4,7 +4,7 @@
 
 Operates on a local Windows/Linux/macOS computer over LAN or Wi-Fi with zero mandatory cloud messaging dependencies.
 
-> Complete step-by-step walkthrough: [docs/APPLICATION_GUIDE.md](docs/APPLICATION_GUIDE.md)
+> Complete Guides: **[Complete Application & Use-Case Guide](COMPLETE_APPLICATION_GUIDE.md)** · **[Quick Walkthrough](docs/APPLICATION_GUIDE.md)**
 
 ---
 
@@ -22,17 +22,17 @@ Operates on a local Windows/Linux/macOS computer over LAN or Wi-Fi with zero man
 
 ## Key Oncology & Messaging Capabilities
 
-1. **4-Space Apple Health / Linear Workspace:**
-   - **Today & Activity:** Hydration progress ring (`+250 ml` / `+500 ml`), steps/sleep/nutrition tracker, Treatment Cycle & Immunity **Nadir Watch (Days 7–14)** ring, Triage & SOS queue, **1-Min Cancer Check-In** with cancer-specific question packs, medication checklist, and **Verified Comfort Tips**.
-   - **Care Rooms:** Automatic room separation into **Clinical Room**, **Family & Friends Room**, and 1-on-1 **Peer Buddy Chat**, with **Status Broadcast Banners**, **Caregiver Proxy Posting** (`on_behalf_of_id`), inline chat quick-logs (`+250ml Water`, `+ Took Med`, `+ Pain 1-10`, **Voice-to-Text Dictation**), and **Family Help Request Board** (`ride`, `meal`, `groceries`, `errand`).
-   - **Vault & ER:** Printable/copyable **Digital ER Emergency Card** (with live Nadir alert badge, allergies, meds, contacts), **28-Day Doctor Visit Summary** with smart appointment questions, and **Lab & Pathology Report Translator Vault** (CBC/CMP/pathology/imaging upload + plain-English biomarker summary with strict *"No Diagnosis"* guardrails).
+1. **4-Space Apple Health / Linear Workspace + Welcome Showcase (`/welcome`):**
+   - **Today & Activity:** Hydration progress ring (`+250 ml` / `+500 ml`), steps/sleep/nutrition tracker, Treatment Cycle & Immunity **Nadir Watch (Days 7–14)** ring, Triage & SOS queue, **1-Min Cancer Check-In** (`Full Form` & 4-step **Guided Steps** with cancer-specific question packs), medication checklist, **Verified Comfort Tips**, **Upcoming Appointments & Infusions** (`+ Appointment`, `Mark Done`, `Delete`), server-synced **Care Circle Setup Checklist**, plus **`Copy for AI ▾`** and **`🔊 Listen`** read-aloud on cards.
+   - **Care Rooms:** Automatic room separation into **Clinical Room**, **Family & Friends Room**, and 1-on-1 **Peer Buddy Chat**, with **Status Broadcast Banners**, **Caregiver Proxy Posting** (`on_behalf_of_id`), inline chat quick-logs (`+250ml Water`, `+ Took Med`, `+ Pain 1-10`, **Voice-to-Text Dictation**), prompt ghost-hints, and **Family Help Request Board** (`ride`, `meal`, `groceries`, `errand`).
+   - **Vault & ER:** Printable/copyable **Digital ER Emergency Card** (with live Nadir alert badge, allergies, meds, contacts), **28-Day Doctor Visit Summary** with **`Export .md`** download & smart appointment questions, and **Lab & Pathology Report Translator Vault** (PDF/text/photo upload with **`Key Numbers / Photo Notes`**, plain-English biomarker summary, strict *"No Diagnosis"* guardrails, and **`Delete`** cleanup).
    - **OncoGuide AI:** Per-user clinical & messaging assistant backed by 6 MongoDB collections (`user_agents`, `agent_memories`, `agent_sessions`, `agent_tasks`, `agent_executions`, `agent_permissions`) supporting tool calls with human approval gates.
 2. **Real-Time Red-Flag Safety Engine & Emergency SOS:**
    - Deterministic clinical triage monitors check-ins and live Clinical Room chat messages for neutropenic fever (`>= 38.0°C / 100.4°F`), chest pain, breathing trouble, or bleeding and raises instant WebSocket RED/AMBER alerts + top SOS banner + 1-tap encrypted P2P video consult.
-3. **Neuropathy & Low-Fatigue Accessibility:**
-   - **Big Tap** mode enlarges touch targets (`>= 48px`) and sliders for patients experiencing chemo neuropathy, paired with hands-free **Dictate** voice-to-text and persistent light/dark themes.
+3. **Neuropathy, Low-Fatigue & Cross-Device Accessibility:**
+   - **Easy-Read (`A+`)** and **Big Tap (`>= 48px`)** neuropathy modes persist in MongoDB (`PATCH /api/users/me`) across desktop & Android browsers, paired with hands-free **Dictate** voice-to-text and light/dark themes.
 4. **Full Core Messaging Suite (18/18 Operations):**
-   - Private & group chats, edit, delete-for-me, delete-for-everyone, reply, forward, copy, Telegram-style emoji reactions, star, pin, search, mark unread, delivery/read info, encrypted media/voice uploads (up to 100 MB), disappearing messages, and 1:1 WebRTC voice/video calling.
+   - Private & group chats, edit, delete-for-me, delete-for-everyone, reply, forward, copy, Telegram-style emoji reactions, star, pin, search, mark unread, delivery/read info, encrypted media/voice uploads (up to 100 MB, with server-computed 28-bar audio waveforms), disappearing messages, polls, scheduled messages, and 1:1 WebRTC voice/video calling.
 
 ---
 
@@ -40,12 +40,12 @@ Operates on a local Windows/Linux/macOS computer over LAN or Wi-Fi with zero man
 
 - **Modular Monolith** under `backend/app/`:
   - `api/` — Auth, users, conversations, messages, attachments, reactions, search, OncoGuide agent, and oncology modules (`care_circles`, `care_pack`, `activities`, `symptoms`, `treatments`, `reports`, `sos`)
-  - `services/medical/` — `CareCircleService`, `ActivityService`, `CarePackService`, `TriageService`, `TreatmentService`, `ReportService`, `ComfortService`, `HelpService`, `AuditService`
+  - `services/medical/` — `CareCircleService`, `ActivityService`, `CarePackService`, `TriageService`, `TreatmentService`, `AppointmentService`, `ReportService`, `ComfortService`, `HelpService`, `AuditService`
   - `services/agent/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `ToolRegistry` (`15` controlled oncology + messaging tools)
-  - `models/` — `25` MongoDB Beanie ODM documents (`AsyncMongoClient`, no Motor) with explicit PHI audit logging
+  - `models/` — `26` MongoDB Beanie ODM documents (`AsyncMongoClient`, no Motor) with explicit PHI audit logging
   - `websocket/` — Real-time event delivery (`sos.triggered`, `triage.alert`, `activity.updated`, `circle.status_updated`, `message.*`, WebRTC call signaling)
 - **Frontend** under `frontend/`:
-  - Mobile-first HTML5/CSS3/Vanilla JS (`index.html`, `login.html`), smooth iOS spring animations (`medical.css`, `style.css`), light/dark themes, and zero-build deployment.
+  - Mobile-first HTML5/CSS3/Vanilla JS (`welcome.html`, `index.html`, `login.html`), smooth iOS spring animations (`medical.css`, `style.css`, `welcome.css`), light/dark themes, and zero-build deployment.
 - **Storage** under `storage/`:
   - Uploaded attachments, voice notes, avatars, and lab/pathology PDFs stored outside static directories behind authenticated membership & consent checks.
 
@@ -76,7 +76,7 @@ flowchart LR
     end
 
     subgraph Persistence["Local Persistence & Inference"]
-        MONGO[("MongoDB 7 (25 Collections)\nMessaging + Oncology + Agent + phi_audit_logs")]
+        MONGO[("MongoDB 7 (26 Collections)\nMessaging + Oncology + Agent + phi_audit_logs")]
         DISK[("Local Filesystem (./storage)\nattachments, voice, avatars, reports")]
         LLM["ModelRouter Inference\n(Grok / Groq / Ollama or Deterministic Mode)"]
     end
@@ -185,8 +185,8 @@ sequenceDiagram
     participant Disk as ./storage/reports (UUID)
     participant DB as MongoDB
 
-    Patient->>Vault: Select CBC / CMP / Pathology PDF or image
-    Vault->>API: ns.api.upload() FormData (title, category, file)
+    Patient->>Vault: Select CBC / CMP / Pathology PDF or image (+ optional Photo Notes)
+    Vault->>API: ns.api.upload() FormData (title, category, file, notes)
     API->>Circle: require_access(scope="reports", audit_action="upload_report")
     Circle->>Circle: Verify role + patient ConsentSettings (caregiver_reports)
     Circle->>Audit: Insert PhiAuditLog (actor_id, role, action, ip_address)
@@ -307,7 +307,7 @@ chmod +x scripts/run_linux.sh
 
 ## Running Automated Tests
 
-Run the full automated test suite (`29` tests across auth, messaging, attachments, WebSockets, OncoGuide AI, and Cancer-Care 2.0):
+Run the full automated test suite (`30` tests across auth, messaging, attachments/waveforms, WebSockets, OncoGuide AI, appointments/export sync, and Cancer-Care 2.0):
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v
