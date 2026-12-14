@@ -318,3 +318,13 @@ Pre-populate a realistic 5-persona demo (**Maya** in Chemo Day 10 Nadir, **Mark*
 ```powershell
 docker compose exec -T backend python scripts/seed_demo.py --reset
 ```
+
+---
+
+## CI/CD Pipeline (GitHub Actions)
+
+Workflow: [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) runs automatically on `push` / `pull_request` to `main` (and manual `workflow_dispatch`):
+
+1. **`quality-and-tests`:** Runs `node --check` on all `frontend/js/*.js`, `python -m compileall` across `backend/` + `scripts/`, and all `pytest` tests against an isolated `mongo:7` service container.
+2. **`docker-build-and-smoke`:** Validates `docker compose config -q`, builds both `Dockerfile` and `nginx/Dockerfile`, boots the full stack, checks `/api/health` on `:8000` (HTTP) and `:8443` (HTTPS), and verifies `scripts/seed_demo.py --reset`.
+3. **`publish-ghcr` (on `main` push):** Builds and publishes `oncocircle-backend` and `oncocircle-https` container images to GitHub Container Registry (`ghcr.io`) using `GITHUB_TOKEN`.
