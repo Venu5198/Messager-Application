@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OncoCircle AI — Cancer Care &amp; Clinical Messenger</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/fonts.css?v=20261214_4" />
-  <link rel="stylesheet" href="/css/themes.css?v=20261214_4" />
-  <link rel="stylesheet" href="/css/style.css?v=20261214_4" />
-  <link rel="stylesheet" href="/css/medical.css?v=20261214_4" />
-  <link rel="stylesheet" href="/css/responsive.css?v=20261214_4" />
+  <link rel="stylesheet" href="/css/fonts.css?v=20261214_7" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261214_7" />
+  <link rel="stylesheet" href="/css/style.css?v=20261214_7" />
+  <link rel="stylesheet" href="/css/medical.css?v=20261214_7" />
+  <link rel="stylesheet" href="/css/responsive.css?v=20261214_7" />
 </head>
 <body>
   <div id="app-shell" class="app-shell hud-mode">
@@ -54,6 +54,7 @@
         </nav>
 
         <div class="nav-actions">
+          <button type="button" id="easy-read-toggle-btn" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.77rem;" title="Easy-Read Larger Text &amp; Spacing">A+</button>
           <button type="button" id="neuropathy-toggle-btn" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.77rem;" title="Low-Fatigue / Neuropathy Big Tap Mode">Big Tap</button>
           <button type="button" id="starred-btn" class="icon-btn" title="Starred messages" aria-label="Starred messages">★</button>
           <button type="button" id="global-search-btn" class="icon-btn" title="Search messages" aria-label="Search messages">🔍</button>
@@ -115,6 +116,7 @@
             </div>
           </div>
           <div class="chat-header-actions">
+            <button type="button" id="chat-copy-ai-btn" class="btn btn-secondary copy-ai-btn" style="min-height:32px;padding:4px 10px;font-size:0.77rem;" title="Copy room context or ask OncoGuide AI">Copy for AI ▾</button>
             <button type="button" id="chat-help-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;" title="Family Help Request Board">Help Board</button>
             <button type="button" id="call-audio-btn" class="icon-btn hidden" title="Voice call (Encrypted P2P)" aria-label="Voice call">📞</button>
             <button type="button" id="call-video-btn" class="icon-btn hidden" title="Video call (Encrypted P2P)" aria-label="Video call">📹</button>
@@ -171,6 +173,14 @@
           <label id="ql-proxy-wrap" class="quick-pill hidden" style="cursor:pointer;">
             <input id="ql-proxy-toggle" type="checkbox" style="margin-right:5px;" /> Post on behalf of patient
           </label>
+        </div>
+
+        <div id="chat-ghost-hint" class="ghost-hint-bar" aria-label="Tap to fill a suggested update">
+          <span class="ghost-hint-kicker">Prompt hint:</span>
+          <button type="button" id="chat-ghost-fill-btn" class="ghost-hint-pill" title="Tap to fill message box">
+            <span id="chat-ghost-text">I took my morning meds and drank 500ml water.</span>
+            <span class="ghost-tab-tag">Tap to use</span>
+          </button>
         </div>
 
         <footer class="composer">
@@ -245,17 +255,17 @@
     </div>
   </div>
 
-  <script src="/js/api.js?v=20261214_3"></script>
-  <script src="/js/notifications.js?v=20261214_3"></script>
-  <script src="/js/websocket.js?v=20261214_3"></script>
-  <script src="/js/attachments.js?v=20261214_3"></script>
-  <script src="/js/voice.js?v=20261214_3"></script>
-  <script src="/js/emoji-picker.js?v=20261214_3"></script>
-  <script src="/js/webrtc.js?v=20261214_3"></script>
-  <script src="/js/message-actions.js?v=20261214_3"></script>
-  <script src="/js/chat.js?v=20261214_3"></script>
-  <script src="/js/agent.js?v=20261214_3"></script>
-  <script src="/js/medical.js?v=20261214_3"></script>
-  <script src="/js/app.js?v=20261214_3"></script>
+  <script src="/js/api.js?v=20261214_7"></script>
+  <script src="/js/notifications.js?v=20261214_7"></script>
+  <script src="/js/websocket.js?v=20261214_7"></script>
+  <script src="/js/attachments.js?v=20261214_7"></script>
+  <script src="/js/voice.js?v=20261214_7"></script>
+  <script src="/js/emoji-picker.js?v=20261214_7"></script>
+  <script src="/js/webrtc.js?v=20261214_7"></script>
+  <script src="/js/message-actions.js?v=20261214_7"></script>
+  <script src="/js/chat.js?v=20261214_7"></script>
+  <script src="/js/agent.js?v=20261214_7"></script>
+  <script src="/js/medical.js?v=20261214_7"></script>
+  <script src="/js/app.js?v=20261214_7"></script>
 </body>
 </html>

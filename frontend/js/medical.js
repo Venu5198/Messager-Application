@@ -35,6 +35,200 @@ window.LanApp = window.LanApp || {};
   const SPRING_CHECK_SVG =
     '<svg class="spring-check-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
 
+  let checkinMode = "full"; // "full" | "guided"
+  let guidedStep = 0;
+  const guidedValues = {
+    temp: "",
+    sleep: "",
+    water: "250",
+    energy: "6",
+    pain: "1",
+    nausea: "0",
+    neuro: "0",
+    nutrition: "full_meal",
+    flags: [],
+    notes: "",
+  };
+
+  function highlightClinicalPhrases(rawText) {
+    const escaped = ns.api.escapeHtml(rawText || "");
+    return escaped.replace(
+      /(\b\d+(?:\.\d+)?\s*(?:°C|°F|ml|mg|%)\b|\bDays?\s*\d+[–-]\d+\b|\bCall\s+(?:your\s+)?(?:oncology\s+)?(?:clinic|doctor|ER|emergency)\b|\bfever\b|\bNadir\b)/gi,
+      '<span class="key-wash">$1</span>'
+    );
+  }
+
+  function getOnboardState(circleId) {
+    try {
+      const raw = localStorage.getItem(`oncocircle_onboard_${circleId}`);
+      return raw ? JSON.parse(raw) : { dismissed: false, manual: {} };
+    } catch (_) {
+      return { dismissed: false, manual: {} };
+    }
+  }
+
+  function saveOnboardState(circleId, state) {
+    try {
+      localStorage.setItem(`oncocircle_onboard_${circleId}`, JSON.stringify(state));
+    } catch (_) {}
+  }
+
+  function buildOnboardSteps(circle) {
+    const ob = getOnboardState(circle.id);
+    return [
+      {
+        key: "profile",
+        title: "Confirm Care & ER Profile",
+        desc: "Set diagnosis & emergency contact for one-tap ER readiness.",
+        actionLabel: "Edit ER Info ↗",
+        done: Boolean(circle.cancer_type) || Boolean(ob.manual?.profile),
+      },
+      {
+        key: "cycle",
+        title: "Add Chemo / Treatment Cycle",
+        desc: "Unlock Day 7–14 Nadir low-immunity watch & hydration goals.",
+        actionLabel: "+ Cycle ↗",
+        done: hudState.cycles.length > 0 || Boolean(ob.manual?.cycle),
+      },
+      {
+        key: "team",
+        title: "Invite Caregiver or Clinician",
+        desc: "Share read consent & proxy posting with people you trust.",
+        actionLabel: "Team & Consent ↗",
+        done: circle.caregivers.length + circle.clinicians.length > 0 || Boolean(ob.manual?.team),
+      },
+      {
+        key: "checkin",
+        title: "Complete 1-Min Check-In",
+        desc: "Log energy, pain & temperature for calm automated safety.",
+        actionLabel: "Guided Check-In ↗",
+        done: hudState.symptoms.length > 0 || Boolean(ob.manual?.checkin),
+      },
+    ];
+  }
+
+  function buildFeaturePayloads(circle) {
+    const escName = circle.patient?.display_name || "Patient";
+    const sum = hudState.activitySummary;
+    const cyc = hudState.cycles.find((x) => x.status === "active") || hudState.cycles[0];
+    const conv = ns.chat.getActiveConversation();
+    const convId = conv ? conv.id : circle.clinical_conversation_id || circle.primary_conversation_id || null;
+
+    const payloads = {
+      onboarding: {
+        convId,
+        markdown: `# OncoCircle Care Setup\n- Patient: ${escName}\n- Cancer Type: ${circle.cancer_type || "Not set"}\n- Active Cycles: ${hudState.cycles.length}\n- Team Members: ${circle.caregivers.length} Caregiver(s), ${circle.clinicians.length} Clinician(s)\n- Check-Ins Logged: ${hudState.symptoms.length}`,
+        prompt: `Review my OncoCircle setup status for ${escName} (${circle.cancer_type || "general oncology"}) and tell me concisely what step to complete next.`,
+      },
+      activity: {
+        convId,
+        markdown: `# Daily Activity & Hydration\n- Water Today: ${sum?.water_ml_today || 0} / ${sum?.water_goal_ml || 2000} ml (${sum?.water_pct || 0}%)\n- Movement: ${sum?.steps_today || 0} steps, ${sum?.movement_minutes_today || 0}m\n- Sleep: ${sum?.sleep_hours_latest ?? "—"} hrs · Energy: ${sum?.energy_score_latest ?? "—"}/10\n- Nutrition: ${(sum?.nutrition_latest || "Not logged").replace(/_/g, " ")}`,
+        prompt: `Look at today's hydration (${sum?.water_ml_today || 0}/${sum?.water_goal_ml || 2000} ml), sleep (${sum?.sleep_hours_latest ?? "not logged"} hrs), and meals, and suggest gentle supportive tips.`,
+      },
+      cycle: {
+        convId,
+        markdown: cyc
+          ? `# Treatment Cycle\n- Regimen: ${cyc.regimen_name} (${cyc.modality})\n- Cycle ${cyc.cycle_number}/${cyc.total_cycles}, Day ${cyc.cycle_day} of ${cyc.cycle_length_days}\n- Phase: ${sum?.cycle_phase?.phase_label || "Active"}\n- Guidance: ${sum?.cycle_phase?.guidance || "Monitor temperature and hydration."}`
+          : `# Treatment Cycle\nNo active cycle configured yet.`,
+        prompt: cyc
+          ? `Explain what Cycle ${cyc.cycle_number} Day ${cyc.cycle_day} of ${cyc.regimen_name} means in simple words and what signs to watch during this phase.`
+          : `Explain how adding my chemo or radiation cycle in OncoCircle helps watch Days 7–14 low immunity.`,
+      },
+      triage: {
+        convId,
+        markdown: hudState.alerts.length
+          ? hudState.alerts.map((a) => `- [${a.severity.toUpperCase()}] ${a.title}: ${a.details || ""}`).join("\n")
+          : "# Triage & SOS Queue\nNo open red or amber triage alerts.",
+        prompt: hudState.alerts.length
+          ? `Summarize my open oncology triage alerts clearly and remind me what questions to share with my doctor:\n${hudState.alerts.map((a) => `${a.severity}: ${a.title}`).join("; ")}`
+          : `Explain what fever or warning signs trigger OncoCircle's red-flag triage safety alerts.`,
+      },
+      checkin: {
+        convId,
+        markdown: `# Latest Check-In Guidance\n- Care Pack: ${PACK_LABELS[hudState.questionPack?.pack_key] || "General Care"}\n- Recent Logs: ${hudState.symptoms.length}`,
+        prompt: `Help me understand how to track my daily pain, nausea, neuropathy, and temperature for my oncology visits.`,
+      },
+      meds: {
+        convId,
+        markdown: `# Today's Medications\n${hudState.meds.map((m) => `- ${m.name} (${m.dosage}) · ${m.taken_today ? "Taken" : "Pending"} · ${(m.schedule_times || []).join(", ")}`).join("\n") || "No medications configured yet."}`,
+        prompt: `Summarize today's medication schedule and give supportive non-medical comfort reminders for taking them safely.`,
+      },
+      er: {
+        convId,
+        markdown: hudState.erCard
+          ? `# ONCOLOGY ER CARD\n- Patient: ${hudState.erCard.patient_name}\n- Diagnosis: ${hudState.erCard.cancer_type || "Not set"} ${hudState.erCard.stage || ""}\n- Cycle: ${hudState.erCard.cycle_status}\n- Allergies: ${hudState.erCard.allergies.join(", ") || "None"}\n- Meds: ${hudState.erCard.active_medications.join("; ") || "None"}\n- ${hudState.erCard.precaution_note}`
+          : `# ONCOLOGY ER CARD\nPatient: ${escName}`,
+        prompt: `Review my Oncology ER Card details and tell me if anything important is missing before an emergency visit.`,
+      },
+      visit: {
+        convId,
+        markdown: hudState.visitSummary?.printable_markdown || `# 28-Day Visit Summary\nNo visit data loaded yet.`,
+        prompt: `Turn my 28-day symptom & medication summary into 4 short, easy-to-ask questions for my upcoming oncologist visit.`,
+      },
+      chat: {
+        convId,
+        markdown: conv ? `# Care Room: ${ns.chat.getConversationTitle(conv)}\n- Type: ${conv.room_type || conv.type}\n- Status Banner: ${circle.status_broadcast || "None"}` : "# Care Room",
+        prompt: `Summarize recent updates in this Care Room and suggest a polite, calm reply.`,
+      },
+    };
+
+    (hudState.reports || []).forEach((r) => {
+      const bioLine = (r.biomarkers || []).map((b) => `${b.name}: ${b.value} ${b.unit} (${b.flag})`).join(", ");
+      payloads[`report:${r.id}`] = {
+        convId,
+        markdown: `# Lab Report: ${r.title}\n- Category: ${r.category}\n- Biomarkers: ${bioLine || "None extracted"}\n- Summary: ${r.ai_plain_summary || ""}\n- Note: ${r.disclaimer || ""}`,
+        prompt: `Explain this lab report ("${r.title}") in simple calm everyday language and suggest 3 questions for my doctor:\nBiomarkers: ${bioLine || "none"}\nSummary: ${r.ai_plain_summary || ""}`,
+      };
+    });
+
+    return payloads;
+  }
+
+  function renderOnboardingCard(circle) {
+    const ob = getOnboardState(circle.id);
+    if (ob.dismissed) return "";
+    const steps = buildOnboardSteps(circle);
+    const doneCount = steps.filter((s) => s.done).length;
+    const pct = Math.round((doneCount / steps.length) * 100);
+    return `
+      <article class="hud-card onboard-card" aria-label="Care Circle Setup Checklist">
+        <div class="hud-card-header">
+          <div>
+            <h3 class="hud-card-title">Get Set Up · Your Care Circle Checklist</h3>
+            <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">Four calm steps that take under 5 minutes and make daily safety &amp; ER visits effortless.</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <button type="button" class="copy-ai-btn" data-copy-ai="onboarding">Copy for AI ▾</button>
+            <button type="button" id="onboard-dismiss-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.74rem;">Hide</button>
+          </div>
+        </div>
+        <div class="onboard-progress-row">
+          <div class="onboard-progress-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+            <div class="onboard-progress-fill" style="width:${pct}%;"></div>
+          </div>
+          <span style="font-size:0.76rem;font-weight:700;color:var(--text-secondary);white-space:nowrap;">${doneCount} of ${steps.length} done</span>
+        </div>
+        <div class="onboard-list">
+          ${steps
+            .map(
+              (s) => `
+            <div class="onboard-row ${s.done ? "done" : ""}">
+              <div style="display:flex;align-items:flex-start;gap:9px;min-width:0;">
+                <button type="button" class="onboard-check" data-ob-check="${s.key}" aria-label="Mark ${ns.api.escapeHtml(s.title)} complete">${s.done ? "✓" : ""}</button>
+                <div style="min-width:0;">
+                  <div style="font-size:0.84rem;font-weight:700;color:var(--text-primary);">${ns.api.escapeHtml(s.title)}</div>
+                  <div style="font-size:0.74rem;color:var(--text-muted);">${ns.api.escapeHtml(s.desc)}</div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-secondary ob-action-btn" data-ob-action="${s.key}" style="min-height:28px;padding:3px 9px;font-size:0.73rem;white-space:nowrap;">${ns.api.escapeHtml(s.actionLabel)}</button>
+            </div>`
+            )
+            .join("")}
+        </div>
+      </article>
+    `;
+  }
+
   function updatePillGlider() {
     const nav = document.getElementById("nav-segmented");
     const glider = document.getElementById("nav-pill-glider");
@@ -223,7 +417,7 @@ window.LanApp = window.LanApp || {};
           ${phase?.phase_label ? `<div style="font-size:0.77rem;color:var(--accent);font-weight:600;">${ns.api.escapeHtml(phase.phase_label)}</div>` : ""}
         </div>
       </div>
-      ${phase?.is_nadir_window ? `<div class="nadir-banner"><strong>Low-Immunity Watch (Days 7–14):</strong> ${ns.api.escapeHtml(phase.guidance)}</div>` : phase?.guidance ? `<div style="font-size:0.78rem;color:var(--text-secondary);">${ns.api.escapeHtml(phase.guidance)}</div>` : ""}
+      ${phase?.is_nadir_window ? `<div class="nadir-banner"><strong>Low-Immunity Watch (Days 7–14):</strong> ${highlightClinicalPhrases(phase.guidance)}</div>` : phase?.guidance ? `<div style="font-size:0.78rem;color:var(--text-secondary);">${highlightClinicalPhrases(phase.guidance)}</div>` : ""}
     `;
   }
 
@@ -252,9 +446,76 @@ window.LanApp = window.LanApp || {};
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           ${circles.length > 1 ? `<select id="hud-circle-select" class="input" style="width:auto;padding:6px 10px;font-size:0.82rem;">${circleOptions}</select>` : ""}
+          ${getOnboardState(circle.id).dismissed ? `<button type="button" id="onboard-restore-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">Setup Guide</button>` : ""}
           <button type="button" id="hud-status-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">Status Banner</button>
           <button type="button" id="hud-team-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">Team &amp; Consent</button>
           <button type="button" id="hud-open-chat-btn" class="btn btn-primary" style="min-height:36px;padding:6px 12px;font-size:0.82rem;">Open Clinical Chat</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderGuidedCheckin(cancerQuestions) {
+    const esc = ns.api.escapeHtml;
+    const g = guidedValues;
+    const segs = [0, 1, 2, 3].map((i) => `<span class="story-seg ${i < guidedStep ? "done" : i === guidedStep ? "active" : ""}"></span>`).join("");
+    let body = "";
+    if (guidedStep === 0) {
+      body = `
+        <div style="font-weight:700;font-size:0.9rem;">Step 1 of 4 · Temperature, Sleep &amp; Fluids</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);">Any temperature at or above <span class="key-wash">38.0°C</span> triggers immediate care alerts.</div>
+        <div class="vitals-grid">
+          <div><label for="g-temp" style="font-size:0.74rem;color:var(--text-muted);">Temp (°C)</label><input id="g-temp" class="input" type="number" step="0.1" min="33" max="43" value="${esc(g.temp)}" placeholder="36.8" /></div>
+          <div><label for="g-sleep" style="font-size:0.74rem;color:var(--text-muted);">Sleep (hrs)</label><input id="g-sleep" class="input" type="number" step="0.5" min="0" max="24" value="${esc(g.sleep)}" placeholder="7.5" /></div>
+          <div><label for="g-water" style="font-size:0.74rem;color:var(--text-muted);">Fluids (ml)</label><input id="g-water" class="input" type="number" min="0" max="3000" value="${esc(g.water)}" /></div>
+        </div>
+      `;
+    } else if (guidedStep === 1) {
+      body = `
+        <div style="font-weight:700;font-size:0.9rem;">Step 2 of 4 · How Your Body Feels Today</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);">Slide calmly — there is no rush.</div>
+        <label class="slider-row"><span>Energy</span><input id="g-energy" type="range" min="1" max="10" value="${esc(g.energy)}" /><strong id="g-energy-v">${esc(g.energy)}</strong></label>
+        <label class="slider-row"><span>Pain</span><input id="g-pain" type="range" min="0" max="10" value="${esc(g.pain)}" /><strong id="g-pain-v">${esc(g.pain)}</strong></label>
+        <label class="slider-row"><span>Nausea</span><input id="g-nausea" type="range" min="0" max="10" value="${esc(g.nausea)}" /><strong id="g-nausea-v">${esc(g.nausea)}</strong></label>
+        <label class="slider-row"><span>Neuropathy</span><input id="g-neuro" type="range" min="0" max="10" value="${esc(g.neuro)}" /><strong id="g-neuro-v">${esc(g.neuro)}</strong></label>
+      `;
+    } else if (guidedStep === 2) {
+      const opts = [
+        ["full_meal", "Eating full meals normally"],
+        ["small_snack", "Small snacks / light bites"],
+        ["fluids_only", "Liquids only today"],
+        ["unable_to_eat", "Struggling to keep fluids down"],
+      ];
+      body = `
+        <div style="font-weight:700;font-size:0.9rem;">Step 3 of 4 · Keeping Food &amp; Water Down?</div>
+        <div class="flag-chips">
+          ${opts.map(([val, lbl]) => `<button type="button" class="flag-chip g-nut-opt ${g.nutrition === val ? "selected" : ""}" data-nut="${val}">${esc(lbl)}</button>`).join("")}
+        </div>
+      `;
+    } else {
+      body = `
+        <div style="font-weight:700;font-size:0.9rem;">Step 4 of 4 · Warning Signs &amp; Note</div>
+        <div class="flag-chips" id="g-flags">
+          <button type="button" class="flag-chip ${g.flags.includes("fever") ? "selected" : ""}" data-flag="fever">Fever / Chills</button>
+          <button type="button" class="flag-chip ${g.flags.includes("shortness_of_breath") ? "selected" : ""}" data-flag="shortness_of_breath">Trouble Breathing</button>
+          <button type="button" class="flag-chip ${g.flags.includes("chest_pain") ? "selected" : ""}" data-flag="chest_pain">Chest Pain</button>
+          <button type="button" class="flag-chip ${g.flags.includes("bleeding") ? "selected" : ""}" data-flag="bleeding">Unusual Bleeding</button>
+          ${cancerQuestions.map((q) => `<button type="button" class="flag-chip ${g.flags.includes(q.flag) ? "selected" : ""}" data-flag="${esc(q.flag)}">${esc(q.prompt)}</button>`).join("")}
+        </div>
+        <input id="g-notes" class="input" maxlength="500" value="${esc(g.notes)}" placeholder="Anything else for your nurse or caregiver..." />
+      `;
+    }
+    return `
+      <div class="guided-step-card">
+        <div class="story-progress-bars" aria-label="Check-in step ${guidedStep + 1} of 4">${segs}</div>
+        ${body}
+        <div class="guided-nav-row">
+          ${guidedStep > 0 ? `<button type="button" id="g-prev-btn" class="btn btn-secondary" style="min-height:36px;padding:6px 14px;">&larr; Back</button>` : `<span></span>`}
+          ${
+            guidedStep < 3
+              ? `<button type="button" id="g-next-btn" class="btn btn-primary" style="min-height:36px;padding:6px 14px;">Next &rarr;</button>`
+              : `<button type="button" id="g-submit-btn" class="btn btn-primary" style="min-height:36px;padding:6px 14px;">Complete Check-In</button>`
+          }
         </div>
       </div>
     `;
@@ -279,7 +540,7 @@ window.LanApp = window.LanApp || {};
               <span style="font-size:0.75rem;color:var(--text-muted);">${esc(a.status)}</span>
             </div>
             <div style="font-weight:600;font-size:0.88rem;">${esc(a.title)}</div>
-            <div style="font-size:0.8rem;color:var(--text-secondary);">${esc(a.details || "")}</div>
+            <div style="font-size:0.8rem;color:var(--text-secondary);">${highlightClinicalPhrases(a.details || "")}</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
               ${a.status === "open" ? `<button type="button" class="btn btn-secondary alert-ack-btn" data-id="${a.id}" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Acknowledge</button>` : ""}
               <button type="button" class="btn btn-primary alert-resolve-btn" data-id="${a.id}" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Resolve</button>
@@ -296,12 +557,12 @@ window.LanApp = window.LanApp || {};
           <div class="med-row">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <div>
-                <strong>${esc(m.name)}</strong> <span style="font-size:0.8rem;color:var(--text-secondary);">${esc(m.dosage)}</span>
+                <strong>${esc(m.name)}</strong> <span style="font-size:0.8rem;color:var(--text-secondary);">${highlightClinicalPhrases(m.dosage)}</span>
                 ${m.is_critical ? `<span class="triage-badge amber" style="margin-left:4px;">Critical</span>` : ""}
               </div>
               <span class="triage-badge ${m.taken_today ? "green" : "amber"}">${m.taken_today ? `${SPRING_CHECK_SVG} Taken` : "Pending"}</span>
             </div>
-            <div style="font-size:0.76rem;color:var(--text-muted);">Times: ${esc((m.schedule_times || []).join(", "))}${m.instructions ? ` · ${esc(m.instructions)}` : ""}</div>
+            <div style="font-size:0.76rem;color:var(--text-muted);">Times: ${esc((m.schedule_times || []).join(", "))}${m.instructions ? ` · ${highlightClinicalPhrases(m.instructions)}` : ""}</div>
             <div style="display:flex;gap:6px;margin-top:2px;">
               <button type="button" class="btn btn-primary med-log-btn" data-id="${m.id}" data-status="taken" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Mark Taken</button>
               <button type="button" class="btn btn-secondary med-log-btn" data-id="${m.id}" data-status="skipped" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Skip</button>
@@ -311,15 +572,21 @@ window.LanApp = window.LanApp || {};
           .join("")
       : `<div style="font-size:0.84rem;color:var(--text-muted);">No medications configured yet.</div>`;
 
+    const tipsListenText = tips ? `${tips.title || "Comfort tips"}. ${(tips.tips || []).join(". ")}. ${tips.warning || ""}` : "";
+
     hudEl.innerHTML = `
       <div class="hud-container">
         ${renderHudHeader(circle)}
+        ${renderOnboardingCard(circle)}
 
         <div class="hud-bento-grid">
           <article class="hud-card bento-span-4">
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>Daily Activity &amp; Hydration</h3>
-              <button type="button" id="hud-log-act-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Activity</button>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <button type="button" class="copy-ai-btn" data-copy-ai="activity">Copy for AI ▾</button>
+                <button type="button" id="hud-log-act-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Activity</button>
+              </div>
             </div>
             ${renderHydrationRing(sum)}
             <div class="activity-metrics-grid">
@@ -333,7 +600,10 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-4">
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Cycle &amp; Immunity Watch</h3>
-              <button type="button" id="hud-add-cycle-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Cycle</button>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <button type="button" class="copy-ai-btn" data-copy-ai="cycle">Copy for AI ▾</button>
+                <button type="button" id="hud-add-cycle-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Cycle</button>
+              </div>
             </div>
             ${renderCycleRing(activeCycle, sum?.cycle_phase)}
           </article>
@@ -341,16 +611,29 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-4">
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge danger"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>Triage &amp; SOS Queue</h3>
-              <span class="role-pill">${hudState.alerts.length} Open</span>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <button type="button" class="copy-ai-btn" data-copy-ai="triage">Copy for AI ▾</button>
+                <span class="role-pill">${hudState.alerts.length} Open</span>
+              </div>
             </div>
             ${alertsHtml}
           </article>
 
-          <article class="hud-card bento-span-6">
-            <div class="hud-card-header">
+          <article class="hud-card bento-span-6" id="checkin-card">
+            <div class="hud-card-header" style="flex-wrap:wrap;">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>1-Min Cancer Check-In (${esc(PACK_LABELS[pack?.pack_key] || "General Care")})</h3>
-              <span class="role-pill">Auto Red-Flag Safety</span>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <div class="checkin-mode-tabs" role="tablist" aria-label="Check-in mode">
+                  <button type="button" id="dc-mode-full" class="checkin-mode-tab ${checkinMode === "full" ? "active" : ""}">Full Form</button>
+                  <button type="button" id="dc-mode-guided" class="checkin-mode-tab ${checkinMode === "guided" ? "active" : ""}">Guided Steps</button>
+                </div>
+                <button type="button" class="copy-ai-btn" data-copy-ai="checkin">Copy for AI ▾</button>
+              </div>
             </div>
+            ${
+              checkinMode === "guided"
+                ? renderGuidedCheckin(cancerQuestions)
+                : `
             <form id="daily-checkin-form" style="display:flex;flex-direction:column;gap:10px;">
               <div class="vitals-grid">
                 <div><label for="dc-temp" style="font-size:0.74rem;color:var(--text-muted);">Temp (°C)</label><input id="dc-temp" class="input" type="number" step="0.1" min="33" max="43" placeholder="36.8" /></div>
@@ -379,20 +662,27 @@ window.LanApp = window.LanApp || {};
               </div>
               <input id="dc-notes" class="input" maxlength="500" placeholder="Anything else to tell your nurse or caregiver..." />
               <button type="submit" class="btn btn-primary btn-full">Complete 1-Min Check-In</button>
-            </form>
+            </form>`
+            }
           </article>
 
           <article class="hud-card bento-span-6">
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 20.5 19 12a4.95 4.95 0 1 0-7-7L3.5 13.5a4.95 4.95 0 1 0 7 7Z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg></span>Today's Meds &amp; Comfort Tips</h3>
-              <button type="button" id="hud-add-med-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Medication</button>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <button type="button" class="copy-ai-btn" data-copy-ai="meds">Copy for AI ▾</button>
+                <button type="button" id="hud-add-med-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Medication</button>
+              </div>
             </div>
             ${medsHtml}
             ${tips ? `
             <div class="med-row" style="border-color:var(--accent);">
-              <strong style="font-size:0.86rem;color:var(--accent);">Verified Comfort Tips · ${esc(tips.title || "")}</strong>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <strong style="font-size:0.86rem;color:var(--accent);">Verified Comfort Tips · ${esc(tips.title || "")}</strong>
+                <button type="button" class="listen-btn" data-speak="${esc(tipsListenText)}">🔊 Listen</button>
+              </div>
               <ul style="margin:4px 0;padding-left:18px;font-size:0.8rem;color:var(--text-secondary);">
-                ${(tips.tips || []).map((t) => `<li>${esc(t)}</li>`).join("")}
+                ${(tips.tips || []).map((t) => `<li>${highlightClinicalPhrases(t)}</li>`).join("")}
               </ul>
               <div class="clinical-disclaimer">${esc(tips.warning || tips.source_note || "")}</div>
             </div>` : ""}
@@ -414,15 +704,19 @@ window.LanApp = window.LanApp || {};
           .map(
             (r) => `
           <div class="report-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <div><strong>${esc(r.title)}</strong> <span class="role-pill" style="margin-left:6px;">${esc(r.category)}</span></div>
-              <button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download</button>
+              <div style="display:flex;gap:5px;align-items:center;">
+                ${r.ai_plain_summary ? `<button type="button" class="listen-btn" data-speak="${esc(r.ai_plain_summary)}">🔊 Listen</button>` : ""}
+                <button type="button" class="copy-ai-btn" data-copy-ai="report:${r.id}">Copy for AI ▾</button>
+                <button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download</button>
+              </div>
             </div>
             ${r.biomarkers && r.biomarkers.length ? `<div class="biomarker-grid">${r.biomarkers.map((b) => {
               const tip = BIOMARKER_TIPS[b.name] || "Lab marker extracted from report. Confirm ranges with your oncologist.";
               return `<span class="biomarker-pill ${esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${esc(b.name)}: ${b.value} ${esc(b.unit)} (${esc(b.flag)})</span>`;
             }).join("")}</div>` : ""}
-            ${r.ai_plain_summary ? `<div style="font-size:0.82rem;color:var(--text-secondary);line-height:1.45;">${esc(r.ai_plain_summary).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</div>` : ""}
+            ${r.ai_plain_summary ? `<div style="font-size:0.82rem;color:var(--text-secondary);line-height:1.52;">${highlightClinicalPhrases(r.ai_plain_summary).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</div>` : ""}
             ${r.doctor_questions && r.doctor_questions.length ? `<details style="font-size:0.78rem;"><summary style="cursor:pointer;color:var(--accent);font-weight:600;">Smart Oncologist Questions (${r.doctor_questions.length})</summary><ul style="margin:6px 0 0;padding-left:18px;">${r.doctor_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></details>` : ""}
             <div class="clinical-disclaimer">${esc(r.disclaimer)}</div>
           </div>`
@@ -438,7 +732,8 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-6">
             <div class="hud-card-header">
               <h3 class="hud-card-title">Digital ER Emergency Card</h3>
-              <div style="display:flex;gap:6px;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="copy-ai-btn" data-copy-ai="er">Copy for AI ▾</button>
                 <button type="button" id="er-edit-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Edit ER Info</button>
                 <button type="button" id="er-copy-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Copy ER Info</button>
               </div>
@@ -462,7 +757,11 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-6">
             <div class="hud-card-header">
               <h3 class="hud-card-title">28-Day Doctor Visit Summary</h3>
-              <button type="button" id="visit-copy-btn" class="btn btn-primary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Copy Visit Brief</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${vs ? `<button type="button" class="listen-btn" data-speak="${esc((vs.suggested_questions || []).join(". "))}">🔊 Listen</button>` : ""}
+                <button type="button" class="copy-ai-btn" data-copy-ai="visit">Copy for AI ▾</button>
+                <button type="button" id="visit-copy-btn" class="btn btn-primary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Copy Visit Brief</button>
+              </div>
             </div>
             ${vs ? `
             <div class="activity-metrics-grid">
@@ -492,6 +791,23 @@ window.LanApp = window.LanApp || {};
   }
 
   function bindCommonHudListeners(circle) {
+    const payloads = buildFeaturePayloads(circle);
+    document.querySelectorAll("[data-copy-ai]").forEach((btn, idx) => {
+      if (!btn.id) btn.id = `copy-ai-hud-${idx}`;
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.copyAi;
+        if (payloads[key]) ns.notify.openCopyForAiMenu(btn, payloads[key]);
+      });
+    });
+    document.querySelectorAll(".listen-btn[data-speak]").forEach((btn) => {
+      btn.addEventListener("click", () => ns.notify.speakText(btn.dataset.speak, btn));
+    });
+    document.getElementById("onboard-restore-btn")?.addEventListener("click", () => {
+      const ob = getOnboardState(circle.id);
+      ob.dismissed = false;
+      saveOnboardState(circle.id, ob);
+      renderTodayHud(circle);
+    });
     document.getElementById("hud-circle-select")?.addEventListener("change", (e) => {
       activeCircleId = e.target.value;
       refreshHud();
@@ -509,8 +825,140 @@ window.LanApp = window.LanApp || {};
     document.getElementById("hud-status-btn")?.addEventListener("click", () => openStatusModal(circle));
   }
 
+  function syncGuidedInputs() {
+    const temp = document.getElementById("g-temp");
+    const sleep = document.getElementById("g-sleep");
+    const water = document.getElementById("g-water");
+    const energy = document.getElementById("g-energy");
+    const pain = document.getElementById("g-pain");
+    const nausea = document.getElementById("g-nausea");
+    const neuro = document.getElementById("g-neuro");
+    const notes = document.getElementById("g-notes");
+    if (temp) guidedValues.temp = temp.value;
+    if (sleep) guidedValues.sleep = sleep.value;
+    if (water) guidedValues.water = water.value;
+    if (energy) guidedValues.energy = energy.value;
+    if (pain) guidedValues.pain = pain.value;
+    if (nausea) guidedValues.nausea = nausea.value;
+    if (neuro) guidedValues.neuro = neuro.value;
+    if (notes) guidedValues.notes = notes.value;
+  }
+
+  async function submitCheckinPayload(circle, body) {
+    try {
+      const res = await ns.api.post(`/api/care-circles/${circle.id}/daily-checkin`, body);
+      guidedStep = 0;
+      guidedValues.flags = [];
+      guidedValues.notes = "";
+      const sym = res.symptom;
+      ns.notify.toast(
+        sym.urgent_guidance || `Check-in complete (Triage: ${sym.triage_level.toUpperCase()})`,
+        sym.triage_level === "red" ? "error" : "success",
+        5500
+      );
+      refreshHud();
+    } catch (err) {
+      ns.notify.toast(err.message, "error");
+    }
+  }
+
   function bindTodayListeners(circle) {
     bindCommonHudListeners(circle);
+    document.getElementById("onboard-dismiss-btn")?.addEventListener("click", () => {
+      const ob = getOnboardState(circle.id);
+      ob.dismissed = true;
+      saveOnboardState(circle.id, ob);
+      renderTodayHud(circle);
+    });
+    document.querySelectorAll("[data-ob-check]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const ob = getOnboardState(circle.id);
+        ob.manual = ob.manual || {};
+        ob.manual[btn.dataset.obCheck] = !ob.manual[btn.dataset.obCheck];
+        saveOnboardState(circle.id, ob);
+        renderTodayHud(circle);
+      });
+    });
+    document.querySelectorAll("[data-ob-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.obAction;
+        if (k === "profile") openErEditModal(circle);
+        else if (k === "cycle") openAddCycleModal(circle);
+        else if (k === "team") openTeamModal(circle);
+        else if (k === "checkin") {
+          checkinMode = "guided";
+          guidedStep = 0;
+          renderTodayHud(circle);
+          document.getElementById("checkin-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      });
+    });
+
+    document.getElementById("dc-mode-full")?.addEventListener("click", () => {
+      checkinMode = "full";
+      renderTodayHud(circle);
+    });
+    document.getElementById("dc-mode-guided")?.addEventListener("click", () => {
+      checkinMode = "guided";
+      guidedStep = 0;
+      renderTodayHud(circle);
+    });
+
+    // Guided Step listeners
+    [
+      ["g-energy", "g-energy-v"],
+      ["g-pain", "g-pain-v"],
+      ["g-nausea", "g-nausea-v"],
+      ["g-neuro", "g-neuro-v"],
+    ].forEach(([i, o]) => {
+      const inp = document.getElementById(i);
+      const out = document.getElementById(o);
+      if (inp && out) inp.addEventListener("input", () => (out.textContent = inp.value));
+    });
+    document.querySelectorAll(".g-nut-opt").forEach((b) => {
+      b.addEventListener("click", () => {
+        guidedValues.nutrition = b.dataset.nut;
+        document.querySelectorAll(".g-nut-opt").forEach((x) => x.classList.toggle("selected", x === b));
+      });
+    });
+    document.querySelectorAll("#g-flags .flag-chip").forEach((b) => {
+      b.addEventListener("click", () => {
+        b.classList.toggle("selected");
+        const f = b.dataset.flag;
+        if (b.classList.contains("selected")) {
+          if (!guidedValues.flags.includes(f)) guidedValues.flags.push(f);
+        } else {
+          guidedValues.flags = guidedValues.flags.filter((x) => x !== f);
+        }
+      });
+    });
+    document.getElementById("g-prev-btn")?.addEventListener("click", () => {
+      syncGuidedInputs();
+      guidedStep = Math.max(0, guidedStep - 1);
+      renderTodayHud(circle);
+    });
+    document.getElementById("g-next-btn")?.addEventListener("click", () => {
+      syncGuidedInputs();
+      guidedStep = Math.min(3, guidedStep + 1);
+      renderTodayHud(circle);
+    });
+    document.getElementById("g-submit-btn")?.addEventListener("click", async () => {
+      syncGuidedInputs();
+      await submitCheckinPayload(circle, {
+        energy_score: parseInt(guidedValues.energy, 10),
+        fever_or_chills: guidedValues.flags.includes("fever"),
+        temperature_c: guidedValues.temp ? parseFloat(guidedValues.temp) : null,
+        pain_score: parseInt(guidedValues.pain, 10),
+        nausea_score: parseInt(guidedValues.nausea, 10),
+        neuropathy_score: parseInt(guidedValues.neuro, 10),
+        nutrition_status: guidedValues.nutrition,
+        water_ml: parseInt(guidedValues.water || "0", 10),
+        sleep_hours: guidedValues.sleep ? parseFloat(guidedValues.sleep) : null,
+        red_flags: guidedValues.flags,
+        notes: guidedValues.notes.trim() || null,
+      });
+    });
+
     document.getElementById("hud-add-cycle-btn")?.addEventListener("click", () => openAddCycleModal(circle));
     document.getElementById("hud-add-med-btn")?.addEventListener("click", () => openAddMedModal(circle));
     document.getElementById("hud-log-act-btn")?.addEventListener("click", () => openLogActivityModal(circle));
@@ -547,30 +995,19 @@ window.LanApp = window.LanApp || {};
       const flags = Array.from(document.querySelectorAll("#dc-flags .flag-chip.selected")).map((b) => b.dataset.flag);
       const temp = document.getElementById("dc-temp").value;
       const sleep = document.getElementById("dc-sleep").value;
-      try {
-        const res = await ns.api.post(`/api/care-circles/${circle.id}/daily-checkin`, {
-          energy_score: parseInt(document.getElementById("dc-energy").value, 10),
-          fever_or_chills: flags.includes("fever"),
-          temperature_c: temp ? parseFloat(temp) : null,
-          pain_score: parseInt(document.getElementById("dc-pain").value, 10),
-          nausea_score: parseInt(document.getElementById("dc-nausea").value, 10),
-          neuropathy_score: parseInt(document.getElementById("dc-neuro").value, 10),
-          nutrition_status: document.getElementById("dc-nutrition").value,
-          water_ml: parseInt(document.getElementById("dc-water").value || "0", 10),
-          sleep_hours: sleep ? parseFloat(sleep) : null,
-          red_flags: flags,
-          notes: document.getElementById("dc-notes").value.trim() || null,
-        });
-        const sym = res.symptom;
-        ns.notify.toast(
-          sym.urgent_guidance || `Check-in complete (Triage: ${sym.triage_level.toUpperCase()})`,
-          sym.triage_level === "red" ? "error" : "success",
-          5500
-        );
-        refreshHud();
-      } catch (err) {
-        ns.notify.toast(err.message, "error");
-      }
+      await submitCheckinPayload(circle, {
+        energy_score: parseInt(document.getElementById("dc-energy").value, 10),
+        fever_or_chills: flags.includes("fever"),
+        temperature_c: temp ? parseFloat(temp) : null,
+        pain_score: parseInt(document.getElementById("dc-pain").value, 10),
+        nausea_score: parseInt(document.getElementById("dc-nausea").value, 10),
+        neuropathy_score: parseInt(document.getElementById("dc-neuro").value, 10),
+        nutrition_status: document.getElementById("dc-nutrition").value,
+        water_ml: parseInt(document.getElementById("dc-water").value || "0", 10),
+        sleep_hours: sleep ? parseFloat(sleep) : null,
+        red_flags: flags,
+        notes: document.getElementById("dc-notes").value.trim() || null,
+      });
     });
 
     document.querySelectorAll(".med-log-btn").forEach((btn) => {
@@ -1287,6 +1724,68 @@ window.LanApp = window.LanApp || {};
       const c = activeCircle();
       if (c) openStatusModal(c);
     });
+
+    const easyBtn = document.getElementById("easy-read-toggle-btn");
+    if (localStorage.getItem("oncocircle_easy_read") === "true") {
+      document.body.classList.add("easy-read-mode");
+      if (easyBtn) easyBtn.classList.add("btn-primary");
+    }
+    easyBtn?.addEventListener("click", () => {
+      const on = document.body.classList.toggle("easy-read-mode");
+      localStorage.setItem("oncocircle_easy_read", on ? "true" : "false");
+      easyBtn.classList.toggle("btn-primary", on);
+      requestAnimationFrame(updatePillGlider);
+      ns.notify.toast(on ? "Easy-Read Comfort Text (A+) enabled" : "Default text size restored", "info");
+    });
+
+    document.getElementById("chat-copy-ai-btn")?.addEventListener("click", () => {
+      const btn = document.getElementById("chat-copy-ai-btn");
+      const c = activeCircle();
+      const conv = ns.chat.getActiveConversation();
+      if (!conv) {
+        ns.notify.toast("Open a Care Room first", "info");
+        return;
+      }
+      if (c) {
+        const payloads = buildFeaturePayloads(c);
+        ns.notify.openCopyForAiMenu(btn, payloads.chat);
+      } else {
+        const title = ns.chat.getConversationTitle(conv);
+        ns.notify.openCopyForAiMenu(btn, {
+          convId: conv.id,
+          markdown: `# Room: ${title}`,
+          prompt: `Summarize recent messages in "${title}" and draft a supportive reply.`,
+        });
+      }
+    });
+
+    const chatHints = [
+      "I took my morning meds and drank 500ml water.",
+      "Feeling mild fatigue today — resting comfortably.",
+      "Could someone help with a ride for my next appointment?",
+      "Temperature is normal today and appetite is steady.",
+    ];
+    let chatHintIdx = 0;
+    const chatGhostBtn = document.getElementById("chat-ghost-fill-btn");
+    const chatGhostText = document.getElementById("chat-ghost-text");
+    if (chatGhostBtn && chatGhostText) {
+      let paused = false;
+      chatGhostBtn.addEventListener("mouseenter", () => (paused = true));
+      chatGhostBtn.addEventListener("mouseleave", () => (paused = false));
+      chatGhostBtn.addEventListener("click", () => {
+        const inp = document.getElementById("message-input");
+        if (inp) {
+          inp.value = chatGhostText.textContent || "";
+          inp.focus();
+          inp.dispatchEvent(new Event("input"));
+        }
+      });
+      setInterval(() => {
+        if (paused || document.activeElement?.id === "message-input") return;
+        chatHintIdx = (chatHintIdx + 1) % chatHints.length;
+        chatGhostText.textContent = chatHints[chatHintIdx];
+      }, 5200);
+    }
 
     const neuroBtn = document.getElementById("neuropathy-toggle-btn");
     if (localStorage.getItem("oncocircle_neuropathy") === "true") {

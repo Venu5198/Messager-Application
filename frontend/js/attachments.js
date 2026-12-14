@@ -98,21 +98,172 @@ window.LanApp = window.LanApp || {};
     }
   }
 
+  const activeWaveAudio = new Set();
+
+  function formatDuration(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return "0:00";
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  function seededPeaks(seedStr, count = 28) {
+    let h = 2166136261;
+    for (let i = 0; i < (seedStr || "").length; i++) {
+      h ^= seedStr.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const bars = [];
+    for (let i = 0; i < count; i++) {
+      h ^= h << 13;
+      h ^= h >>> 17;
+      h ^= h << 5;
+      const v = 0.25 + ((h >>> 0) % 75) / 100;
+      bars.push(Number(v.toFixed(2)));
+    }
+    return bars;
+  }
+
+  async function extractPeaksFromBlobUrl(blobUrl, count = 28) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      const res = await fetch(blobUrl);
+      const buf = await res.arrayBuffer();
+      const ctx = new Ctx();
+      const decoded = await ctx.decodeAudioData(buf);
+      const ch = decoded.getChannelData(0);
+      const step = Math.max(1, Math.floor(ch.length / count));
+      const raw = [];
+      let maxVal = 0.01;
+      for (let i = 0; i < count; i++) {
+        let sum = 0;
+        const start = i * step;
+        for (let j = 0; j < step && start + j < ch.length; j++) {
+          sum += Math.abs(ch[start + j]);
+        }
+        const avg = sum / step;
+        if (avg > maxVal) maxVal = avg;
+        raw.push(avg);
+      }
+      ctx.close().catch(() => {});
+      return raw.map((v) => Math.max(0.18, Math.min(1, v / maxVal)));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function renderWaveformPlayer(wrap, att) {
+    wrap.className = "att-voice";
+    const player = document.createElement("div");
+    player.className = "wf-player";
+
+    const playBtn = document.createElement("button");
+    playBtn.type = "button";
+    playBtn.className = "wf-play-btn";
+    playBtn.setAttribute("aria-label", "Play voice message");
+    playBtn.textContent = "▶";
+
+    const barsWrap = document.createElement("div");
+    barsWrap.className = "wf-bars";
+    barsWrap.setAttribute("role", "slider");
+    barsWrap.setAttribute("aria-label", "Voice playback position");
+
+    const meta = document.createElement("div");
+    meta.className = "wf-meta";
+    const timeEl = document.createElement("span");
+    timeEl.textContent = formatDuration(att.duration_seconds || 0);
+    const rates = [1, 1.25, 1.5];
+    let rateIdx = 0;
+    const speedBtn = document.createElement("button");
+    speedBtn.type = "button";
+    speedBtn.className = "wf-speed-btn";
+    speedBtn.textContent = "1x";
+    speedBtn.title = "Playback speed";
+    meta.append(timeEl, speedBtn);
+
+    const peaks = seededPeaks(att.id || att.original_filename || "voice", 28);
+    const barEls = peaks.map((lvl) => {
+      const b = document.createElement("span");
+      b.className = "wf-bar";
+      b.style.height = `${Math.round(lvl * 28)}px`;
+      barsWrap.appendChild(b);
+      return b;
+    });
+
+    const audio = document.createElement("audio");
+    audio.preload = "metadata";
+    activeWaveAudio.add(audio);
+
+    function syncProgress() {
+      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : att.duration_seconds || 0;
+      const pct = dur > 0 ? Math.min(1, audio.currentTime / dur) : 0;
+      const litCount = Math.round(pct * barEls.length);
+      barEls.forEach((b, idx) => b.classList.toggle("played", idx < litCount));
+      timeEl.textContent = audio.paused && audio.currentTime === 0 ? formatDuration(dur) : formatDuration(audio.currentTime);
+    }
+
+    audio.addEventListener("loadedmetadata", syncProgress);
+    audio.addEventListener("timeupdate", syncProgress);
+    audio.addEventListener("play", () => {
+      playBtn.textContent = "❚❚";
+      playBtn.setAttribute("aria-label", "Pause voice message");
+      activeWaveAudio.forEach((other) => {
+        if (other !== audio && !other.paused) other.pause();
+      });
+    });
+    audio.addEventListener("pause", () => {
+      playBtn.textContent = "▶";
+      playBtn.setAttribute("aria-label", "Play voice message");
+    });
+    audio.addEventListener("ended", () => {
+      audio.currentTime = 0;
+      syncProgress();
+    });
+
+    playBtn.addEventListener("click", () => {
+      if (!audio.src) return;
+      if (audio.paused) audio.play().catch(() => {});
+      else audio.pause();
+    });
+
+    speedBtn.addEventListener("click", () => {
+      rateIdx = (rateIdx + 1) % rates.length;
+      audio.playbackRate = rates[rateIdx];
+      speedBtn.textContent = `${rates[rateIdx]}x`;
+    });
+
+    barsWrap.addEventListener("click", (e) => {
+      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+      if (!dur) return;
+      const rect = barsWrap.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      audio.currentTime = ratio * dur;
+      syncProgress();
+    });
+
+    fetchAuthorizedBlobUrl(att.download_url)
+      .then((u) => {
+        audio.src = u;
+        extractPeaksFromBlobUrl(u, barEls.length).then((realPeaks) => {
+          if (!realPeaks) return;
+          realPeaks.forEach((lvl, idx) => {
+            if (barEls[idx]) barEls[idx].style.height = `${Math.round(lvl * 28)}px`;
+          });
+        });
+      })
+      .catch(() => {});
+
+    player.append(playBtn, barsWrap, meta);
+    wrap.append(player, audio);
+    return wrap;
+  }
+
   function renderAttachmentElement(att) {
     const wrap = document.createElement("div");
 
     if (att.kind === "voice" || (att.mime_type && att.mime_type.startsWith("audio/"))) {
-      wrap.className = "att-voice";
-      const audio = document.createElement("audio");
-      audio.controls = true;
-      audio.preload = "metadata";
-      fetchAuthorizedBlobUrl(att.download_url)
-        .then((u) => {
-          audio.src = u;
-        })
-        .catch(() => {});
-      wrap.appendChild(audio);
-      return wrap;
+      return renderWaveformPlayer(wrap, att);
     }
 
     if (att.mime_type && att.mime_type.startsWith("image/")) {

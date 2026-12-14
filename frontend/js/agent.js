@@ -145,6 +145,13 @@ window.LanApp = window.LanApp || {};
       </div>
       <div id="agent-turns" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:180px;padding:4px 0;"></div>
       <div id="agent-extra"></div>
+      <div class="ghost-hint-bar" style="padding:4px 0;border-top:none;background:transparent;">
+        <span class="ghost-hint-kicker">Try asking:</span>
+        <button type="button" id="agent-ghost-fill" class="ghost-hint-pill">
+          <span id="agent-ghost-text">Why is my white blood cell count important?</span>
+          <span class="ghost-tab-tag">Tap to fill</span>
+        </button>
+      </div>
       <form id="agent-chat-form" style="display:flex;gap:6px;">
         <input id="agent-input" class="input" placeholder="Ask ${ns.api.escapeHtml(profile.name)}..." required />
         <button type="submit" id="agent-send-btn" class="btn btn-primary">Ask</button>
@@ -169,7 +176,38 @@ window.LanApp = window.LanApp || {};
       } else {
         currentTurns = [];
       }
-      renderTurns();
+      const agentHints = [
+      "Why is my white blood cell count important?",
+      "Summarize my recent symptom and hydration logs",
+      "Help me prepare 3 questions for my oncologist",
+      "Remind me to log evening medications at 8 PM",
+    ];
+    let agentHintIdx = 0;
+    const ghostFillBtn = document.getElementById("agent-ghost-fill");
+    const ghostTextEl = document.getElementById("agent-ghost-text");
+    if (ghostFillBtn && ghostTextEl) {
+      let paused = false;
+      ghostFillBtn.addEventListener("mouseenter", () => (paused = true));
+      ghostFillBtn.addEventListener("mouseleave", () => (paused = false));
+      ghostFillBtn.addEventListener("click", () => {
+        const inp = document.getElementById("agent-input");
+        if (inp) {
+          inp.value = ghostTextEl.textContent || "";
+          inp.focus();
+        }
+      });
+      const timer = setInterval(() => {
+        if (!document.body.contains(ghostTextEl)) {
+          clearInterval(timer);
+          return;
+        }
+        if (paused || document.activeElement?.id === "agent-input") return;
+        agentHintIdx = (agentHintIdx + 1) % agentHints.length;
+        ghostTextEl.textContent = agentHints[agentHintIdx];
+      }, 4800);
+    }
+
+    renderTurns();
     });
 
     function renderTurns() {
@@ -181,11 +219,34 @@ window.LanApp = window.LanApp || {};
         turnsEl.innerHTML = `<div class="muted-state">Ask your personal assistant to summarize chats, search messages, draft replies, save preferences, or set reminders.</div>`;
       } else {
         turnsEl.innerHTML = "";
-        currentTurns.forEach((t) => {
+        currentTurns.forEach((t, idx) => {
           const div = document.createElement("div");
           div.className = `agent-turn ${t.role}`;
           if (t.role === "assistant") {
-            div.innerHTML = formatAgentText(t.content);
+            const contentDiv = document.createElement("div");
+            contentDiv.innerHTML = formatAgentText(t.content);
+            const actionsRow = document.createElement("div");
+            actionsRow.style.cssText = "display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;";
+            const listenBtn = document.createElement("button");
+            listenBtn.type = "button";
+            listenBtn.className = "listen-btn";
+            listenBtn.textContent = "🔊 Listen";
+            listenBtn.addEventListener("click", () => ns.notify.speakText(t.content, listenBtn));
+
+            const copyAiBtn = document.createElement("button");
+            copyAiBtn.type = "button";
+            copyAiBtn.id = `agent-copy-ai-${idx}`;
+            copyAiBtn.className = "copy-ai-btn";
+            copyAiBtn.textContent = "Copy for AI ▾";
+            copyAiBtn.addEventListener("click", () =>
+              ns.notify.openCopyForAiMenu(copyAiBtn, {
+                markdown: t.content,
+                prompt: `Follow up on this OncoGuide AI response and explain in simple steps for a patient:\n\n${t.content}`,
+                convId: contextConvId,
+              })
+            );
+            actionsRow.append(listenBtn, copyAiBtn);
+            div.append(contentDiv, actionsRow);
           } else {
             div.textContent = t.content;
           }
@@ -211,7 +272,38 @@ window.LanApp = window.LanApp || {};
             await ns.api.post(`/api/agent/executions/${ex.id}/approve`, {});
             pendingApprovals = pendingApprovals.filter((p) => p.id !== ex.id);
             ns.notify.toast("Action approved and executed", "success");
-            renderTurns();
+            const agentHints = [
+      "Why is my white blood cell count important?",
+      "Summarize my recent symptom and hydration logs",
+      "Help me prepare 3 questions for my oncologist",
+      "Remind me to log evening medications at 8 PM",
+    ];
+    let agentHintIdx = 0;
+    const ghostFillBtn = document.getElementById("agent-ghost-fill");
+    const ghostTextEl = document.getElementById("agent-ghost-text");
+    if (ghostFillBtn && ghostTextEl) {
+      let paused = false;
+      ghostFillBtn.addEventListener("mouseenter", () => (paused = true));
+      ghostFillBtn.addEventListener("mouseleave", () => (paused = false));
+      ghostFillBtn.addEventListener("click", () => {
+        const inp = document.getElementById("agent-input");
+        if (inp) {
+          inp.value = ghostTextEl.textContent || "";
+          inp.focus();
+        }
+      });
+      const timer = setInterval(() => {
+        if (!document.body.contains(ghostTextEl)) {
+          clearInterval(timer);
+          return;
+        }
+        if (paused || document.activeElement?.id === "agent-input") return;
+        agentHintIdx = (agentHintIdx + 1) % agentHints.length;
+        ghostTextEl.textContent = agentHints[agentHintIdx];
+      }, 4800);
+    }
+
+    renderTurns();
           } catch (err) {
             ns.notify.toast(err.message, "error");
           }
@@ -220,7 +312,38 @@ window.LanApp = window.LanApp || {};
           await ns.api.post(`/api/agent/executions/${ex.id}/reject`, {});
           pendingApprovals = pendingApprovals.filter((p) => p.id !== ex.id);
           ns.notify.toast("Action rejected", "info");
-          renderTurns();
+          const agentHints = [
+      "Why is my white blood cell count important?",
+      "Summarize my recent symptom and hydration logs",
+      "Help me prepare 3 questions for my oncologist",
+      "Remind me to log evening medications at 8 PM",
+    ];
+    let agentHintIdx = 0;
+    const ghostFillBtn = document.getElementById("agent-ghost-fill");
+    const ghostTextEl = document.getElementById("agent-ghost-text");
+    if (ghostFillBtn && ghostTextEl) {
+      let paused = false;
+      ghostFillBtn.addEventListener("mouseenter", () => (paused = true));
+      ghostFillBtn.addEventListener("mouseleave", () => (paused = false));
+      ghostFillBtn.addEventListener("click", () => {
+        const inp = document.getElementById("agent-input");
+        if (inp) {
+          inp.value = ghostTextEl.textContent || "";
+          inp.focus();
+        }
+      });
+      const timer = setInterval(() => {
+        if (!document.body.contains(ghostTextEl)) {
+          clearInterval(timer);
+          return;
+        }
+        if (paused || document.activeElement?.id === "agent-input") return;
+        agentHintIdx = (agentHintIdx + 1) % agentHints.length;
+        ghostTextEl.textContent = agentHints[agentHintIdx];
+      }, 4800);
+    }
+
+    renderTurns();
         });
         extraEl.appendChild(card);
       });
@@ -269,7 +392,38 @@ window.LanApp = window.LanApp || {};
         pendingApprovals = res.pending_approvals || [];
         latestDraft = res.suggested_draft || null;
         if (input) input.value = "";
-        renderTurns();
+        const agentHints = [
+      "Why is my white blood cell count important?",
+      "Summarize my recent symptom and hydration logs",
+      "Help me prepare 3 questions for my oncologist",
+      "Remind me to log evening medications at 8 PM",
+    ];
+    let agentHintIdx = 0;
+    const ghostFillBtn = document.getElementById("agent-ghost-fill");
+    const ghostTextEl = document.getElementById("agent-ghost-text");
+    if (ghostFillBtn && ghostTextEl) {
+      let paused = false;
+      ghostFillBtn.addEventListener("mouseenter", () => (paused = true));
+      ghostFillBtn.addEventListener("mouseleave", () => (paused = false));
+      ghostFillBtn.addEventListener("click", () => {
+        const inp = document.getElementById("agent-input");
+        if (inp) {
+          inp.value = ghostTextEl.textContent || "";
+          inp.focus();
+        }
+      });
+      const timer = setInterval(() => {
+        if (!document.body.contains(ghostTextEl)) {
+          clearInterval(timer);
+          return;
+        }
+        if (paused || document.activeElement?.id === "agent-input") return;
+        agentHintIdx = (agentHintIdx + 1) % agentHints.length;
+        ghostTextEl.textContent = agentHints[agentHintIdx];
+      }, 4800);
+    }
+
+    renderTurns();
       } catch (err) {
         ns.notify.toast(err.message, "error");
       } finally {
@@ -287,6 +441,37 @@ window.LanApp = window.LanApp || {};
       const val = document.getElementById("agent-input").value.trim();
       if (val) sendPrompt(val);
     });
+
+    const agentHints = [
+      "Why is my white blood cell count important?",
+      "Summarize my recent symptom and hydration logs",
+      "Help me prepare 3 questions for my oncologist",
+      "Remind me to log evening medications at 8 PM",
+    ];
+    let agentHintIdx = 0;
+    const ghostFillBtn = document.getElementById("agent-ghost-fill");
+    const ghostTextEl = document.getElementById("agent-ghost-text");
+    if (ghostFillBtn && ghostTextEl) {
+      let paused = false;
+      ghostFillBtn.addEventListener("mouseenter", () => (paused = true));
+      ghostFillBtn.addEventListener("mouseleave", () => (paused = false));
+      ghostFillBtn.addEventListener("click", () => {
+        const inp = document.getElementById("agent-input");
+        if (inp) {
+          inp.value = ghostTextEl.textContent || "";
+          inp.focus();
+        }
+      });
+      const timer = setInterval(() => {
+        if (!document.body.contains(ghostTextEl)) {
+          clearInterval(timer);
+          return;
+        }
+        if (paused || document.activeElement?.id === "agent-input") return;
+        agentHintIdx = (agentHintIdx + 1) % agentHints.length;
+        ghostTextEl.textContent = agentHints[agentHintIdx];
+      }, 4800);
+    }
 
     renderTurns();
     if (initialPrompt) {

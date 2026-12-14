@@ -22,6 +22,10 @@
     gap: 8px;
   }
 
+  .nav-actions {
+    flex-wrap: wrap;
+  }
+
   .nav-logo-text {
     display: none;
   }

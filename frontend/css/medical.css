@@ -1183,6 +1183,404 @@ body.neuropathy-mode .chat-quick-bar {
   transform: translate(1px, -1px);
 }
 
+/* Easy-Read Comfort Typography (A+ Mode) & Calm Key-Phrase Wash */
+.hud-card,
+.report-card,
+.med-row,
+.clinical-disclaimer,
+.agent-turn {
+  line-height: 1.56;
+}
+
+body.easy-read-mode {
+  font-size: 17.5px;
+  line-height: 1.66;
+}
+
+body.easy-read-mode .hud-card,
+body.easy-read-mode .report-card,
+body.easy-read-mode .agent-turn,
+body.easy-read-mode .msg-text {
+  font-size: 1.04rem;
+  line-height: 1.68;
+  letter-spacing: 0.005em;
+}
+
+body.easy-read-mode .clinical-disclaimer,
+body.easy-read-mode .metric-chip-label,
+body.easy-read-mode .auth-subtitle {
+  font-size: 0.88rem;
+}
+
+.key-wash {
+  display: inline;
+  padding: 0 5px;
+  margin: 0 1px;
+  border-radius: 6px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background-image: linear-gradient(90deg, rgba(13, 148, 136, 0.17) 0%, rgba(13, 148, 136, 0.12) 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  animation: keyWashSwipe 820ms var(--ease-expo) 150ms both;
+}
+
+[data-theme="dark"] .key-wash {
+  background-image: linear-gradient(90deg, rgba(241, 185, 138, 0.24) 0%, rgba(241, 185, 138, 0.14) 100%);
+}
+
+@keyframes keyWashSwipe {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+/* 4-Step Care Setup Checklist (Onboarding-3 adaptation) */
+.onboard-card {
+  gap: 12px;
+}
+
+.onboard-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.onboard-progress-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.onboard-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-gradient);
+  transition: width 420ms var(--ease-expo);
+}
+
+.onboard-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.onboard-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-chat);
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+
+.onboard-row.done {
+  border-color: color-mix(in srgb, var(--triage-green) 38%, var(--border));
+  background: color-mix(in srgb, var(--triage-green-soft) 55%, var(--bg-chat));
+}
+
+.onboard-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.onboard-row.done .onboard-check {
+  background: var(--triage-green);
+  border-color: var(--triage-green);
+  color: #ffffff;
+}
+
+/* Guided Step-by-Step Check-In (Story Player adaptation) */
+.checkin-mode-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-chat);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.checkin-mode-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.checkin-mode-tab.active {
+  background: var(--accent-gradient);
+  color: var(--text-on-accent);
+}
+
+.story-progress-bars {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.story-seg {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.story-seg.done,
+.story-seg.active {
+  background: var(--accent);
+}
+
+.story-seg.active {
+  opacity: 1;
+}
+
+.story-seg.done {
+  opacity: 0.55;
+}
+
+.guided-step-card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--bg-chat);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: fadeInScale 240ms var(--ease-expo);
+}
+
+.guided-nav-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Ghost-Type Guided Prompt Hint Bar */
+.ghost-hint-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  overflow-x: auto;
+}
+
+.ghost-hint-kicker {
+  color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ghost-hint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--bg-chat);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.77rem;
+  cursor: pointer;
+  max-width: 100%;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.ghost-hint-pill:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.ghost-tab-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* Scrubbable Voice Waveform Player */
+.wf-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 230px;
+  max-width: 310px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.06);
+}
+
+.message-row.outgoing .wf-player {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+[data-theme="dark"] .wf-player {
+  background: rgba(251, 238, 227, 0.08);
+}
+
+[data-theme="dark"] .message-row.outgoing .wf-player {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.wf-play-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent-gradient);
+  color: var(--text-on-accent);
+  font-size: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.message-row.outgoing .wf-play-btn {
+  background: #ffffff;
+  color: #0f766e;
+}
+
+.wf-bars {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  flex: 1;
+  cursor: pointer;
+  user-select: none;
+}
+
+.wf-bar {
+  width: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.34;
+  transition: opacity 100ms ease, transform 120ms ease;
+}
+
+.wf-bar.played {
+  opacity: 0.96;
+}
+
+.wf-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.wf-speed-btn {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+/* Copy for AI Popover & Listen Buttons */
+.copy-ai-btn,
+.listen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 28px;
+  white-space: nowrap;
+}
+
+.copy-ai-btn:hover,
+.listen-btn:hover,
+.listen-btn.speaking {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.copy-ai-popover {
+  position: fixed;
+  z-index: 120;
+  width: 205px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  animation: fadeInScale 140ms var(--ease-expo);
+}
+
+.copy-ai-opt {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.copy-ai-opt:hover {
+  background: var(--bg-hover);
+  color: var(--accent);
+}
+
+@media (max-width: 900px) {
+  .onboard-list {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 900px) {
   .aurai-shell {
     grid-template-columns: 1fr;
@@ -1214,6 +1612,9 @@ body.neuropathy-mode .chat-quick-bar {
   .aurai-hero,
   .aurai-headline,
   .aurai-glass-card,
+  .guided-step-card,
+  .copy-ai-popover,
+  .key-wash,
   .voice-pill-btn.recording .voice-eq i,
   .spring-check-svg path {
     animation: none !important;
