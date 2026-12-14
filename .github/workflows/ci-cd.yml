@@ -93,9 +93,13 @@ jobs:
       - name: Verify /api/health and HTTPS proxy
         run: |
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8000/api/health; then
-              echo ""
+            if curl -fsS http://127.0.0.1:8000/api/health > /dev/null && curl -kfsS https://127.0.0.1:8443/api/health > /dev/null; then
+              echo "Both HTTP (:8000) and HTTPS (:8443) endpoints are healthy."
               break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "Timed out waiting for HTTP/HTTPS health endpoints"
+              exit 1
             fi
             sleep 2
           done
