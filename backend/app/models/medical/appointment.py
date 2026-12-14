@@ -1,0 +1,40 @@
+"""Oncology appointment and infusion calendar MongoDB document model."""
+
+from datetime import datetime
+from typing import Literal, Optional
+
+import pymongo
+from beanie import Document, PydanticObjectId
+from pydantic import Field
+from pymongo import IndexModel
+
+from backend.app.utils import utc_now
+
+
+class CareAppointment(Document):
+    """Scheduled clinic visit, chemo infusion, scan, or lab draw for a CareCircle."""
+
+    care_circle_id: PydanticObjectId
+    patient_id: PydanticObjectId
+    created_by_id: PydanticObjectId
+    title: str = Field(..., min_length=1, max_length=140)
+    appointment_type: Literal[
+        "chemo_infusion",
+        "oncologist_visit",
+        "lab_draw",
+        "imaging_scan",
+        "radiation",
+        "other",
+    ] = "oncologist_visit"
+    scheduled_at: datetime
+    location: Optional[str] = Field(default=None, max_length=140)
+    doctor_name: Optional[str] = Field(default=None, max_length=100)
+    prep_notes: Optional[str] = Field(default=None, max_length=500)
+    status: Literal["scheduled", "completed", "cancelled"] = "scheduled"
+    created_at: datetime = Field(default_factory=utc_now)
+
+    class Settings:
+        name = "care_appointments"
+        indexes = [
+            IndexModel([("care_circle_id", pymongo.ASCENDING), ("scheduled_at", pymongo.ASCENDING)], name="idx_appt_circle_date"),
+        ]

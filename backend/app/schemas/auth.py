@@ -55,6 +55,8 @@ class UserSummary(BaseModel):
     bio: Optional[str] = None
     role: str = "patient"
     specialty: Optional[str] = None
+    easy_read_mode: bool = False
+    neuropathy_mode: bool = False
     is_active: bool = True
     is_online: bool = False
     last_seen: datetime

@@ -27,6 +27,8 @@ class User(Document):
     bio: Optional[str] = Field(default=None, max_length=200)
     role: Literal["patient", "caregiver", "clinician"] = "patient"
     specialty: Optional[str] = Field(default=None, max_length=80)
+    easy_read_mode: bool = False
+    neuropathy_mode: bool = False
     is_active: bool = True
     created_at: datetime = Field(default_factory=utc_now)
     last_seen: datetime = Field(default_factory=utc_now)

@@ -39,6 +39,8 @@ class CareCircle(Document):
     status_updated_at: Optional[datetime] = None
     share_for_peer_buddy: bool = True
     consent_settings: ConsentSettings = Field(default_factory=ConsentSettings)
+    onboarding_dismissed: bool = False
+    onboarding_completed_keys: list[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 

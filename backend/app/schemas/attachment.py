@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class AttachmentOut(BaseModel):
@@ -18,5 +18,6 @@ class AttachmentOut(BaseModel):
     size: int
     kind: Literal["attachment", "voice"]
     duration_seconds: Optional[float] = None
+    waveform_peaks: list[float] = Field(default_factory=list)
     download_url: str
     created_at: datetime

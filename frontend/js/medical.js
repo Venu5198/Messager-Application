@@ -16,6 +16,7 @@ window.LanApp = window.LanApp || {};
     erCard: null,
     visitSummary: null,
     helpRequests: [],
+    appointments: [],
   };
   let activeSosAlert = null;
   let speechRec = null;
@@ -58,23 +59,47 @@ window.LanApp = window.LanApp || {};
     );
   }
 
-  function getOnboardState(circleId) {
+  function getOnboardState(circleOrId) {
+    const id = typeof circleOrId === "string" ? circleOrId : circleOrId?.id;
+    const c = typeof circleOrId === "object" && circleOrId ? circleOrId : circles.find((x) => x.id === id);
+    if (c && (typeof c.onboarding_dismissed === "boolean" || Array.isArray(c.onboarding_completed_keys))) {
+      const manual = {};
+      (c.onboarding_completed_keys || []).forEach((k) => {
+        manual[k] = true;
+      });
+      return { dismissed: Boolean(c.onboarding_dismissed), manual };
+    }
     try {
-      const raw = localStorage.getItem(`oncocircle_onboard_${circleId}`);
+      const raw = localStorage.getItem(`oncocircle_onboard_${id}`);
       return raw ? JSON.parse(raw) : { dismissed: false, manual: {} };
     } catch (_) {
       return { dismissed: false, manual: {} };
     }
   }
 
-  function saveOnboardState(circleId, state) {
+  function saveOnboardState(circleOrId, state) {
+    const id = typeof circleOrId === "string" ? circleOrId : circleOrId?.id;
+    const c = typeof circleOrId === "object" && circleOrId ? circleOrId : circles.find((x) => x.id === id);
+    const completedKeys = Object.keys(state.manual || {}).filter((k) => state.manual[k]);
+    if (c) {
+      c.onboarding_dismissed = Boolean(state.dismissed);
+      c.onboarding_completed_keys = completedKeys;
+    }
     try {
-      localStorage.setItem(`oncocircle_onboard_${circleId}`, JSON.stringify(state));
+      localStorage.setItem(`oncocircle_onboard_${id}`, JSON.stringify(state));
     } catch (_) {}
+    if (id) {
+      ns.api
+        .patch(`/api/care-circles/${id}/onboarding`, {
+          onboarding_dismissed: Boolean(state.dismissed),
+          onboarding_completed_keys: completedKeys,
+        })
+        .catch(() => {});
+    }
   }
 
   function buildOnboardSteps(circle) {
-    const ob = getOnboardState(circle.id);
+    const ob = getOnboardState(circle);
     return [
       {
         key: "profile",
@@ -170,6 +195,15 @@ window.LanApp = window.LanApp || {};
         markdown: conv ? `# Care Room: ${ns.chat.getConversationTitle(conv)}\n- Type: ${conv.room_type || conv.type}\n- Status Banner: ${circle.status_broadcast || "None"}` : "# Care Room",
         prompt: `Summarize recent updates in this Care Room and suggest a polite, calm reply.`,
       },
+      appointments: {
+        convId,
+        markdown: hudState.appointments.length
+          ? `# Oncology Appointments\n${hudState.appointments.map((a) => `- [${a.status.toUpperCase()}] ${a.title} (${new Date(a.scheduled_at).toLocaleString()})${a.location ? ` · ${a.location}` : ""}${a.doctor_name ? ` · ${a.doctor_name}` : ""}`).join("\n")}`
+          : "# Oncology Appointments\nNo appointments scheduled yet.",
+        prompt: hudState.appointments.length
+          ? `Review my upcoming oncology appointments and suggest 3 concise preparation items or comfort reminders.`
+          : `Help me organize questions to prepare before scheduling my next oncology visit.`,
+      },
     };
 
     (hudState.reports || []).forEach((r) => {
@@ -185,7 +219,7 @@ window.LanApp = window.LanApp || {};
   }
 
   function renderOnboardingCard(circle) {
-    const ob = getOnboardState(circle.id);
+    const ob = getOnboardState(circle);
     if (ob.dismissed) return "";
     const steps = buildOnboardSteps(circle);
     const doneCount = steps.filter((s) => s.done).length;
@@ -316,7 +350,7 @@ window.LanApp = window.LanApp || {};
       activeCircleId = circles[0].id;
     }
     const c = activeCircle();
-    const [cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests] =
+    const [cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests, appointments] =
       await Promise.all([
         ns.api.get(`/api/care-circles/${c.id}/cycles`).catch(() => []),
         ns.api.get(`/api/care-circles/${c.id}/symptoms?limit=14`).catch(() => []),
@@ -328,9 +362,10 @@ window.LanApp = window.LanApp || {};
         activeSpace === "vault" ? ns.api.get(`/api/care-circles/${c.id}/er-card`).catch(() => null) : Promise.resolve(null),
         activeSpace === "vault" ? ns.api.get(`/api/care-circles/${c.id}/visit-summary?days=28`).catch(() => null) : Promise.resolve(null),
         ns.api.get(`/api/care-circles/${c.id}/help-requests`).catch(() => []),
+        ns.api.get(`/api/care-circles/${c.id}/appointments`).catch(() => []),
       ]);
 
-    hudState = { cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests };
+    hudState = { cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests, appointments };
     renderSosBanner();
     syncChatRoomChrome(ns.chat.getActiveConversation());
     if (activeSpace === "vault") renderVaultHud(c);
@@ -573,6 +608,37 @@ window.LanApp = window.LanApp || {};
       : `<div style="font-size:0.84rem;color:var(--text-muted);">No medications configured yet.</div>`;
 
     const tipsListenText = tips ? `${tips.title || "Comfort tips"}. ${(tips.tips || []).join(". ")}. ${tips.warning || ""}` : "";
+    const apptsHtml = (hudState.appointments || []).length
+      ? hudState.appointments
+          .map((a) => {
+            const whenStr = new Date(a.scheduled_at).toLocaleString([], {
+              month: "short",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            });
+            const typeLabel = (a.appointment_type || "oncologist_visit").replace(/_/g, " ");
+            return `
+          <div class="med-row">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div>
+                <strong>${esc(a.title)}</strong>
+                <span class="role-pill" style="margin-left:6px;text-transform:capitalize;">${esc(typeLabel)}</span>
+              </div>
+              <span class="triage-badge ${a.status === "completed" ? "green" : a.status === "cancelled" ? "red" : "amber"}">${esc(a.status)}</span>
+            </div>
+            <div style="font-size:0.78rem;color:var(--text-secondary);">
+              ${esc(whenStr)}${a.location ? ` · ${esc(a.location)}` : ""}${a.doctor_name ? ` · ${esc(a.doctor_name)}` : ""}
+            </div>
+            ${a.prep_notes ? `<div style="font-size:0.76rem;color:var(--text-muted);">${highlightClinicalPhrases(a.prep_notes)}</div>` : ""}
+            <div style="display:flex;gap:6px;margin-top:2px;flex-wrap:wrap;">
+              ${a.status === "scheduled" ? `<button type="button" class="btn btn-primary appt-done-btn" data-id="${a.id}" style="min-height:30px;padding:4px 10px;font-size:0.76rem;">Mark Done</button>` : ""}
+              <button type="button" class="btn btn-secondary appt-del-btn" data-id="${a.id}" style="min-height:30px;padding:4px 10px;font-size:0.76rem;color:var(--danger);">Delete</button>
+            </div>
+          </div>`;
+          })
+          .join("")
+      : `<div style="font-size:0.84rem;color:var(--text-muted);">No oncology visits, infusions, or scans scheduled yet.</div>`;
 
     hudEl.innerHTML = `
       <div class="hud-container">
@@ -687,6 +753,17 @@ window.LanApp = window.LanApp || {};
               <div class="clinical-disclaimer">${esc(tips.warning || tips.source_note || "")}</div>
             </div>` : ""}
           </article>
+
+          <article class="hud-card bento-span-12">
+            <div class="hud-card-header">
+              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>Upcoming Appointments &amp; Infusions</h3>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <button type="button" class="copy-ai-btn" data-copy-ai="appointments">Copy for AI ▾</button>
+                <button type="button" id="hud-add-appt-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Appointment</button>
+              </div>
+            </div>
+            ${apptsHtml}
+          </article>
         </div>
       </div>
     `;
@@ -710,6 +787,7 @@ window.LanApp = window.LanApp || {};
                 ${r.ai_plain_summary ? `<button type="button" class="listen-btn" data-speak="${esc(r.ai_plain_summary)}">🔊 Listen</button>` : ""}
                 <button type="button" class="copy-ai-btn" data-copy-ai="report:${r.id}">Copy for AI ▾</button>
                 <button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download</button>
+                <button type="button" class="btn btn-secondary report-del-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:var(--danger);">Delete</button>
               </div>
             </div>
             ${r.biomarkers && r.biomarkers.length ? `<div class="biomarker-grid">${r.biomarkers.map((b) => {
@@ -760,6 +838,7 @@ window.LanApp = window.LanApp || {};
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${vs ? `<button type="button" class="listen-btn" data-speak="${esc((vs.suggested_questions || []).join(". "))}">🔊 Listen</button>` : ""}
                 <button type="button" class="copy-ai-btn" data-copy-ai="visit">Copy for AI ▾</button>
+                <button type="button" id="visit-export-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Export .md</button>
                 <button type="button" id="visit-copy-btn" class="btn btn-primary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Copy Visit Brief</button>
               </div>
             </div>
@@ -803,9 +882,9 @@ window.LanApp = window.LanApp || {};
       btn.addEventListener("click", () => ns.notify.speakText(btn.dataset.speak, btn));
     });
     document.getElementById("onboard-restore-btn")?.addEventListener("click", () => {
-      const ob = getOnboardState(circle.id);
+      const ob = getOnboardState(circle);
       ob.dismissed = false;
-      saveOnboardState(circle.id, ob);
+      saveOnboardState(circle, ob);
       renderTodayHud(circle);
     });
     document.getElementById("hud-circle-select")?.addEventListener("change", (e) => {
@@ -865,17 +944,17 @@ window.LanApp = window.LanApp || {};
   function bindTodayListeners(circle) {
     bindCommonHudListeners(circle);
     document.getElementById("onboard-dismiss-btn")?.addEventListener("click", () => {
-      const ob = getOnboardState(circle.id);
+      const ob = getOnboardState(circle);
       ob.dismissed = true;
-      saveOnboardState(circle.id, ob);
+      saveOnboardState(circle, ob);
       renderTodayHud(circle);
     });
     document.querySelectorAll("[data-ob-check]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const ob = getOnboardState(circle.id);
+        const ob = getOnboardState(circle);
         ob.manual = ob.manual || {};
         ob.manual[btn.dataset.obCheck] = !ob.manual[btn.dataset.obCheck];
-        saveOnboardState(circle.id, ob);
+        saveOnboardState(circle, ob);
         renderTodayHud(circle);
       });
     });
@@ -962,6 +1041,31 @@ window.LanApp = window.LanApp || {};
     document.getElementById("hud-add-cycle-btn")?.addEventListener("click", () => openAddCycleModal(circle));
     document.getElementById("hud-add-med-btn")?.addEventListener("click", () => openAddMedModal(circle));
     document.getElementById("hud-log-act-btn")?.addEventListener("click", () => openLogActivityModal(circle));
+    document.getElementById("hud-add-appt-btn")?.addEventListener("click", () => openAddAppointmentModal(circle));
+
+    document.querySelectorAll(".appt-done-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await ns.api.patch(`/api/appointments/${btn.dataset.id}`, { status: "completed" });
+          ns.notify.toast("Appointment marked completed", "success");
+          refreshHud();
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+
+    document.querySelectorAll(".appt-del-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await ns.api.del(`/api/appointments/${btn.dataset.id}`);
+          ns.notify.toast("Appointment removed", "info");
+          refreshHud();
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
 
     document.querySelectorAll(".quick-water-hud").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -1064,6 +1168,25 @@ window.LanApp = window.LanApp || {};
         ns.notify.copyText(hudState.visitSummary.printable_markdown);
       }
     });
+    document.getElementById("visit-export-btn")?.addEventListener("click", async () => {
+      try {
+        const token = ns.api.getToken();
+        const res = await fetch(`/api/care-circles/${circle.id}/visit-summary/export?days=28`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) throw new Error("Export failed");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `oncocircle-visit-summary-28d.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+        ns.notify.toast("28-day visit brief downloaded (.md)", "success");
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
     document.querySelectorAll(".report-dl-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         try {
@@ -1079,6 +1202,17 @@ window.LanApp = window.LanApp || {};
           a.download = btn.dataset.name || "report";
           a.click();
           URL.revokeObjectURL(url);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+    document.querySelectorAll(".report-del-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await ns.api.del(`/api/reports/${btn.dataset.id}`);
+          ns.notify.toast("Report removed from vault", "info");
+          refreshHud();
         } catch (err) {
           ns.notify.toast(err.message, "error");
         }
@@ -1463,6 +1597,48 @@ window.LanApp = window.LanApp || {};
     };
   }
 
+  function openAddAppointmentModal(circle) {
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const defaultLocal = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    card.innerHTML = `
+      <div class="modal-header"><h3>Schedule Oncology Appointment</h3><button type="button" class="icon-btn" id="appt-close">✕</button></div>
+      <form id="appt-form">
+        <div class="form-group"><label>Title</label><input id="appt-title" class="input" required maxlength="140" placeholder="e.g. Cycle 3 Infusion or Lab Draw" /></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+          <div><label>Type</label><select id="appt-type" class="input"><option value="oncologist_visit">Oncologist Visit</option><option value="chemo_infusion">Chemo Infusion</option><option value="lab_draw">Lab Draw</option><option value="imaging_scan">Imaging Scan</option><option value="radiation">Radiation</option><option value="other">Other</option></select></div>
+          <div><label>Date &amp; Time</label><input id="appt-when" class="input" type="datetime-local" required value="${defaultLocal}" /></div>
+          <div><label>Clinic / Location</label><input id="appt-loc" class="input" maxlength="140" placeholder="e.g. Cancer Center Wing B" /></div>
+          <div><label>Doctor / Nurse</label><input id="appt-doc" class="input" maxlength="100" placeholder="e.g. Dr. Mehta" /></div>
+        </div>
+        <div class="form-group"><label>Prep Notes</label><input id="appt-prep" class="input" maxlength="500" placeholder="e.g. Fasting lab draw, bring ER card" /></div>
+        <button type="submit" class="btn btn-primary btn-full">Save Appointment</button>
+      </form>
+    `;
+    backdrop.classList.remove("hidden");
+    document.getElementById("appt-close").onclick = () => backdrop.classList.add("hidden");
+    document.getElementById("appt-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const dtVal = document.getElementById("appt-when").value;
+      try {
+        await ns.api.post(`/api/care-circles/${circle.id}/appointments`, {
+          title: document.getElementById("appt-title").value.trim(),
+          appointment_type: document.getElementById("appt-type").value,
+          scheduled_at: new Date(dtVal).toISOString(),
+          location: document.getElementById("appt-loc").value.trim() || null,
+          doctor_name: document.getElementById("appt-doc").value.trim() || null,
+          prep_notes: document.getElementById("appt-prep").value.trim() || null,
+        });
+        backdrop.classList.add("hidden");
+        ns.notify.toast("Appointment scheduled", "success");
+        refreshHud();
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    };
+  }
+
   function openUploadReportModal(circle) {
     const backdrop = document.getElementById("modal-backdrop");
     const card = document.getElementById("modal-card");
@@ -1472,6 +1648,7 @@ window.LanApp = window.LanApp || {};
         <div class="form-group"><label>Report Title</label><input id="rep-title" class="input" required placeholder="e.g. Cycle 3 Pre-Chemo CBC" /></div>
         <div class="form-group"><label>Category</label><select id="rep-cat" class="input"><option value="cbc">CBC / Bloodwork</option><option value="cmp">CMP / Metabolic Panel</option><option value="pathology">Pathology</option><option value="imaging">CT / PET / MRI Imaging</option><option value="discharge">Discharge Summary</option><option value="prescription">Prescription</option></select></div>
         <div class="form-group"><label>PDF, Text, or Image File</label><input id="rep-file" class="input" type="file" required accept=".pdf,.txt,.csv,.md,.png,.jpg,.jpeg,.webp" /></div>
+        <div class="form-group"><label>Key Numbers / Photo Notes <span style="font-weight:400;color:var(--text-muted);">(optional — helpful for lab photos)</span></label><textarea id="rep-notes" class="input" rows="2" maxlength="10000" placeholder="e.g. WBC 1.9, ANC 0.8, Hemoglobin 10.4, Platelets 115"></textarea></div>
         <button type="submit" id="rep-submit" class="btn btn-primary btn-full">Upload &amp; Analyze</button>
       </form>
     `;
@@ -1487,6 +1664,8 @@ window.LanApp = window.LanApp || {};
       const fd = new FormData();
       fd.append("title", document.getElementById("rep-title").value.trim());
       fd.append("category", document.getElementById("rep-cat").value);
+      const notes = document.getElementById("rep-notes")?.value.trim();
+      if (notes) fd.append("notes", notes);
       fd.append("file", f);
       try {
         await ns.api.upload(`/api/care-circles/${circle.id}/reports`, fd);
@@ -1735,6 +1914,7 @@ window.LanApp = window.LanApp || {};
       localStorage.setItem("oncocircle_easy_read", on ? "true" : "false");
       easyBtn.classList.toggle("btn-primary", on);
       requestAnimationFrame(updatePillGlider);
+      ns.api.patch("/api/users/me", { easy_read_mode: on }).catch(() => {});
       ns.notify.toast(on ? "Easy-Read Comfort Text (A+) enabled" : "Default text size restored", "info");
     });
 
@@ -1797,6 +1977,7 @@ window.LanApp = window.LanApp || {};
       localStorage.setItem("oncocircle_neuropathy", on ? "true" : "false");
       neuroBtn.classList.toggle("btn-primary", on);
       requestAnimationFrame(updatePillGlider);
+      ns.api.patch("/api/users/me", { neuropathy_mode: on }).catch(() => {});
       ns.notify.toast(on ? "Big-Tap Neuropathy Mode enabled" : "Standard sizing restored", "info");
     });
 

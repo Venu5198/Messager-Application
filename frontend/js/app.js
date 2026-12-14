@@ -282,6 +282,16 @@
     try {
       const me = chat.getCurrentUser() || (await api.get("/api/auth/me"));
       chat.setCurrentUser(me);
+      if (typeof me.easy_read_mode === "boolean") {
+        document.body.classList.toggle("easy-read-mode", me.easy_read_mode);
+        localStorage.setItem("oncocircle_easy_read", me.easy_read_mode ? "true" : "false");
+        document.getElementById("easy-read-toggle-btn")?.classList.toggle("btn-primary", me.easy_read_mode);
+      }
+      if (typeof me.neuropathy_mode === "boolean") {
+        document.body.classList.toggle("neuropathy-mode", me.neuropathy_mode);
+        localStorage.setItem("oncocircle_neuropathy", me.neuropathy_mode ? "true" : "false");
+        document.getElementById("neuropathy-toggle-btn")?.classList.toggle("btn-primary", me.neuropathy_mode);
+      }
       api.applyWallpaper(me.chat_wallpaper);
       document.getElementById("my-display-name").textContent = me.display_name;
       api.renderAvatar(document.getElementById("my-avatar"), me.display_name, me.avatar);

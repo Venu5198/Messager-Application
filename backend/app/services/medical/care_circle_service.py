@@ -19,6 +19,7 @@ from backend.app.schemas.medical import (
     CareCircleUpdateRequest,
     ConsentSettingsSchema,
     ConsentUpdateRequest,
+    OnboardingUpdateRequest,
     PeerBuddyOut,
     StatusBroadcastRequest,
 )
@@ -244,6 +245,19 @@ class CareCircleService:
         await circle.save()
         return await self.to_out(circle)
 
+    async def update_onboarding(
+        self, user: User, circle_id: str, payload: OnboardingUpdateRequest
+    ) -> CareCircleOut:
+        circle = await self.require_access(user, circle_id)
+        if payload.onboarding_dismissed is not None:
+            circle.onboarding_dismissed = payload.onboarding_dismissed
+        if payload.onboarding_completed_keys is not None:
+            allowed = {"profile", "cycle", "team", "checkin"}
+            circle.onboarding_completed_keys = [k for k in payload.onboarding_completed_keys if k in allowed][:10]
+        circle.updated_at = utc_now()
+        await circle.save()
+        return await self.to_out(circle)
+
     async def add_member(
         self, user: User, circle_id: str, payload: CareCircleMemberRequest
     ) -> CareCircleOut:
@@ -305,6 +319,19 @@ class CareCircleService:
             circle.consent_settings.caregiver_meds = payload.caregiver_meds
         if payload.clinician_ai_briefs is not None:
             circle.consent_settings.clinician_ai_briefs = payload.clinician_ai_briefs
+        circle.updated_at = utc_now()
+        await circle.save()
+        return await self.to_out(circle)
+
+    async def update_onboarding(
+        self, user: User, circle_id: str, payload: OnboardingUpdateRequest
+    ) -> CareCircleOut:
+        circle = await self.require_access(user, circle_id)
+        if payload.onboarding_dismissed is not None:
+            circle.onboarding_dismissed = payload.onboarding_dismissed
+        if payload.onboarding_completed_keys is not None:
+            allowed = {"profile", "cycle", "team", "checkin"}
+            circle.onboarding_completed_keys = [k for k in payload.onboarding_completed_keys if k in allowed][:10]
         circle.updated_at = utc_now()
         await circle.save()
         return await self.to_out(circle)
@@ -420,6 +447,8 @@ class CareCircleService:
             status_updated_at=ensure_utc(circle.status_updated_at),
             share_for_peer_buddy=circle.share_for_peer_buddy,
             consent_settings=ConsentSettingsSchema(**circle.consent_settings.model_dump()),
+            onboarding_dismissed=bool(getattr(circle, "onboarding_dismissed", False)),
+            onboarding_completed_keys=list(getattr(circle, "onboarding_completed_keys", []) or []),
             created_at=ensure_utc(circle.created_at) or utc_now(),
             updated_at=ensure_utc(circle.updated_at) or utc_now(),
         )

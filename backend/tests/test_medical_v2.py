@@ -1,5 +1,9 @@
 """Cancer-Care 2.0 tests across structured rooms, proxy posting, help board, peer buddy, and cache headers."""
 
+import io
+import math
+import struct
+import wave
 from datetime import timedelta
 
 from fastapi.testclient import TestClient
@@ -296,3 +300,144 @@ def test_phase3_question_packs_daily_checkin_er_card_visit_summary_and_chat_aler
     assert vs["red_alerts_count"] >= 1
     assert len(vs["suggested_questions"]) >= 3
     assert "Oncology Visit Summary" in vs["printable_markdown"]
+
+
+def test_accessibility_onboarding_reports_export_appointments_and_waveforms(client: TestClient) -> None:
+    pat = _reg(client, "maya_sync", "Maya Sync", "patient")
+    cg = _reg(client, "ravi_sync", "Ravi Sync", "caregiver", "Son")
+    stranger = _reg(client, "outsider_s", "Outsider", "patient")
+
+    p_hdr = auth_headers(pat["access_token"])
+    c_hdr = auth_headers(cg["access_token"])
+    s_hdr = auth_headers(stranger["access_token"])
+
+    circle = client.get("/api/care-circles/me", headers=p_hdr).json()[0]
+    cid = circle["id"]
+
+    # Add caregiver to circle
+    add_cg = client.post(
+        f"/api/care-circles/{cid}/members",
+        json={"user_id": cg["user"]["id"], "circle_role": "caregiver"},
+        headers=p_hdr,
+    )
+    assert add_cg.status_code == 200, add_cg.text
+
+    # 1. Accessibility modes persist on user profile
+    patch_me = client.patch(
+        "/api/users/me",
+        json={"easy_read_mode": True, "neuropathy_mode": True},
+        headers=p_hdr,
+    )
+    assert patch_me.status_code == 200
+    assert patch_me.json()["easy_read_mode"] is True
+    assert patch_me.json()["neuropathy_mode"] is True
+
+    me_again = client.get("/api/auth/me", headers=p_hdr)
+    assert me_again.status_code == 200
+    assert me_again.json()["easy_read_mode"] is True
+    assert me_again.json()["neuropathy_mode"] is True
+
+    # Onboarding checklist sync + non-member 403
+    ob_forbid = client.patch(
+        f"/api/care-circles/{cid}/onboarding",
+        json={"onboarding_dismissed": True, "onboarding_completed_keys": ["profile"]},
+        headers=s_hdr,
+    )
+    assert ob_forbid.status_code == 403
+
+    ob_ok = client.patch(
+        f"/api/care-circles/{cid}/onboarding",
+        json={"onboarding_dismissed": False, "onboarding_completed_keys": ["profile", "cycle"]},
+        headers=p_hdr,
+    )
+    assert ob_ok.status_code == 200
+    assert ob_ok.json()["onboarding_completed_keys"] == ["profile", "cycle"]
+
+    # 2. Lab photo upload with manual notes + biomarker extraction + delete report
+    tiny_png = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00"
+        b"\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    up_rep = client.post(
+        f"/api/care-circles/{cid}/reports",
+        data={
+            "title": "Photo CBC Panel",
+            "category": "cbc",
+            "notes": "WBC: 1.8 k/uL ANC: 0.7 Platelets: 120",
+        },
+        files={"file": ("lab_photo.png", tiny_png, "image/png")},
+        headers=p_hdr,
+    )
+    assert up_rep.status_code == 201, up_rep.text
+    rep_id = up_rep.json()["id"]
+    names = {b["name"] for b in up_rep.json()["biomarkers"]}
+    assert "WBC" in names and "ANC" in names
+
+    # Outsider cannot delete; uploader can delete
+    del_forbid = client.delete(f"/api/reports/{rep_id}", headers=s_hdr)
+    assert del_forbid.status_code == 403
+    del_ok = client.delete(f"/api/reports/{rep_id}", headers=p_hdr)
+    assert del_ok.status_code == 200
+    assert client.get(f"/api/care-circles/{cid}/reports", headers=p_hdr).json() == []
+
+    # 3. 28-day Visit Summary Markdown export
+    exp = client.get(f"/api/care-circles/{cid}/visit-summary/export?days=28", headers=c_hdr)
+    assert exp.status_code == 200
+    assert "text/markdown" in exp.headers.get("content-type", "")
+    assert "attachment" in exp.headers.get("content-disposition", "")
+    assert "Oncology Visit Summary" in exp.text
+
+    # 4. Appointments CRUD + access control
+    when = (utc_now() + timedelta(days=2)).isoformat()
+    ap_create = client.post(
+        f"/api/care-circles/{cid}/appointments",
+        json={
+            "title": "Cycle 4 Chemo Infusion",
+            "appointment_type": "chemo_infusion",
+            "scheduled_at": when,
+            "location": "Day Care Suite 2",
+            "doctor_name": "Dr. Mehta",
+            "prep_notes": "Bring ER card",
+        },
+        headers=p_hdr,
+    )
+    assert ap_create.status_code == 201, ap_create.text
+    appt_id = ap_create.json()["id"]
+    assert len(client.get(f"/api/care-circles/{cid}/appointments", headers=c_hdr).json()) == 1
+
+    ap_patch = client.patch(
+        f"/api/appointments/{appt_id}",
+        json={"status": "completed"},
+        headers=c_hdr,
+    )
+    assert ap_patch.status_code == 200
+    assert ap_patch.json()["status"] == "completed"
+
+    assert client.delete(f"/api/appointments/{appt_id}", headers=s_hdr).status_code == 403
+    assert client.delete(f"/api/appointments/{appt_id}", headers=p_hdr).status_code == 200
+    assert client.get(f"/api/care-circles/{cid}/appointments", headers=p_hdr).json() == []
+
+    # 5. Server-side WAV waveform peak extraction
+    wav_buf = io.BytesIO()
+    with wave.open(wav_buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(8000)
+        frames = bytearray()
+        for i in range(4000):
+            amp = int(28000 * (0.3 + 0.7 * (i / 4000)) * math.sin(2 * math.pi * 440 * i / 8000))
+            frames.extend(struct.pack("<h", amp))
+        wf.writeframes(bytes(frames))
+
+    up_voice = client.post(
+        "/api/attachments",
+        data={"conversation_id": circle["clinical_conversation_id"], "kind": "voice", "duration_seconds": "0.5"},
+        files={"file": ("check_voice.wav", wav_buf.getvalue(), "audio/wav")},
+        headers=p_hdr,
+    )
+    assert up_voice.status_code == 201, up_voice.text
+    peaks = up_voice.json()["waveform_peaks"]
+    assert len(peaks) == 28
+    assert all(0.1 <= p <= 1.0 for p in peaks)
+    assert max(peaks) > min(peaks)

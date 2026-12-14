@@ -59,6 +59,10 @@ class UserService:
             current_user.bio = payload.bio.strip() or None
         if payload.specialty is not None:
             current_user.specialty = payload.specialty.strip() or None
+        if payload.easy_read_mode is not None:
+            current_user.easy_read_mode = payload.easy_read_mode
+        if payload.neuropathy_mode is not None:
+            current_user.neuropathy_mode = payload.neuropathy_mode
         await current_user.save()
         return self.auth_service.to_user_summary(current_user)
 

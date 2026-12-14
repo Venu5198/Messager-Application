@@ -1,6 +1,7 @@
 """Cancer-specific daily check-in packs, ER emergency card, and visit summary routes."""
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import Response
 
 from backend.app.dependencies import get_current_user
 from backend.app.models.user import User
@@ -51,3 +52,19 @@ async def get_doctor_visit_summary(
 ) -> VisitSummaryOut:
     ip = request.client.host if request.client else None
     return await CarePackService().build_visit_summary(current_user, circle_id, days=days, ip_address=ip)
+
+
+@router.get("/care-circles/{circle_id}/visit-summary/export")
+async def export_doctor_visit_summary(
+    circle_id: str,
+    request: Request,
+    days: int = Query(default=28, ge=7, le=60),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    ip = request.client.host if request.client else None
+    summary = await CarePackService().build_visit_summary(current_user, circle_id, days=days, ip_address=ip)
+    return Response(
+        content=summary.printable_markdown,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="oncocircle-visit-summary-{days}d.md"'},
+    )

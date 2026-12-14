@@ -64,6 +64,15 @@ class ReportService:
                 return ""
         if mime_type.startswith("text/"):
             return raw_bytes.decode("utf-8", errors="replace").strip()[:20000]
+        if mime_type.startswith("image/"):
+            try:
+                from PIL import Image  # type: ignore[import-not-found]
+                import pytesseract  # type: ignore[import-not-found]
+
+                with Image.open(io.BytesIO(raw_bytes)) as img:
+                    return (pytesseract.image_to_string(img) or "").strip()[:20000]
+            except Exception:
+                return ""
         return ""
 
     @staticmethod
@@ -174,6 +183,7 @@ class ReportService:
         title: str,
         category: str = "cbc",
         report_date: Optional[datetime] = None,
+        notes: Optional[str] = None,
         ip_address: Optional[str] = None,
     ) -> MedicalReportOut:
         circle = await self.circle_service.require_access(
@@ -221,6 +231,9 @@ class ReportService:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded report file is empty")
 
         extracted_text = self.extract_text_from_bytes(bytes(buf), mime)
+        if notes and notes.strip():
+            clean_notes = notes.strip()[:10000]
+            extracted_text = f"{extracted_text}\n{clean_notes}".strip()[:20000]
         biomarkers = self.parse_biomarkers(extracted_text)
         summary, questions = await self.generate_plain_summary(title.strip(), category, extracted_text, biomarkers)
 
@@ -274,3 +287,25 @@ class ReportService:
         if not disk_path.is_relative_to(root) or not disk_path.is_file():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report file missing")
         return disk_path, rep.mime_type, rep.original_filename
+
+    async def delete_report(
+        self, current_user: User, report_id: str, *, ip_address: Optional[str] = None
+    ) -> dict[str, str]:
+        oid = parse_object_id(report_id, "report_id")
+        rep = await MedicalReport.get(oid)
+        if rep is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+        circle = await self.circle_service.require_access(
+            current_user, str(rep.care_circle_id), scope="reports", audit_action="delete_report", ip_address=ip_address
+        )
+        if current_user.id not in (circle.patient_id, rep.uploaded_by_id) and current_user.id not in circle.clinician_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the patient, uploader, or clinician may delete a report",
+            )
+        root = self.settings.resolved_storage_path.resolve()
+        disk_path = (root / rep.storage_path).resolve()
+        if disk_path.is_relative_to(root) and disk_path.is_file():
+            disk_path.unlink(missing_ok=True)
+        await rep.delete()
+        return {"status": "deleted", "report_id": report_id}

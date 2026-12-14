@@ -59,6 +59,8 @@ class AuthService:
             bio=user.bio,
             role=user.role or "patient",
             specialty=user.specialty,
+            easy_read_mode=bool(getattr(user, "easy_read_mode", False)),
+            neuropathy_mode=bool(getattr(user, "neuropathy_mode", False)),
             is_active=user.is_active,
             is_online=ws_manager.is_user_online(uid),
             last_seen=ensure_utc(user.last_seen) or utc_now(),

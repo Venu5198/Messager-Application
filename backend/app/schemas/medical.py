@@ -46,6 +46,11 @@ class ConsentUpdateRequest(BaseModel):
     clinician_ai_briefs: Optional[bool] = None
 
 
+class OnboardingUpdateRequest(BaseModel):
+    onboarding_dismissed: Optional[bool] = None
+    onboarding_completed_keys: Optional[list[str]] = None
+
+
 class CareCircleOut(BaseModel):
     id: str
     patient_id: str
@@ -65,6 +70,8 @@ class CareCircleOut(BaseModel):
     status_updated_at: Optional[datetime] = None
     share_for_peer_buddy: bool = True
     consent_settings: ConsentSettingsSchema
+    onboarding_dismissed: bool = False
+    onboarding_completed_keys: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -414,6 +421,36 @@ class VisitSummaryOut(BaseModel):
     printable_markdown: str
     disclaimer: str
     generated_at: datetime
+
+
+class AppointmentCreateRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=140)
+    appointment_type: Literal["chemo_infusion", "oncologist_visit", "lab_draw", "imaging_scan", "radiation", "other"] = "oncologist_visit"
+    scheduled_at: datetime
+    location: Optional[str] = Field(default=None, max_length=140)
+    doctor_name: Optional[str] = Field(default=None, max_length=100)
+    prep_notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class AppointmentUpdateRequest(BaseModel):
+    status: Optional[Literal["scheduled", "completed", "cancelled"]] = None
+    scheduled_at: Optional[datetime] = None
+    location: Optional[str] = Field(default=None, max_length=140)
+    prep_notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class AppointmentOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    title: str
+    appointment_type: str
+    scheduled_at: datetime
+    location: Optional[str] = None
+    doctor_name: Optional[str] = None
+    prep_notes: Optional[str] = None
+    status: str
+    created_at: datetime
 
 
 class RtcConfigOut(BaseModel):

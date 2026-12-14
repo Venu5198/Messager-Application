@@ -14,6 +14,7 @@ from backend.app.schemas.medical import (
     ConsentUpdateRequest,
     HelpRequestCreate,
     HelpRequestOut,
+    OnboardingUpdateRequest,
     PeerBuddyOut,
     PhiAuditLogOut,
     RtcConfigOut,
@@ -112,6 +113,15 @@ async def update_care_circle_status_broadcast(
     current_user: User = Depends(get_current_user),
 ) -> CareCircleOut:
     return await CareCircleService().update_status_broadcast(current_user, circle_id, payload)
+
+
+@router.patch("/care-circles/{circle_id}/onboarding", response_model=CareCircleOut)
+async def update_care_circle_onboarding(
+    circle_id: str,
+    payload: OnboardingUpdateRequest,
+    current_user: User = Depends(get_current_user),
+) -> CareCircleOut:
+    return await CareCircleService().update_onboarding(current_user, circle_id, payload)
 
 
 @router.get("/care-circles/{circle_id}/help-requests", response_model=list[HelpRequestOut])

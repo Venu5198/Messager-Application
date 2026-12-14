@@ -182,7 +182,8 @@ window.LanApp = window.LanApp || {};
     speedBtn.title = "Playback speed";
     meta.append(timeEl, speedBtn);
 
-    const peaks = seededPeaks(att.id || att.original_filename || "voice", 28);
+    const hasServerPeaks = Array.isArray(att.waveform_peaks) && att.waveform_peaks.length > 0;
+    const peaks = hasServerPeaks ? att.waveform_peaks : seededPeaks(att.id || att.original_filename || "voice", 28);
     const barEls = peaks.map((lvl) => {
       const b = document.createElement("span");
       b.className = "wf-bar";
@@ -245,12 +246,14 @@ window.LanApp = window.LanApp || {};
     fetchAuthorizedBlobUrl(att.download_url)
       .then((u) => {
         audio.src = u;
-        extractPeaksFromBlobUrl(u, barEls.length).then((realPeaks) => {
-          if (!realPeaks) return;
-          realPeaks.forEach((lvl, idx) => {
-            if (barEls[idx]) barEls[idx].style.height = `${Math.round(lvl * 28)}px`;
+        if (!hasServerPeaks) {
+          extractPeaksFromBlobUrl(u, barEls.length).then((realPeaks) => {
+            if (!realPeaks) return;
+            realPeaks.forEach((lvl, idx) => {
+              if (barEls[idx]) barEls[idx].style.height = `${Math.round(lvl * 28)}px`;
+            });
           });
-        });
+        }
       })
       .catch(() => {});
 
