@@ -4,7 +4,7 @@
 
 Operates on a local Windows/Linux/macOS computer over LAN or Wi-Fi with zero mandatory cloud messaging dependencies.
 
-> Complete step-by-step walkthrough: [docs/APPLICATION_GUIDE.md](docs/APPLICATION_GUIDE.md) | 5-minute live demo script: [docs/LIVE_DEMO_SCRIPT.md](docs/LIVE_DEMO_SCRIPT.md)
+> Complete step-by-step walkthrough: [docs/APPLICATION_GUIDE.md](docs/APPLICATION_GUIDE.md)
 
 ---
 
@@ -316,5 +316,5 @@ Run the full automated test suite (`29` tests across auth, messaging, attachment
 Pre-populate a realistic 5-persona demo (**Maya** in Chemo Day 10 Nadir, **Mark** Caregiver, **Dr. Rao** Oncologist, **Liam** isolated Family Friend, **Sara** Peer Buddy + `docs/sample_cbc_report.txt`):
 
 ```powershell
-docker compose exec -T backend python scripts/seed_demo.py
+docker compose exec -T backend python scripts/seed_demo.py --reset
 ```

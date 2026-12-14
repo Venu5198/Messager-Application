@@ -1,11 +1,14 @@
 """Idempotent demo data seeder for live OncoCircle AI (Cancer-Care 2.0) presentations.
 
-Run from project root:
-    .\\.venv\\Scripts\\python.exe scripts\\seed_demo.py
+Run inside Docker:
+    docker compose exec -T backend python scripts/seed_demo.py --reset
+Or from project root:
+    .\\.venv\\Scripts\\python.exe scripts\\seed_demo.py --reset
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import sys
 from datetime import timedelta
@@ -19,11 +22,14 @@ from backend.app.config import get_settings
 from backend.app.database.mongodb import MongoDatabaseManager
 from backend.app.models.conversation import Conversation
 from backend.app.models.medical.activity_log import ActivityLog
+from backend.app.models.medical.audit_log import PhiAuditLog
 from backend.app.models.medical.care_circle import CareCircle
 from backend.app.models.medical.help_request import HelpRequest
-from backend.app.models.medical.medication import Medication
+from backend.app.models.medical.medical_report import MedicalReport
+from backend.app.models.medical.medication import Medication, MedicationLog
 from backend.app.models.medical.symptom_log import SymptomLog
 from backend.app.models.medical.treatment_cycle import TreatmentCycle
+from backend.app.models.medical.triage_alert import TriageAlert
 from backend.app.models.message import Message
 from backend.app.models.user import User
 from backend.app.schemas.auth import RegisterRequest
@@ -76,7 +82,7 @@ async def get_or_register_user(
     return created
 
 
-async def seed_demo() -> None:
+async def seed_demo(*, reset: bool = False) -> None:
     settings = get_settings()
     db = MongoDatabaseManager()
     await db.connect(settings)
@@ -148,6 +154,23 @@ async def seed_demo() -> None:
 
         circle = await CareCircle.find_one(CareCircle.patient_id == maya.id)
         assert circle is not None
+
+        if reset:
+            # Wipe Maya's CareCircle history & alerts so demo restarts from a spotless baseline
+            await TriageAlert.find(TriageAlert.care_circle_id == circle.id).delete()
+            await MedicalReport.find(MedicalReport.care_circle_id == circle.id).delete()
+            await TreatmentCycle.find(TreatmentCycle.care_circle_id == circle.id).delete()
+            await Medication.find(Medication.care_circle_id == circle.id).delete()
+            await MedicationLog.find(MedicationLog.care_circle_id == circle.id).delete()
+            await SymptomLog.find(SymptomLog.care_circle_id == circle.id).delete()
+            await ActivityLog.find(ActivityLog.care_circle_id == circle.id).delete()
+            await HelpRequest.find(HelpRequest.care_circle_id == circle.id).delete()
+            await PhiAuditLog.find(PhiAuditLog.care_circle_id == circle.id).delete()
+            for conv_id in (circle.clinical_conversation_id, circle.family_conversation_id):
+                if conv_id is not None:
+                    await Message.find(Message.conversation_id == conv_id).delete()
+            circle.status_broadcast = None
+            await circle.save()
 
         # 3. Isolate Liam ONLY inside Maya's Family & Friends room (outside Clinical & Vault)
         if circle.family_conversation_id:
@@ -267,7 +290,7 @@ async def seed_demo() -> None:
                     str(circle.clinical_conversation_id),
                     dr_rao,
                     SendMessageRequest(
-                        content="Hi Maya & Mark — you are entering Day 10 (Nadir watch). Please keep hydrating and report any fever >= 38.0°C right away."
+                        content="Hi Maya & Mark — you are entering Day 10 (Nadir watch). Please keep hydrating and message here right away if chills or elevated temperature start."
                     ),
                 )
 
@@ -319,4 +342,7 @@ async def seed_demo() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(seed_demo())
+    parser = argparse.ArgumentParser(description="Seed or reset OncoCircle AI demo data.")
+    parser.add_argument("--reset", action="store_true", help="Clear Maya's Care Circle data and re-seed fresh")
+    cli_args = parser.parse_args()
+    asyncio.run(seed_demo(reset=cli_args.reset))
