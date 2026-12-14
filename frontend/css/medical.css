@@ -10,6 +10,8 @@
 }
 
 .top-floating-nav {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   max-width: 1280px;
   display: flex;
@@ -22,6 +24,43 @@
   border-radius: 18px;
   backdrop-filter: blur(20px) saturate(160%);
   box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm);
+}
+
+.top-floating-nav::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.2px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 255, 255, 0.14) 24%,
+    rgba(255, 255, 255, 0) 50%,
+    rgba(255, 255, 255, 0.14) 78%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.top-floating-nav > * {
+  position: relative;
+  z-index: 1;
+}
+
+[data-theme="dark"] .top-floating-nav::after {
+  background: linear-gradient(
+    180deg,
+    rgba(251, 238, 227, 0.28) 0%,
+    rgba(241, 185, 138, 0.08) 32%,
+    rgba(241, 185, 138, 0) 60%,
+    rgba(251, 238, 227, 0.18) 100%
+  );
 }
 
 .nav-brand-group {
@@ -212,6 +251,28 @@
   }
 }
 
+@keyframes ruleDraw {
+  from {
+    transform: scaleX(0);
+    opacity: 0.25;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes wordRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Full-Width Bento Canvas */
 .medical-hud-view {
   flex: 1;
@@ -232,6 +293,8 @@
 }
 
 .hud-topbar {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -241,7 +304,26 @@
   border-radius: 18px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
+  box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm);
+}
+
+.hud-topbar::after {
+  content: "";
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, var(--line) 18%, var(--line) 82%, transparent 100%);
+  transform-origin: left center;
+  animation: ruleDraw 680ms var(--ease-expo) both;
+  pointer-events: none;
+}
+
+.hud-topbar h2 {
+  font-family: "Inter Tight", "Inter", system-ui, sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.025em;
 }
 
 .hud-bento-grid {
@@ -273,7 +355,7 @@
   border: 1px solid var(--border);
   border-radius: 18px;
   padding: 18px 20px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -413,6 +495,12 @@
 
 .cycle-ring-wrap svg circle:nth-child(2) {
   transition: stroke-dashoffset 720ms var(--spring-ios);
+}
+
+.cycle-ring-wrap svg text {
+  font-family: "Inter Tight", "Inter", system-ui, sans-serif;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .vitals-grid {
@@ -688,8 +776,11 @@
 }
 
 .metric-chip-val {
-  font-size: 0.98rem;
-  font-weight: 700;
+  font-family: "Inter Tight", "Inter", system-ui, sans-serif;
+  font-size: 1.04rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .nadir-banner {
@@ -876,15 +967,15 @@ body.neuropathy-mode .chat-quick-bar {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 68% 55% at 14% 20%, rgba(13, 148, 136, 0.16), transparent 62%),
-    radial-gradient(ellipse 60% 52% at 88% 80%, rgba(56, 189, 248, 0.14), transparent 60%),
-    radial-gradient(ellipse 50% 40% at 50% 5%, rgba(99, 102, 241, 0.08), transparent 65%);
+    radial-gradient(ellipse 72% 58% at 14% 18%, rgba(227, 201, 236, 0.58), transparent 62%),
+    radial-gradient(ellipse 66% 54% at 86% 24%, rgba(111, 166, 232, 0.34), transparent 60%),
+    radial-gradient(ellipse 68% 58% at 62% 84%, rgba(143, 157, 224, 0.4), transparent 64%);
 }
 
 [data-theme="dark"] .aurai-ambient {
   background:
-    radial-gradient(ellipse 65% 55% at 15% 20%, rgba(20, 184, 166, 0.18), transparent 60%),
-    radial-gradient(ellipse 58% 50% at 86% 80%, rgba(14, 165, 233, 0.14), transparent 58%);
+    radial-gradient(ellipse 68% 56% at 18% 22%, rgba(241, 185, 138, 0.16), transparent 62%),
+    radial-gradient(ellipse 58% 50% at 86% 80%, rgba(190, 120, 74, 0.14), transparent 58%);
 }
 
 .aurai-shell {
@@ -906,6 +997,8 @@ body.neuropathy-mode .chat-quick-bar {
 }
 
 .aurai-top-pill {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -921,13 +1014,39 @@ body.neuropathy-mode .chat-quick-bar {
   color: var(--text-primary);
 }
 
+.vibrant-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+}
+
+.vibrant-dots i {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.72;
+}
+
+.vibrant-dots i:nth-child(2) {
+  opacity: 0.48;
+}
+
+.vibrant-dots i:nth-child(3) {
+  opacity: 0.92;
+}
+
 .aurai-headline {
   margin: 0;
+  font-family: "Inter Tight", "Inter", system-ui, sans-serif;
   font-size: clamp(2.1rem, 3.8vw, 3.3rem);
-  line-height: 1.08;
-  letter-spacing: -0.03em;
-  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.032em;
+  font-weight: 400;
   color: var(--text-primary);
+  animation: wordRise 640ms var(--ease-expo) both;
 }
 
 .aurai-headline em {
@@ -952,6 +1071,8 @@ body.neuropathy-mode .chat-quick-bar {
 }
 
 .aurai-chip {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -963,17 +1084,63 @@ body.neuropathy-mode .chat-quick-bar {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--text-secondary);
-  box-shadow: var(--shadow-sm);
+  box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm);
 }
 
 .aurai-glass-card {
+  position: relative;
+  overflow: hidden;
   max-width: 460px;
   justify-self: center;
   background: var(--bg-surface-alt);
+  border: 1px solid var(--border);
   backdrop-filter: blur(22px) saturate(160%);
   box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-lg);
   animation: bentoCardEnter 460ms var(--ease-expo) both;
   animation-delay: 70ms;
+}
+
+.aurai-top-pill::before,
+.aurai-chip::before,
+.aurai-glass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.3px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.5) 0%,
+    rgba(255, 255, 255, 0.16) 22%,
+    rgba(255, 255, 255, 0) 46%,
+    rgba(255, 255, 255, 0.14) 80%,
+    rgba(255, 255, 255, 0.42) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 0;
+}
+
+[data-theme="dark"] .aurai-top-pill::before,
+[data-theme="dark"] .aurai-chip::before,
+[data-theme="dark"] .aurai-glass-card::before {
+  background: linear-gradient(
+    180deg,
+    rgba(251, 238, 227, 0.28) 0%,
+    rgba(241, 185, 138, 0.08) 30%,
+    rgba(241, 185, 138, 0) 60%,
+    rgba(251, 238, 227, 0.18) 100%
+  );
+}
+
+.aurai-top-pill > *,
+.aurai-chip > *,
+.aurai-glass-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 .aurai-subpanel {
@@ -986,7 +1153,34 @@ body.neuropathy-mode .chat-quick-bar {
 
 .aurai-cta-btn {
   border-radius: 999px;
-  min-height: 44px;
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.aurai-cta-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 0.78rem;
+  line-height: 1;
+  transition: transform 220ms var(--ease-expo);
+}
+
+[data-theme="dark"] .aurai-cta-arrow {
+  background: rgba(29, 17, 10, 0.14);
+}
+
+.aurai-cta-btn:hover .aurai-cta-arrow {
+  transform: translate(1px, -1px);
 }
 
 @media (max-width: 900px) {
@@ -1014,9 +1208,11 @@ body.neuropathy-mode .chat-quick-bar {
 @media (prefers-reduced-motion: reduce) {
   .medical-hud-view,
   .hud-bento-grid > .hud-card,
+  .hud-topbar::after,
   .sos-live-banner,
   .chat-status-banner,
   .aurai-hero,
+  .aurai-headline,
   .aurai-glass-card,
   .voice-pill-btn.recording .voice-eq i,
   .spring-check-svg path {
@@ -1026,6 +1222,7 @@ body.neuropathy-mode .chat-quick-bar {
   .hud-card,
   .hud-card::before,
   .nav-pill-glider,
+  .aurai-cta-arrow,
   .quick-pill,
   .flag-chip,
   .med-row,

@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign In — OncoCircle AI</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/themes.css?v=20261214_2" />
-  <link rel="stylesheet" href="/css/style.css?v=20261214_2" />
-  <link rel="stylesheet" href="/css/medical.css?v=20261214_2" />
-  <link rel="stylesheet" href="/css/responsive.css?v=20261214_2" />
+  <link rel="stylesheet" href="/css/fonts.css?v=20261214_4" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261214_4" />
+  <link rel="stylesheet" href="/css/style.css?v=20261214_4" />
+  <link rel="stylesheet" href="/css/medical.css?v=20261214_4" />
+  <link rel="stylesheet" href="/css/responsive.css?v=20261214_4" />
 </head>
 <body class="auth-page aurai-auth-page">
   <div class="aurai-ambient" aria-hidden="true"></div>
@@ -18,6 +19,7 @@
       <div class="aurai-top-pill">
         <img src="/assets/logo.svg" alt="" width="24" height="24" style="border-radius:7px;" />
         <span>OncoCircle AI · Local-First Oncology Care</span>
+        <span class="vibrant-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       </div>
 
       <h1 class="aurai-headline">
@@ -70,7 +72,10 @@
           <label for="login-password">Password</label>
           <input id="login-password" class="input" type="password" autocomplete="current-password" required placeholder="Enter password" />
         </div>
-        <button type="submit" id="login-submit" class="btn btn-primary btn-full aurai-cta-btn">Sign In</button>
+        <button type="submit" id="login-submit" class="btn btn-primary btn-full aurai-cta-btn">
+          <span>Sign In</span>
+          <span class="aurai-cta-arrow" aria-hidden="true">&#8599;</span>
+        </button>
       </form>
 
       <form id="register-form" class="hidden">
@@ -83,7 +88,7 @@
           <input id="reg-display-name" class="input" type="text" required minlength="1" maxlength="64" placeholder="Your name shown in chats" />
         </div>
         <div class="form-group">
-          <label>Care Role</label>
+          <label for="reg-role">Care Role</label>
           <div class="role-selector" id="reg-role-selector">
             <button type="button" class="role-opt active" data-role="patient">Patient</button>
             <button type="button" class="role-opt" data-role="caregiver">Caregiver</button>
@@ -126,12 +131,15 @@
           <label for="reg-password">Password</label>
           <input id="reg-password" class="input" type="password" autocomplete="new-password" required minlength="6" maxlength="128" placeholder="At least 6 characters" />
         </div>
-        <button type="submit" id="register-submit" class="btn btn-primary btn-full aurai-cta-btn">Create Account</button>
+        <button type="submit" id="register-submit" class="btn btn-primary btn-full aurai-cta-btn">
+          <span>Create Account</span>
+          <span class="aurai-cta-arrow" aria-hidden="true">&#8599;</span>
+        </button>
       </form>
     </main>
   </div>
 
-  <script src="/js/api.js?v=20261214_2"></script>
-  <script src="/js/auth.js?v=20261214_2"></script>
+  <script src="/js/api.js?v=20261214_3"></script>
+  <script src="/js/auth.js?v=20261214_3"></script>
 </body>
 </html>

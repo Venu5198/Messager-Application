@@ -10,7 +10,7 @@ body {
   padding: 0;
   height: 100%;
   width: 100%;
-  font-family: "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", "Inter", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  font-family: "Inter", "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   background: var(--bg-app);
   color: var(--text-primary);
@@ -426,7 +426,7 @@ button {
   height: 44px;
   border-radius: 15px;
   background: var(--accent-gradient);
-  color: #fff;
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -435,7 +435,7 @@ button {
   letter-spacing: 0.02em;
   position: relative;
   flex-shrink: 0;
-  box-shadow: 0 3px 10px rgba(99, 102, 241, 0.22);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
 }
 
 .avatar-img {
@@ -509,7 +509,7 @@ button {
 
 .unread-badge {
   background: var(--accent-gradient);
-  color: #fff;
+  color: var(--text-on-accent);
   font-size: 0.72rem;
   font-weight: 700;
   min-width: 20px;
@@ -1707,7 +1707,7 @@ button {
 
 .toast.success {
   background: var(--accent-gradient);
-  color: #fff;
+  color: var(--text-on-accent);
 }
 
 .muted-state {
