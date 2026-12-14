@@ -321,4 +321,5 @@ Workflow: [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) runs automa
 
 1. **`quality-and-tests`:** Runs `node --check` on all `frontend/js/*.js`, `python -m compileall` across `backend/` + `scripts/`, and all `pytest` tests against an isolated `mongo:7` service container.
 2. **`docker-build-and-smoke`:** Validates `docker compose config -q`, builds both `Dockerfile` and `nginx/Dockerfile`, boots the full stack, and checks `/api/health` + `/login` on `:8000` (HTTP) and `:8443` (HTTPS).
-3. **`publish-ghcr` (on `main` push):** Builds and publishes `oncocircle-backend` and `oncocircle-https` container images to GitHub Container Registry (`ghcr.io`) using `GITHUB_TOKEN`.
+3. **`auto-pr` (on `feature/**` push):** Automatically opens a Pull Request targeting `main` once both test and Docker smoke jobs pass.
+4. **`publish-ghcr` (on `main` push):** Builds and publishes `oncocircle-backend` and `oncocircle-https` container images to GitHub Container Registry (`ghcr.io`) using `GITHUB_TOKEN`.
