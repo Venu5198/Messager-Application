@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>OncoCircle AI — Advancing Care Circles That Protect Every Day</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/css/fonts.css?v=20261214_5" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261214_5" />
+  <link rel="stylesheet" href="/css/welcome.css?v=20261214_6" />
+</head>
+<body class="welcome-body">
+  <main class="w-hero" id="welcome-hero">
+    <!-- 100% Local-First Atmospheric Cellular Backdrop -->
+    <div class="w-bg" aria-hidden="true">
+      <div class="w-orb w-orb-primary"></div>
+      <div class="w-orb w-orb-secondary"></div>
+      <svg class="w-cell-mesh" viewBox="0 0 1440 900" fill="none" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <radialGradient id="cellGlow" cx="72%" cy="46%" r="48%">
+            <stop offset="0%" stop-color="currentColor" stop-opacity="0.22" />
+            <stop offset="55%" stop-color="currentColor" stop-opacity="0.06" />
+            <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <circle cx="1040" cy="410" r="390" fill="url(#cellGlow)" />
+        <g stroke="currentColor" stroke-opacity="0.14" stroke-width="1.2">
+          <circle cx="1040" cy="410" r="190" />
+          <circle cx="1040" cy="410" r="285" stroke-dasharray="6 10" />
+          <circle cx="1040" cy="410" r="380" />
+        </g>
+      </svg>
+    </div>
+    <div class="w-shade" aria-hidden="true"></div>
+
+    <!-- Top Navigation -->
+    <a class="w-logo w-fade" href="/welcome" aria-label="OncoCircle AI Home">
+      <svg viewBox="0 0 34 34" fill="none" aria-hidden="true">
+        <circle cx="17" cy="17" r="15.5" stroke="currentColor" stroke-width="2" />
+        <path d="M3 17c4.7-6 9.3-6 14 0s9.3 6 14 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        <circle cx="17" cy="9" r="2.8" fill="var(--apricot)" />
+      </svg>
+      <span>OncoCircle AI</span>
+    </a>
+
+    <nav class="w-nav w-fade" aria-label="Welcome Navigation">
+      <button type="button" class="w-nav-link" data-drawer="triage">Triage Safety</button>
+      <button type="button" class="w-nav-link" data-drawer="rooms">Care Rooms</button>
+      <button type="button" class="w-nav-link" data-drawer="vault">ER &amp; Vault</button>
+      <button type="button" id="welcome-theme-btn" class="w-theme-btn" title="Switch Light / Dark Theme" aria-label="Switch Light or Dark Theme">☀️</button>
+      <a class="w-nav-signin" id="welcome-signin-link" href="/login">Sign In</a>
+      <button type="button" id="welcome-menu-btn" class="w-burger" aria-label="Explore Care Circle Modules" aria-expanded="false">
+        <i></i><i></i>
+      </button>
+    </nav>
+
+    <!-- Display Headline (Solvane 3-Line Stagger + Per-Word Rise) -->
+    <h1 class="w-head" aria-label="Advancing Care Circles That Protect Every Day.">
+      <span class="w-ln w-ln1"><span class="w-word accent"><span>Advancing</span></span></span>
+      <span class="w-ln w-ln2">
+        <span class="w-word"><span>Care</span></span><span class="w-sp"></span>
+        <span class="w-word"><span>Circles</span></span><span class="w-sp"></span>
+        <span class="w-word"><span>That</span></span>
+      </span>
+      <span class="w-ln w-ln3">
+        <span class="w-word"><span>Protect</span></span><span class="w-sp"></span>
+        <span class="w-word"><span>Every</span></span><span class="w-sp"></span>
+        <span class="w-word"><span>Day.</span></span>
+      </span>
+    </h1>
+
+    <!-- Inline Feature Pill Card -->
+    <a class="w-inline-card w-fade" href="/login?tab=register">
+      <span class="w-thumb w-thumb-pulse" aria-hidden="true">
+        <svg viewBox="0 0 108 76" fill="none">
+          <circle cx="54" cy="38" r="28" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.4" />
+          <path d="M16 38h20l7-15 11 30 9-20 6 5h23" stroke="var(--apricot)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
+      <p>1-Min Triage<br />&amp; Safety Engine</p>
+      <span class="w-sq" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
+      </span>
+    </a>
+
+    <div class="w-rule" aria-hidden="true"></div>
+
+    <!-- Bottom Row: Care Circle Visual, 2 Tabular Stats, Copy, Primary CTA -->
+    <div class="w-duo-card w-fade" aria-hidden="true">
+      <svg viewBox="0 0 160 160" fill="none">
+        <rect width="160" height="160" rx="12" fill="currentColor" fill-opacity="0.06" />
+        <circle cx="80" cy="80" r="56" stroke="currentColor" stroke-opacity="0.18" stroke-width="1.2" />
+        <circle cx="80" cy="52" r="14" fill="var(--apricot)" fill-opacity="0.92" />
+        <circle cx="52" cy="100" r="12" fill="currentColor" fill-opacity="0.82" />
+        <circle cx="108" cy="100" r="12" fill="currentColor" fill-opacity="0.6" />
+        <path d="M80 66 58 90M80 66l22 24M64 100h32" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
+    </div>
+
+    <div class="w-stat s1 w-fade">
+      <b>24/7</b>
+      <small>RED-FLAG WATCH</small>
+      <p>Fever &amp; symptom alerts<br />in real time.</p>
+      <a class="w-sq" href="/login?tab=register" aria-label="Start Triage Safety Watch">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
+      </a>
+    </div>
+
+    <span class="w-vsep w-fade" aria-hidden="true"></span>
+
+    <div class="w-stat s2 w-fade">
+      <b>3 Rooms</b>
+      <small>STRUCTURED CARE</small>
+      <p>Clinical, Family &amp;<br />Peer Buddy spaces.</p>
+      <a class="w-sq" href="/login?tab=register" aria-label="Explore Structured Care Rooms">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
+      </a>
+    </div>
+
+    <p class="w-copy w-fade">
+      <u>Local-first oncology messaging</u> uniting patients, caregivers, and clinicians without cloud tracking.
+    </p>
+
+    <a class="w-cta w-fade" id="welcome-primary-cta" href="/login">
+      <span id="welcome-cta-label">Enter Care Circle</span>
+      <span class="w-sq" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
+      </span>
+    </a>
+  </main>
+
+  <!-- Feature Overview Glass Sheet (opened from nav pills or burger button) -->
+  <div id="welcome-drawer" class="w-drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="w-drawer-title">
+    <div class="w-drawer-card">
+      <div class="w-drawer-head">
+        <div>
+          <span class="w-drawer-kicker">ONCOCIRCLE AI · LOCAL LAN CARE</span>
+          <h2 id="w-drawer-title">Built for calm, safe oncology coordination</h2>
+        </div>
+        <button type="button" id="w-drawer-close" class="w-drawer-close" aria-label="Close overview">✕</button>
+      </div>
+      <div class="w-drawer-grid">
+        <section class="w-drawer-item" data-topic="triage">
+          <strong>1-Min Red-Flag Triage &amp; Nadir Watch</strong>
+          <p>Deterministic safety rules catch fevers (&ge; 38.0&deg;C / 100.4&deg;F), chills, and chemo Day 7–14 nadir risk, escalating top SOS banners across connected devices.</p>
+        </section>
+        <section class="w-drawer-item" data-topic="rooms">
+          <strong>Clinical, Family &amp; Peer Care Rooms</strong>
+          <p>Keep doctors/caregivers in a focused Clinical Room, coordinate rides and meals in the Family Help Board, and support Caregiver Proxy posting when resting.</p>
+        </section>
+        <section class="w-drawer-item" data-topic="vault">
+          <strong>ER Wallet Card, Lab Vault &amp; OncoGuide AI</strong>
+          <p>Translate blood reports into plain English, generate 28-day visit summaries, access printable ER cards, and approve OncoGuide AI tools locally.</p>
+        </section>
+      </div>
+      <div class="w-drawer-actions">
+        <a href="/login?tab=register" class="w-cta w-cta-compact">
+          <span>Create Care Account</span>
+          <span class="w-sq" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 14 14 6M7 6h7v7" /></svg>
+          </span>
+        </a>
+        <a href="/login" class="w-drawer-secondary">Already registered? Sign In</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Curtain Loader -->
+  <div class="w-loader" id="welcome-loader" aria-hidden="true">
+    <svg viewBox="0 0 34 34" fill="none">
+      <circle cx="17" cy="17" r="15.5" stroke="currentColor" stroke-width="2" />
+      <path d="M3 17c4.7-6 9.3-6 14 0s9.3 6 14 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      <circle cx="17" cy="9" r="2.8" fill="var(--apricot)" />
+    </svg>
+    <span class="w-lw">OncoCircle AI</span>
+  </div>
+
+  <script src="/js/api.js?v=20261214_5"></script>
+  <script src="/js/welcome.js?v=20261214_5"></script>
+</body>
+</html>

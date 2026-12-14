@@ -23,6 +23,25 @@
   const registerForm = document.getElementById("register-form");
   const errorBanner = document.getElementById("auth-error");
 
+  function setActiveTab(target) {
+    tabs.forEach((t) => {
+      const active = t.dataset.tab === target;
+      t.classList.toggle("active", active);
+      t.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    loginForm.classList.toggle("hidden", target !== "login");
+    registerForm.classList.toggle("hidden", target !== "register");
+  }
+
+  function setBtnLabel(btn, text) {
+    const labelSpan = btn ? btn.querySelector("span:not(.aurai-cta-arrow)") : null;
+    if (labelSpan) {
+      labelSpan.textContent = text;
+    } else if (btn) {
+      btn.textContent = text;
+    }
+  }
+
   function showError(msg) {
     if (!msg) {
       errorBanner.classList.add("hidden");
@@ -33,17 +52,15 @@
     errorBanner.classList.remove("hidden");
   }
 
+  const initialTab = new URLSearchParams(window.location.search).get("tab");
+  if (initialTab === "register" || initialTab === "login") {
+    setActiveTab(initialTab);
+  }
+
   tabs.forEach((tab) => {
     tab.addEventListener("click", () => {
       showError("");
-      const target = tab.dataset.tab;
-      tabs.forEach((t) => {
-        const active = t.dataset.tab === target;
-        t.classList.toggle("active", active);
-        t.setAttribute("aria-selected", active ? "true" : "false");
-      });
-      loginForm.classList.toggle("hidden", target !== "login");
-      registerForm.classList.toggle("hidden", target !== "register");
+      setActiveTab(tab.dataset.tab);
     });
   });
 
@@ -52,7 +69,7 @@
     showError("");
     const btn = document.getElementById("login-submit");
     btn.disabled = true;
-    btn.textContent = "Signing in...";
+    setBtnLabel(btn, "Signing in...");
     try {
       const res = await api.post(
         "/api/auth/login",
@@ -68,7 +85,7 @@
       showError(err.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Sign In";
+      setBtnLabel(btn, "Sign In");
     }
   });
 
@@ -90,7 +107,7 @@
     showError("");
     const btn = document.getElementById("register-submit");
     btn.disabled = true;
-    btn.textContent = "Creating account...";
+    setBtnLabel(btn, "Creating account...");
     const selectedRole = roleInput ? roleInput.value : "patient";
     const specEl = document.getElementById("reg-specialty");
     try {
@@ -132,7 +149,7 @@
       showError(err.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = "Create Account";
+      setBtnLabel(btn, "Create Account");
     }
   });
 })();

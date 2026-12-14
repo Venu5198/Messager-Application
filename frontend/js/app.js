@@ -274,7 +274,7 @@
         const me = await api.get("/api/auth/me", { skipAuthRedirect: true });
         chat.setCurrentUser(me);
       } catch (_) {
-        window.location.href = "/login";
+        window.location.href = "/welcome";
         return;
       }
     }

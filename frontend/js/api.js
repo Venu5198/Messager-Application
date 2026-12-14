@@ -150,7 +150,7 @@ window.LanApp = window.LanApp || {};
 
     if (res.status === 401 && !options.skipAuthRedirect) {
       setToken(null);
-      if (!window.location.pathname.startsWith("/login")) {
+      if (!window.location.pathname.startsWith("/login") && !window.location.pathname.startsWith("/welcome")) {
         window.location.href = "/login";
       }
     }

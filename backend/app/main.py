@@ -167,7 +167,7 @@ def create_app() -> FastAPI:
     async def no_stale_static_cache(request, call_next):
         response = await call_next(request)
         p = request.url.path
-        if p in ("/", "/login", "/login.html") or p.startswith(("/css/", "/js/")):
+        if p in ("/", "/login", "/login.html", "/welcome", "/welcome.html") or p.startswith(("/css/", "/js/")):
             response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
             response.headers["Pragma"] = "no-cache"
         return response
@@ -218,6 +218,11 @@ def create_app() -> FastAPI:
         @app.get("/login.html", include_in_schema=False)
         async def serve_login() -> FileResponse:
             return FileResponse(str(frontend_dir / "login.html"))
+
+        @app.get("/welcome", include_in_schema=False)
+        @app.get("/welcome.html", include_in_schema=False)
+        async def serve_welcome() -> FileResponse:
+            return FileResponse(str(frontend_dir / "welcome.html"))
 
     return app
 

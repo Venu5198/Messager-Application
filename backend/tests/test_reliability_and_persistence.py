@@ -97,6 +97,7 @@ def test_upload_size_limit_and_health_and_frontend(client: TestClient, monkeypat
     assert health.json()["mongodb"] == "connected"
     assert client.get("/").status_code == 200
     assert client.get("/login").status_code == 200
+    assert client.get("/welcome").status_code == 200
 
     alice = register_user(client, "alice", "Alice")
     a_hdr = auth_headers(alice["access_token"])

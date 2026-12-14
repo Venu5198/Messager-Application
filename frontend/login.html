@@ -53,7 +53,8 @@
           <h2 id="auth-heading" style="margin:0;font-size:1.28rem;letter-spacing:-0.02em;">OncoCircle AI</h2>
           <p class="auth-subtitle">Sign in or join your Care Circle</p>
         </div>
-        <button type="button" id="theme-toggle-btn" class="icon-btn" style="margin-left:auto" title="Toggle theme" aria-label="Toggle theme">🌙</button>
+        <a href="/welcome" style="margin-left:auto;font-size:0.76rem;font-weight:600;color:var(--accent);padding:5px 9px;border-radius:999px;border:1px solid var(--border);background:var(--bg-surface);white-space:nowrap;" title="Back to Welcome Page">&larr; Welcome</a>
+        <button type="button" id="theme-toggle-btn" class="icon-btn" title="Toggle theme" aria-label="Toggle theme">🌙</button>
       </div>
 
       <div class="auth-tabs" role="tablist">
@@ -88,8 +89,8 @@
           <input id="reg-display-name" class="input" type="text" required minlength="1" maxlength="64" placeholder="Your name shown in chats" />
         </div>
         <div class="form-group">
-          <label for="reg-role">Care Role</label>
-          <div class="role-selector" id="reg-role-selector">
+          <span id="reg-role-label" style="display:block;font-size:0.84rem;font-weight:600;margin-bottom:6px;color:var(--text-secondary);">Care Role</span>
+          <div class="role-selector" id="reg-role-selector" aria-labelledby="reg-role-label">
             <button type="button" class="role-opt active" data-role="patient">Patient</button>
             <button type="button" class="role-opt" data-role="caregiver">Caregiver</button>
             <button type="button" class="role-opt" data-role="clinician">Clinician</button>
