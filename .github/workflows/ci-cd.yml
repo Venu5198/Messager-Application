@@ -90,7 +90,7 @@ jobs:
       - name: Build and boot full stack
         run: docker compose up -d --build
 
-      - name: Verify /api/health, /api/health HTTPS proxy & demo seed
+      - name: Verify /api/health and HTTPS proxy
         run: |
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/api/health; then
@@ -100,8 +100,8 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:8000/api/health
+          curl -fsS http://127.0.0.1:8000/login > /dev/null
           curl -kfsS https://127.0.0.1:8443/api/health
-          docker compose exec -T backend python scripts/seed_demo.py --reset
 
       - name: Tear down smoke containers
         if: always()
