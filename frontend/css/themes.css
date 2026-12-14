@@ -1,6 +1,7 @@
 :root {
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-drawer: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-drawer: cubic-bezier(0.16, 1, 0.3, 1);
   --spring-ios: cubic-bezier(0.22, 1, 0.36, 1);
   --spring-bounce: cubic-bezier(0.2, 1.16, 0.36, 1);
 
@@ -14,9 +15,11 @@
 
 :root,
 [data-theme="light"] {
-  --bg-app: #f5f7f9;
+  --bg-app: #f3f7f9;
   --bg-surface: #ffffff;
-  --bg-surface-alt: rgba(255, 255, 255, 0.88);
+  --bg-surface-alt: rgba(255, 255, 255, 0.78);
+  --spotlight-glow: rgba(13, 148, 136, 0.08);
+  --glass-rim: rgba(255, 255, 255, 0.85);
   --bg-chat: #f8fafc;
   --bg-chat-pattern: rgba(15, 23, 42, 0.035);
   --bg-hover: #f1f5f9;
@@ -52,9 +55,11 @@
 }
 
 [data-theme="dark"] {
-  --bg-app: #0b0f14;
+  --bg-app: #090e13;
   --bg-surface: #11171f;
-  --bg-surface-alt: rgba(17, 23, 31, 0.86);
+  --bg-surface-alt: rgba(17, 23, 31, 0.78);
+  --spotlight-glow: rgba(20, 184, 166, 0.13);
+  --glass-rim: rgba(255, 255, 255, 0.09);
   --bg-chat: #0d1218;
   --bg-chat-pattern: rgba(255, 255, 255, 0.03);
   --bg-hover: #18212c;

@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OncoCircle AI — Cancer Care &amp; Clinical Messenger</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/themes.css?v=20261213_5" />
-  <link rel="stylesheet" href="/css/style.css?v=20261213_5" />
-  <link rel="stylesheet" href="/css/medical.css?v=20261213_5" />
-  <link rel="stylesheet" href="/css/responsive.css?v=20261213_5" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261214_2" />
+  <link rel="stylesheet" href="/css/style.css?v=20261214_2" />
+  <link rel="stylesheet" href="/css/medical.css?v=20261214_2" />
+  <link rel="stylesheet" href="/css/responsive.css?v=20261214_2" />
 </head>
 <body>
   <div id="app-shell" class="app-shell hud-mode">
@@ -32,7 +32,8 @@
           </button>
         </div>
 
-        <nav class="nav-segmented" aria-label="Workspace mode">
+        <nav class="nav-segmented" id="nav-segmented" aria-label="Workspace mode">
+          <span id="nav-pill-glider" class="nav-pill-glider" aria-hidden="true"></span>
           <button type="button" id="mode-hud-btn" class="mode-btn active">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
             Today &amp; Activity
@@ -162,7 +163,10 @@
           <button type="button" id="ql-water-btn" class="quick-pill">+250ml Water</button>
           <button type="button" id="ql-med-btn" class="quick-pill">+ Took Med</button>
           <button type="button" id="ql-pain-btn" class="quick-pill">+ Pain 1-10</button>
-          <button type="button" id="ql-dictate-btn" class="quick-pill" title="Hands-free Voice-to-Text dictation">Dictate</button>
+          <button type="button" id="ql-dictate-btn" class="quick-pill voice-pill-btn" title="Hands-free Voice-to-Text dictation">
+            <span class="voice-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="voice-pill-label">Dictate</span>
+          </button>
           <label id="ql-proxy-wrap" class="quick-pill hidden" style="cursor:pointer;">
             <input id="ql-proxy-toggle" type="checkbox" style="margin-right:5px;" /> Post on behalf of patient
           </label>
@@ -240,17 +244,17 @@
     </div>
   </div>
 
-  <script src="/js/api.js?v=20261213_5"></script>
-  <script src="/js/notifications.js?v=20261213_5"></script>
-  <script src="/js/websocket.js?v=20261213_5"></script>
-  <script src="/js/attachments.js?v=20261213_5"></script>
-  <script src="/js/voice.js?v=20261213_5"></script>
-  <script src="/js/emoji-picker.js?v=20261213_5"></script>
-  <script src="/js/webrtc.js?v=20261213_5"></script>
-  <script src="/js/message-actions.js?v=20261213_5"></script>
-  <script src="/js/chat.js?v=20261213_5"></script>
-  <script src="/js/agent.js?v=20261213_5"></script>
-  <script src="/js/medical.js?v=20261213_5"></script>
-  <script src="/js/app.js?v=20261213_5"></script>
+  <script src="/js/api.js?v=20261214_2"></script>
+  <script src="/js/notifications.js?v=20261214_2"></script>
+  <script src="/js/websocket.js?v=20261214_2"></script>
+  <script src="/js/attachments.js?v=20261214_2"></script>
+  <script src="/js/voice.js?v=20261214_2"></script>
+  <script src="/js/emoji-picker.js?v=20261214_2"></script>
+  <script src="/js/webrtc.js?v=20261214_2"></script>
+  <script src="/js/message-actions.js?v=20261214_2"></script>
+  <script src="/js/chat.js?v=20261214_2"></script>
+  <script src="/js/agent.js?v=20261214_2"></script>
+  <script src="/js/medical.js?v=20261214_2"></script>
+  <script src="/js/app.js?v=20261214_2"></script>
 </body>
 </html>

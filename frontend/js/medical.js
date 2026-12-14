@@ -24,6 +24,27 @@ window.LanApp = window.LanApp || {};
     return circles.find((c) => c.id === activeCircleId) || circles[0] || null;
   }
 
+  const BIOMARKER_TIPS = {
+    WBC: "White blood cells fight infection. Low WBC means extra caution around crowds & fevers.",
+    ANC: "Neutrophils protect against bacterial infection. Below 1.5 requires close fever monitoring.",
+    Hemoglobin: "Oxygen-carrying protein in red blood cells. Low levels can cause fatigue or shortness of breath.",
+    Platelets: "Help blood clot. Low platelets mean watch for unusual bruising or bleeding.",
+    Creatinine: "Kidney function marker monitored to keep infusion dosing safe.",
+  };
+
+  const SPRING_CHECK_SVG =
+    '<svg class="spring-check-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+
+  function updatePillGlider() {
+    const nav = document.getElementById("nav-segmented");
+    const glider = document.getElementById("nav-pill-glider");
+    const activeBtn = nav ? nav.querySelector(".mode-btn.active") : null;
+    if (!nav || !glider || !activeBtn || !activeBtn.offsetWidth) return;
+    nav.classList.add("has-glider");
+    glider.style.width = `${activeBtn.offsetWidth}px`;
+    glider.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
+  }
+
   function setMode(mode) {
     activeSpace = mode === "chat" ? "chat" : mode === "vault" ? "vault" : "today";
     const hudEl = document.getElementById("medical-hud-view");
@@ -39,6 +60,7 @@ window.LanApp = window.LanApp || {};
     if (chatBtn) chatBtn.classList.toggle("active", activeSpace === "chat");
     if (vaultBtn) vaultBtn.classList.toggle("active", activeSpace === "vault");
     if (shell) shell.classList.toggle("hud-mode", isHud);
+    requestAnimationFrame(updatePillGlider);
 
     if (isHud) {
       if (hudEl) hudEl.classList.remove("hidden");
@@ -277,7 +299,7 @@ window.LanApp = window.LanApp || {};
                 <strong>${esc(m.name)}</strong> <span style="font-size:0.8rem;color:var(--text-secondary);">${esc(m.dosage)}</span>
                 ${m.is_critical ? `<span class="triage-badge amber" style="margin-left:4px;">Critical</span>` : ""}
               </div>
-              <span class="triage-badge ${m.taken_today ? "green" : "amber"}">${m.taken_today ? "Taken" : "Pending"}</span>
+              <span class="triage-badge ${m.taken_today ? "green" : "amber"}">${m.taken_today ? `${SPRING_CHECK_SVG} Taken` : "Pending"}</span>
             </div>
             <div style="font-size:0.76rem;color:var(--text-muted);">Times: ${esc((m.schedule_times || []).join(", "))}${m.instructions ? ` · ${esc(m.instructions)}` : ""}</div>
             <div style="display:flex;gap:6px;margin-top:2px;">
@@ -396,7 +418,10 @@ window.LanApp = window.LanApp || {};
               <div><strong>${esc(r.title)}</strong> <span class="role-pill" style="margin-left:6px;">${esc(r.category)}</span></div>
               <button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download</button>
             </div>
-            ${r.biomarkers && r.biomarkers.length ? `<div class="biomarker-grid">${r.biomarkers.map((b) => `<span class="biomarker-pill ${esc(b.flag)}">${esc(b.name)}: ${b.value} ${esc(b.unit)} (${esc(b.flag)})</span>`).join("")}</div>` : ""}
+            ${r.biomarkers && r.biomarkers.length ? `<div class="biomarker-grid">${r.biomarkers.map((b) => {
+              const tip = BIOMARKER_TIPS[b.name] || "Lab marker extracted from report. Confirm ranges with your oncologist.";
+              return `<span class="biomarker-pill ${esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${esc(b.name)}: ${b.value} ${esc(b.unit)} (${esc(b.flag)})</span>`;
+            }).join("")}</div>` : ""}
             ${r.ai_plain_summary ? `<div style="font-size:0.82rem;color:var(--text-secondary);line-height:1.45;">${esc(r.ai_plain_summary).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</div>` : ""}
             ${r.doctor_questions && r.doctor_questions.length ? `<details style="font-size:0.78rem;"><summary style="cursor:pointer;color:var(--accent);font-weight:600;">Smart Oncologist Questions (${r.doctor_questions.length})</summary><ul style="margin:6px 0 0;padding-left:18px;">${r.doctor_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></details>` : ""}
             <div class="clinical-disclaimer">${esc(r.disclaimer)}</div>
@@ -1157,6 +1182,7 @@ window.LanApp = window.LanApp || {};
 
   function toggleVoiceDictation() {
     const btn = document.getElementById("ql-dictate-btn");
+    const labelEl = btn?.querySelector(".voice-pill-label") || btn;
     const input = document.getElementById("message-input");
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Rec) {
@@ -1167,14 +1193,14 @@ window.LanApp = window.LanApp || {};
       speechRec.stop();
       speechRec = null;
       btn?.classList.remove("recording");
-      if (btn) btn.textContent = "Dictate";
+      if (labelEl) labelEl.textContent = "Dictate";
       return;
     }
     speechRec = new Rec();
     speechRec.lang = "en-US";
     speechRec.interimResults = false;
     btn?.classList.add("recording");
-    if (btn) btn.textContent = "Listening...";
+    if (labelEl) labelEl.textContent = "Listening...";
     speechRec.onresult = (e) => {
       const transcript = e.results?.[0]?.[0]?.transcript || "";
       if (input && transcript) {
@@ -1185,12 +1211,12 @@ window.LanApp = window.LanApp || {};
     speechRec.onend = () => {
       speechRec = null;
       btn?.classList.remove("recording");
-      if (btn) btn.textContent = "Dictate";
+      if (labelEl) labelEl.textContent = "Dictate";
     };
     speechRec.onerror = () => {
       speechRec = null;
       btn?.classList.remove("recording");
-      if (btn) btn.textContent = "Dictate";
+      if (labelEl) labelEl.textContent = "Dictate";
     };
     speechRec.start();
   }
@@ -1233,7 +1259,24 @@ window.LanApp = window.LanApp || {};
     });
   }
 
+  function bindSpotlightCards() {
+    const hudEl = document.getElementById("medical-hud-view");
+    if (!hudEl || hudEl.dataset.spotlightBound) return;
+    hudEl.dataset.spotlightBound = "1";
+    hudEl.addEventListener("pointermove", (e) => {
+      const card = e.target.closest(".hud-card");
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty("--spot-x", `${e.clientX - rect.left}px`);
+      card.style.setProperty("--spot-y", `${e.clientY - rect.top}px`);
+    });
+  }
+
   function bindStaticControls() {
+    bindSpotlightCards();
+    requestAnimationFrame(updatePillGlider);
+    setTimeout(updatePillGlider, 120);
+    window.addEventListener("resize", () => requestAnimationFrame(updatePillGlider));
     document.getElementById("mode-hud-btn")?.addEventListener("click", () => setMode("today"));
     document.getElementById("mode-chat-btn")?.addEventListener("click", () => setMode("chat"));
     document.getElementById("mode-vault-btn")?.addEventListener("click", () => setMode("vault"));
@@ -1254,6 +1297,7 @@ window.LanApp = window.LanApp || {};
       const on = document.body.classList.toggle("neuropathy-mode");
       localStorage.setItem("oncocircle_neuropathy", on ? "true" : "false");
       neuroBtn.classList.toggle("btn-primary", on);
+      requestAnimationFrame(updatePillGlider);
       ns.notify.toast(on ? "Big-Tap Neuropathy Mode enabled" : "Standard sizing restored", "info");
     });
 

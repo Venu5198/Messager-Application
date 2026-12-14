@@ -19,9 +19,9 @@
   padding: 6px 10px;
   background: var(--bg-surface-alt);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  backdrop-filter: blur(18px);
-  box-shadow: var(--shadow-sm);
+  border-radius: 18px;
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm);
 }
 
 .nav-brand-group {
@@ -53,6 +53,7 @@
 }
 
 .nav-segmented {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -62,7 +63,27 @@
   border-radius: 999px;
 }
 
+.nav-pill-glider {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm);
+  transition: transform 340ms var(--ease-expo), width 340ms var(--ease-expo), opacity 180ms ease;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+}
+
+.nav-segmented.has-glider .nav-pill-glider {
+  opacity: 1;
+}
+
 .mode-btn {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -76,7 +97,7 @@
   letter-spacing: -0.01em;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 200ms var(--spring-ios), color 200ms ease, box-shadow 200ms ease, transform 180ms var(--spring-ios);
+  transition: background-color 220ms var(--ease-expo), color 220ms ease, box-shadow 220ms ease, transform 180ms var(--spring-ios);
 }
 
 .mode-btn:hover {
@@ -87,6 +108,11 @@
   background: var(--bg-surface);
   color: var(--text-primary);
   box-shadow: var(--shadow-sm);
+}
+
+.nav-segmented.has-glider .mode-btn.active {
+  background: transparent;
+  box-shadow: none;
 }
 
 .nav-actions {
@@ -241,6 +267,8 @@
 }
 
 .hud-card {
+  position: relative;
+  overflow: hidden;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -249,7 +277,27 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  transition: transform 260ms var(--spring-ios), border-color 220ms ease, box-shadow 260ms var(--spring-ios);
+  transition: transform 280ms var(--ease-expo), border-color 220ms ease, box-shadow 280ms var(--ease-expo);
+}
+
+.hud-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(360px circle at var(--spot-x, 50%) var(--spot-y, 50%), var(--spotlight-glow), transparent 68%);
+  opacity: 0;
+  transition: opacity 260ms ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hud-card:hover::before {
+  opacity: 1;
+}
+
+.hud-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 .hud-bento-grid > .hud-card {
@@ -685,6 +733,11 @@ body.neuropathy-mode .slider-row input[type="range"] {
   height: 34px;
 }
 
+body.neuropathy-mode .chat-quick-bar {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
 @media (max-width: 1120px) {
   .bento-span-4,
   .bento-span-5,
@@ -707,17 +760,272 @@ body.neuropathy-mode .slider-row input[type="range"] {
   .vitals-grid {
     grid-template-columns: 1fr 1fr;
   }
+  body.neuropathy-mode .nav-pill-glider {
+    display: none;
+  }
+  body.neuropathy-mode .nav-segmented.has-glider .mode-btn.active {
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+/* React Bits Calm Clinical Micro-Interactions: VoicePill, SpringCheck, WarmTooltip */
+.voice-eq {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.voice-eq i {
+  display: block;
+  width: 2.5px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.72;
+  transition: height 180ms ease;
+}
+
+.voice-eq i:nth-child(1) { height: 5px; }
+.voice-eq i:nth-child(2) { height: 11px; }
+.voice-eq i:nth-child(3) { height: 8px; }
+.voice-eq i:nth-child(4) { height: 5px; }
+
+.voice-pill-btn.recording .voice-eq i {
+  opacity: 1;
+  animation: voiceEqPulse 720ms var(--ease-expo) infinite alternate;
+}
+
+.voice-pill-btn.recording .voice-eq i:nth-child(2) { animation-delay: 120ms; }
+.voice-pill-btn.recording .voice-eq i:nth-child(3) { animation-delay: 240ms; }
+.voice-pill-btn.recording .voice-eq i:nth-child(4) { animation-delay: 80ms; }
+
+@keyframes voiceEqPulse {
+  from { height: 4px; }
+  to { height: 13px; }
+}
+
+.spring-check-svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.spring-check-svg path {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 0;
+  animation: springCheckDraw 380ms var(--ease-expo) both;
+}
+
+@keyframes springCheckDraw {
+  from {
+    stroke-dashoffset: 22;
+    transform: scale(0.8);
+  }
+  to {
+    stroke-dashoffset: 0;
+    transform: scale(1);
+  }
+}
+
+[data-warm-tip] {
+  position: relative;
+  cursor: help;
+}
+
+[data-warm-tip]::after {
+  content: attr(data-warm-tip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  transform: translate(0, 4px);
+  width: max-content;
+  max-width: 240px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--text-primary);
+  color: var(--bg-surface);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 70;
+  transition: opacity 180ms var(--ease-expo), transform 180ms var(--ease-expo);
+}
+
+[data-warm-tip]:hover::after,
+[data-warm-tip]:focus-visible::after {
+  opacity: 1;
+  transform: translate(0, 0);
+}
+
+/* MotionSites Aurai Calm Atmospheric Auth Layout */
+.aurai-auth-page {
+  position: relative;
+  padding: 28px 20px;
+  background: var(--bg-app);
+}
+
+.aurai-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 68% 55% at 14% 20%, rgba(13, 148, 136, 0.16), transparent 62%),
+    radial-gradient(ellipse 60% 52% at 88% 80%, rgba(56, 189, 248, 0.14), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 50% 5%, rgba(99, 102, 241, 0.08), transparent 65%);
+}
+
+[data-theme="dark"] .aurai-ambient {
+  background:
+    radial-gradient(ellipse 65% 55% at 15% 20%, rgba(20, 184, 166, 0.18), transparent 60%),
+    radial-gradient(ellipse 58% 50% at 86% 80%, rgba(14, 165, 233, 0.14), transparent 58%);
+}
+
+.aurai-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1060px;
+  display: grid;
+  grid-template-columns: 1.06fr 0.94fr;
+  gap: 40px;
+  align-items: center;
+}
+
+.aurai-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  animation: fadeInScale 460ms var(--ease-expo) both;
+}
+
+.aurai-top-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  padding: 7px 14px 7px 9px;
+  border-radius: 999px;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.aurai-headline {
+  margin: 0;
+  font-size: clamp(2.1rem, 3.8vw, 3.3rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.aurai-headline em {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--accent);
+}
+
+.aurai-subcopy {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  max-width: 490px;
+}
+
+.aurai-feature-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.aurai-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-sm);
+}
+
+.aurai-glass-card {
+  max-width: 460px;
+  justify-self: center;
+  background: var(--bg-surface-alt);
+  backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-lg);
+  animation: bentoCardEnter 460ms var(--ease-expo) both;
+  animation-delay: 70ms;
+}
+
+.aurai-subpanel {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 11px 12px;
+  margin-bottom: 14px;
+  background: var(--bg-chat);
+}
+
+.aurai-cta-btn {
+  border-radius: 999px;
+  min-height: 44px;
+}
+
+@media (max-width: 900px) {
+  .aurai-shell {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    max-width: 480px;
+  }
+  .aurai-hero {
+    gap: 12px;
+    text-align: left;
+  }
+  .aurai-headline {
+    font-size: 1.85rem;
+  }
+  .aurai-subcopy {
+    font-size: 0.9rem;
+  }
+  .aurai-glass-card {
+    max-width: 100%;
+    padding: 22px 18px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .medical-hud-view,
   .hud-bento-grid > .hud-card,
   .sos-live-banner,
-  .chat-status-banner {
+  .chat-status-banner,
+  .aurai-hero,
+  .aurai-glass-card,
+  .voice-pill-btn.recording .voice-eq i,
+  .spring-check-svg path {
     animation: none !important;
   }
   .cycle-ring-wrap svg circle:nth-child(2),
   .hud-card,
+  .hud-card::before,
+  .nav-pill-glider,
   .quick-pill,
   .flag-chip,
   .med-row,
@@ -725,7 +1033,8 @@ body.neuropathy-mode .slider-row input[type="range"] {
   .report-card,
   .metric-chip,
   .mode-btn,
-  .sos-btn {
+  .sos-btn,
+  [data-warm-tip]::after {
     transition: none !important;
   }
 }
