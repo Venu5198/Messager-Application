@@ -95,7 +95,7 @@ window.LanApp = window.LanApp || {};
 
     if (filtered.length === 0) {
       listEl.innerHTML = `<div class="muted-state">${
-        conversations.length === 0 ? "No conversations yet. Click ＋ to start chatting." : "No matching conversations."
+        conversations.length === 0 ? "No Care Rooms linked yet — invite your care team or match with a Peer Buddy." : "No matching Care Rooms."
       }</div>`;
       return;
     }

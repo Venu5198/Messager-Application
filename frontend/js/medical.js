@@ -260,7 +260,6 @@ window.LanApp = window.LanApp || {};
             <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">Four calm steps that take under 5 minutes and make daily safety &amp; ER visits effortless.</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <button type="button" class="copy-ai-btn" data-copy-ai="onboarding">✨ Ask AI ▾</button>
             <button type="button" id="onboard-dismiss-btn" class="btn btn-secondary" style="min-height:28px;padding:3px 9px;font-size:0.74rem;">Hide</button>
           </div>
         </div>
@@ -866,10 +865,7 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-4">
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>Daily Activity &amp; Hydration</h3>
-              <div style="display:flex;gap:4px;align-items:center;">
-                <button type="button" class="copy-ai-btn" data-copy-ai="activity">✨ Ask AI ▾</button>
-                <button type="button" id="hud-log-act-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Activity</button>
-              </div>
+              <button type="button" id="hud-log-act-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Activity</button>
             </div>
             ${renderHydrationRing(sum)}
             <div class="activity-metrics-grid">
@@ -883,10 +879,7 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-4">
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Cycle &amp; Immunity Watch</h3>
-              <div style="display:flex;gap:4px;align-items:center;">
-                <button type="button" class="copy-ai-btn" data-copy-ai="cycle">✨ Ask AI ▾</button>
-                <button type="button" id="hud-add-cycle-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Cycle</button>
-              </div>
+              <button type="button" id="hud-add-cycle-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Cycle</button>
             </div>
             ${renderCycleRing(activeCycle, sum?.cycle_phase)}
           </article>
@@ -1006,10 +999,7 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card bento-span-12">
             <div class="hud-card-header">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>Upcoming Appointments &amp; Infusions</h3>
-              <div style="display:flex;gap:4px;align-items:center;">
-                <button type="button" class="copy-ai-btn" data-copy-ai="appointments">✨ Ask AI ▾</button>
-                <button type="button" id="hud-add-appt-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Appointment</button>
-              </div>
+              <button type="button" id="hud-add-appt-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Appointment</button>
             </div>
             ${apptsHtml}
           </article>
@@ -1966,6 +1956,13 @@ window.LanApp = window.LanApp || {};
       const isCg = c && (c.caregivers || []).some((g) => g.id === me.id);
       proxyWrap.classList.toggle("hidden", !isCg);
     }
+    const role = me?.role || "patient";
+    const quickBar = document.getElementById("chat-quick-bar");
+    if (quickBar) quickBar.classList.toggle("hidden", role === "clinician" || role === "family" || role === "hospital_admin");
+    const statusEditBtn = document.getElementById("chat-status-edit-btn");
+    if (statusEditBtn) statusEditBtn.classList.toggle("hidden", role !== "patient" && role !== "caregiver");
+    const helpBtn = document.getElementById("chat-help-btn");
+    if (helpBtn) helpBtn.classList.toggle("hidden", role === "clinician" || role === "hospital_admin" || role === "family");
   }
 
   function getProxyPatientId() {

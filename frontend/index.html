@@ -65,9 +65,7 @@
         <div class="nav-actions">
           <button type="button" id="easy-read-toggle-btn" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.77rem;" title="Easy-Read Larger Text &amp; Spacing">A+</button>
           <button type="button" id="neuropathy-toggle-btn" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.77rem;" title="Low-Fatigue / Neuropathy Big Tap Mode">Big Tap</button>
-          <button type="button" id="starred-btn" class="icon-btn nav-icon-labeled" title="Starred messages" aria-label="Starred messages">★<span class="nav-btn-lbl"> Starred</span></button>
           <button type="button" id="global-search-btn" class="icon-btn nav-icon-labeled" title="Search messages" aria-label="Search messages">🔍<span class="nav-btn-lbl"> Search</span></button>
-          <button type="button" id="new-chat-btn" class="icon-btn nav-icon-labeled" title="New conversation" aria-label="New conversation">＋<span class="nav-btn-lbl"> New</span></button>
           <button type="button" id="sos-trigger-btn" class="sos-btn" title="Emergency Oncology SOS">SOS</button>
         </div>
       </header>
@@ -104,11 +102,10 @@
         <div id="empty-chat" class="empty-chat hidden">
           <div class="empty-hero-card">
             <img src="/assets/logo.svg" alt="" width="64" height="64" style="border-radius:16px;" />
-            <h2>OncoCircle AI</h2>
-            <p>Calm, privacy-first oncology care circle messaging, daily symptom triage, medication tracking, and OncoGuide AI.</p>
+            <h2>OncoCircle Care Rooms</h2>
+            <p>Select a Care Room from the sidebar to message your oncology care team, family support circle, or matched peer buddy.</p>
             <div class="empty-actions">
-              <button type="button" id="empty-new-chat-btn" class="btn btn-primary">Start Care Chat</button>
-              <button type="button" id="empty-ai-btn" class="btn btn-secondary">Ask OncoGuide AI</button>
+              <button type="button" id="empty-ai-btn" class="btn btn-primary">Ask OncoGuide AI</button>
             </div>
           </div>
         </div>
@@ -130,7 +127,6 @@
             <button type="button" id="call-video-btn" class="icon-btn hidden" title="Video call (Encrypted P2P)" aria-label="Video call">📹</button>
             <button type="button" id="chat-search-btn" class="icon-btn" title="Search in chat" aria-label="Search in chat">🔍</button>
             <button type="button" id="chat-pinned-btn" class="icon-btn" title="Pinned messages" aria-label="Pinned messages">📌</button>
-            <button type="button" id="chat-unread-btn" class="icon-btn" title="Mark as unread" aria-label="Mark as unread">●</button>
             <button type="button" id="chat-info-btn" class="icon-btn" title="Conversation info &amp; settings" aria-label="Conversation info">ℹ</button>
           </div>
         </header>
@@ -165,10 +161,6 @@
 
         <div id="pending-attachments" class="pending-attachments hidden"></div>
         <div id="emoji-popover" class="emoji-popover hidden" role="dialog" aria-label="Emoji picker"></div>
-        <div id="composer-more-menu" class="context-menu hidden" role="menu">
-          <button type="button" id="open-poll-btn" class="context-item">📊 Create Poll</button>
-          <button type="button" id="open-schedule-btn" class="context-item">⏰ Schedule Message</button>
-        </div>
 
         <div id="chat-quick-bar" class="chat-quick-bar" aria-label="Quick care logging">
           <button type="button" id="ql-water-btn" class="quick-pill">+250ml Water</button>
@@ -196,8 +188,6 @@
           <button type="button" id="attach-btn" class="icon-btn" title="Attach file or image" aria-label="Attach file">📎</button>
           <button type="button" id="voice-btn" class="icon-btn" title="Record voice message" aria-label="Record voice message">🎤</button>
           <button type="button" id="emoji-btn" class="icon-btn desktop-only-btn" title="Insert emoji" aria-label="Insert emoji">😊</button>
-          <button type="button" id="more-actions-btn" class="icon-btn" title="Poll or Schedule message" aria-label="More actions">⊕</button>
-          <button type="button" id="chat-ai-assist-btn" class="icon-btn ai-glow-btn" title="Ask Personal AI about this chat" aria-label="AI Assist">✨</button>
 
           <textarea id="message-input" class="composer-textarea" rows="1" placeholder="Type a message..." aria-label="Message input"></textarea>
 
@@ -275,13 +265,13 @@
   <script src="/js/emoji-picker.js?v=20261216_27"></script>
   <script src="/js/webrtc.js?v=20261216_27"></script>
   <script src="/js/message-actions.js?v=20261216_27"></script>
-  <script src="/js/chat.js?v=20261216_27"></script>
-  <script src="/js/agent.js?v=20261216_30"></script>
+  <script src="/js/chat.js?v=20261216_34"></script>
+  <script src="/js/agent.js?v=20261216_34"></script>
   <script src="/js/vendor/three-bundle.min.js?v=20261216_30"></script>
   <script src="/js/bodymap3d.js?v=20261216_33"></script>
   <script src="/js/admin.js?v=20261216_32"></script>
   <script src="/js/clinician.js?v=20261216_32"></script>
-  <script src="/js/medical.js?v=20261216_32"></script>
-  <script src="/js/app.js?v=20261216_30"></script>
+  <script src="/js/medical.js?v=20261216_34"></script>
+  <script src="/js/app.js?v=20261216_34"></script>
 </body>
 </html>

@@ -160,18 +160,16 @@
           <label for="prof-display-name">Display Name</label>
           <input id="prof-display-name" class="input" value="${api.escapeHtml(me.display_name)}" required maxlength="64" />
         </div>
-        <div class="form-group">
-          <label for="prof-bio">Status / Bio</label>
-          <input id="prof-bio" class="input" value="${api.escapeHtml(me.bio || "")}" maxlength="200" placeholder="Available on LAN" />
+        <div class="form-group ${(me.role === "hospital_admin" || me.role === "clinician") ? "hidden" : ""}">
+          <label for="prof-bio">Care Status Note <span class="ux-opt-tag">Optional</span></label>
+          <input id="prof-bio" class="input" value="${api.escapeHtml(me.bio || "")}" maxlength="200" placeholder="e.g. Resting mornings, texts welcome" />
         </div>
-        <div class="form-group">
-          <label for="prof-wallpaper">Chat Wallpaper</label>
+        <div class="form-group ${(me.role === "hospital_admin" || me.role === "clinician") ? "hidden" : ""}">
+          <label for="prof-wallpaper">Room Background</label>
           <select id="prof-wallpaper" class="input">
-            <option value="default">Default Dots</option>
-            <option value="aurora">Aurora Indigo</option>
-            <option value="sunset">Sunset Glow</option>
-            <option value="mint">Mint Breeze</option>
-            <option value="midnight">Midnight Stars</option>
+            <option value="default">Default Clean</option>
+            <option value="aurora">Soft Indigo</option>
+            <option value="mint">Calm Mint</option>
           </select>
         </div>
         <button type="submit" class="btn btn-primary">Save Profile</button>
@@ -301,20 +299,25 @@
       const roleTag = document.getElementById("my-role-tag");
       if (roleTag) roleTag.textContent = `${(me.role || "patient").replace("_", " ")} ·`;
       const isAdmin = me.role === "hospital_admin";
+      const isClinician = me.role === "clinician";
       const isFamily = me.role === "family";
       const peerBtn = document.getElementById("peer-buddy-btn");
       if (peerBtn) peerBtn.classList.toggle("hidden", me.role !== "patient");
       const adminBtn = document.getElementById("mode-admin-btn");
       if (adminBtn) adminBtn.classList.toggle("hidden", !isAdmin);
       const clinBtn = document.getElementById("mode-clinician-btn");
-      if (clinBtn) clinBtn.classList.toggle("hidden", me.role !== "clinician");
+      if (clinBtn) clinBtn.classList.toggle("hidden", !isClinician);
 
       if (isAdmin) {
-        ["mode-hud-btn", "mode-chat-btn", "mode-vault-btn", "agent-btn", "sos-trigger-btn", "neuropathy-toggle-btn", "easy-read-toggle-btn", "starred-btn", "global-search-btn", "new-chat-btn"].forEach((id) => {
+        ["mode-hud-btn", "mode-chat-btn", "mode-vault-btn", "agent-btn", "sos-trigger-btn", "neuropathy-toggle-btn", "easy-read-toggle-btn", "global-search-btn"].forEach((id) => {
+          document.getElementById(id)?.classList.add("hidden");
+        });
+      } else if (isClinician) {
+        ["mode-hud-btn", "sos-trigger-btn", "neuropathy-toggle-btn", "easy-read-toggle-btn", "chat-quick-bar", "chat-status-edit-btn"].forEach((id) => {
           document.getElementById(id)?.classList.add("hidden");
         });
       } else if (isFamily) {
-        ["mode-vault-btn", "agent-btn", "sos-trigger-btn", "chat-quick-bar", "chat-copy-ai-btn", "chat-status-edit-btn"].forEach((id) => {
+        ["mode-vault-btn", "agent-btn", "sos-trigger-btn", "neuropathy-toggle-btn", "chat-quick-bar", "chat-copy-ai-btn", "chat-status-edit-btn", "chat-help-btn", "empty-ai-btn"].forEach((id) => {
           document.getElementById(id)?.classList.add("hidden");
         });
         const hudBtn = document.getElementById("mode-hud-btn");
@@ -346,32 +349,32 @@
       notify.toast(err.message, "error");
     }
 
-    // Bind static UI controls
-    document.getElementById("profile-btn").addEventListener("click", openProfileModal);
-    document.getElementById("agent-btn").addEventListener("click", () => window.LanApp.agent.openPanel());
-    document.getElementById("chat-ai-assist-btn").addEventListener("click", () => {
+    // Bind static UI controls (optional chaining preserves role-pruned views cleanly)
+    document.getElementById("profile-btn")?.addEventListener("click", openProfileModal);
+    document.getElementById("agent-btn")?.addEventListener("click", () => window.LanApp.agent.openPanel());
+    document.getElementById("chat-ai-assist-btn")?.addEventListener("click", () => {
       const c = chat.getActiveConversation();
       window.LanApp.agent.openPanel(c ? c.id : null);
     });
-    document.getElementById("new-chat-btn").addEventListener("click", openNewChatModal);
-    document.getElementById("empty-new-chat-btn").addEventListener("click", openNewChatModal);
+    document.getElementById("new-chat-btn")?.addEventListener("click", openNewChatModal);
+    document.getElementById("empty-new-chat-btn")?.addEventListener("click", openNewChatModal);
     const emptyAiBtn = document.getElementById("empty-ai-btn");
     if (emptyAiBtn) emptyAiBtn.addEventListener("click", () => window.LanApp.agent.openPanel());
-    document.getElementById("starred-btn").addEventListener("click", () => chat.openStarredPanel());
-    document.getElementById("global-search-btn").addEventListener("click", () => chat.openSearchPanel(null));
-    document.getElementById("sidebar-filter").addEventListener("input", () => chat.setConversations(chat.getConversations()));
+    document.getElementById("starred-btn")?.addEventListener("click", () => chat.openStarredPanel());
+    document.getElementById("global-search-btn")?.addEventListener("click", () => chat.openSearchPanel(null));
+    document.getElementById("sidebar-filter")?.addEventListener("input", () => chat.setConversations(chat.getConversations()));
 
-    document.getElementById("mobile-back-btn").addEventListener("click", () => chat.closeMobileChat());
-    document.getElementById("load-older-btn").addEventListener("click", () => chat.loadOlderMessages());
-    document.getElementById("chat-search-btn").addEventListener("click", () => {
+    document.getElementById("mobile-back-btn")?.addEventListener("click", () => chat.closeMobileChat());
+    document.getElementById("load-older-btn")?.addEventListener("click", () => chat.loadOlderMessages());
+    document.getElementById("chat-search-btn")?.addEventListener("click", () => {
       const c = chat.getActiveConversation();
       if (c) chat.openSearchPanel(c.id);
     });
-    document.getElementById("chat-pinned-btn").addEventListener("click", () => chat.openPinnedPanel());
-    document.getElementById("pinned-bar-open").addEventListener("click", () => chat.openPinnedPanel());
-    document.getElementById("chat-info-btn").addEventListener("click", () => chat.openConversationInfoPanel());
-    document.getElementById("chat-header-info").addEventListener("click", () => chat.openConversationInfoPanel());
-    document.getElementById("chat-unread-btn").addEventListener("click", async () => {
+    document.getElementById("chat-pinned-btn")?.addEventListener("click", () => chat.openPinnedPanel());
+    document.getElementById("pinned-bar-open")?.addEventListener("click", () => chat.openPinnedPanel());
+    document.getElementById("chat-info-btn")?.addEventListener("click", () => chat.openConversationInfoPanel());
+    document.getElementById("chat-header-info")?.addEventListener("click", () => chat.openConversationInfoPanel());
+    document.getElementById("chat-unread-btn")?.addEventListener("click", async () => {
       const c = chat.getActiveConversation();
       if (!c) return;
       try {

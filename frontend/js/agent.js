@@ -139,22 +139,33 @@ window.LanApp = window.LanApp || {};
       if (match) currentTurns = match.turns || [];
     }
 
-    container.innerHTML = `
-      <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
-        <select id="agent-session-select" class="input" style="padding:6px 8px;font-size:0.8rem;">
-          <option value="">+ New Care Conversation</option>
-        </select>
-        <span class="badge-pill" style="white-space:nowrap;" title="Active assistant engine">${ns.api.escapeHtml(profile.llm_configured ? profile.settings.model : "Care Assistant")}</span>
-      </div>
-      <div class="agent-chips">
+    const meRole = ns.chat?.getCurrentUser?.()?.role || "patient";
+    const isClinician = meRole === "clinician";
+    const chipHtml = isClinician
+      ? `
+        <button type="button" class="agent-chip" data-prompt="Summarize my assigned patient's active triage alerts, CTCAE toxicity grades, and 3D pain pins">Triage &amp; 3D Pins</button>
+        <button type="button" class="agent-chip" data-prompt="Review lab biomarker trends and recent imaging report findings for this patient">Labs &amp; Imaging</button>
+        <button type="button" class="agent-chip" data-prompt="Summarize unread updates in Clinical Room and suggest next clinical action">Clinical Unread</button>
+        ${contextConvId ? `<button type="button" class="agent-chip" data-prompt="Summarize this clinical room conversation concisely">Summarize Room</button>` : ""}
+      `
+      : `
         <button type="button" class="agent-chip" data-prompt="I missed taking my medicine dose — what should I watch out for?">Missed Med?</button>
         <button type="button" class="agent-chip" data-prompt="Check my recent symptoms and care progress today like a doctor">Health Check</button>
         <button type="button" class="agent-chip" data-prompt="Review my medications, active chemo cycle, and hydration today">Meds &amp; Cycle</button>
         <button type="button" class="agent-chip" data-prompt="Prepare my oncology doctor visit brief">Visit Brief</button>
         <button type="button" class="agent-chip" data-prompt="Remind me daily at 8 PM to log my evening medications">Set Reminder</button>
-        <button type="button" class="agent-chip" data-prompt="Summarize my unread messages">Unread</button>
         ${contextConvId ? `<button type="button" class="agent-chip" data-prompt="Summarize this conversation">Summarize chat</button>` : ""}
-        ${contextConvId ? `<button type="button" class="agent-chip" data-prompt="Draft a polite reply for this conversation">Draft reply</button>` : ""}
+      `;
+
+    container.innerHTML = `
+      <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+        <select id="agent-session-select" class="input" style="padding:6px 8px;font-size:0.8rem;">
+          <option value="">+ New Care Conversation</option>
+        </select>
+        <span class="badge-pill" style="white-space:nowrap;">${isClinician ? "Clinical AI" : "OncoGuide"}</span>
+      </div>
+      <div class="agent-chips">
+        ${chipHtml}
       </div>
       <div id="agent-turns" style="flex:1 1 auto;overflow-y:auto;display:flex;flex-direction:column;gap:10px;min-height:220px;padding:4px 2px;"></div>
       <div id="agent-extra" style="flex-shrink:0;"></div>
