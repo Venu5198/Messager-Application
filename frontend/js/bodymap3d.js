@@ -853,6 +853,9 @@ window.LanApp = window.LanApp || {};
       controls.minDistance = 0.85;
       controls.maxDistance = 5.2;
       controls.enablePan = true;
+      if (T.TOUCH) {
+        controls.touches = { ONE: T.TOUCH.ROTATE, TWO: T.TOUCH.DOLLY_PAN };
+      }
       controls.addEventListener("start", () => {
         camGoal = null;
         activePreset = null;
@@ -1108,9 +1111,12 @@ window.LanApp = window.LanApp || {};
         resizeObs = new ResizeObserver(() => {
           if (!renderer || !camera || !host) return;
           const nw = Math.max(220, host.clientWidth || 280);
-          camera.aspect = nw / h;
+          const nh = nw < 360 ? 290 : 340;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          camera.aspect = nw / nh;
           camera.updateProjectionMatrix();
-          renderer.setSize(nw, h);
+          renderer.setSize(nw, nh, false);
+          renderer.domElement.style.height = `${nh}px`;
         });
         resizeObs.observe(host);
       }

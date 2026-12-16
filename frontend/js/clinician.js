@@ -165,9 +165,10 @@ window.LanApp = window.LanApp || {};
     const bio = d.biometrics || {};
 
     hudEl.innerHTML = `
+      <div id="clin-roster-backdrop" class="clin-roster-backdrop"></div>
       <div class="clin-shell">
-        <!-- Column 1: Sticky Urgency Patient Roster -->
-        <aside class="clin-col clin-roster-col" aria-label="Patient urgency roster">
+        <!-- Column 1: Sticky Urgency Patient Roster (Slide-Over Drawer on 768-1199px Tablet/Mobile) -->
+        <aside id="clin-roster-col" class="clin-col clin-roster-col" aria-label="Patient urgency roster">
           <div class="hud-card" style="padding:12px 13px;">
             <div class="hud-card-header" style="margin-bottom:4px;">
               <div>
@@ -176,9 +177,12 @@ window.LanApp = window.LanApp || {};
                   ${redTotal} RED · ${amberTotal} AMBER · ${pendingTotal} labs
                 </div>
               </div>
-              <button type="button" id="clin-refresh-btn" class="btn btn-secondary" style="min-height:26px;padding:2px 9px;font-size:0.72rem;">Refresh</button>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <button type="button" id="clin-refresh-btn" class="btn btn-secondary" style="min-height:26px;padding:2px 9px;font-size:0.72rem;">Refresh</button>
+                <button type="button" id="clin-roster-close" class="icon-btn clin-drawer-only" aria-label="Close roster drawer" style="width:30px;height:30px;">✕</button>
+              </div>
             </div>
-            <input id="clin-roster-search" class="input" type="search" value="${esc(rosterQuery)}" placeholder="Search patients or regimen..." style="margin-bottom:4px;" />
+            <input id="clin-roster-search" class="input" type="search" value="${esc(rosterQuery)}" placeholder="Search patient / regimen..." style="margin-bottom:4px;" />
             <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px;">
               ${[
                 ["all", `All (${roster.length})`],
@@ -242,6 +246,7 @@ window.LanApp = window.LanApp || {};
                 </div>
               </div>
               <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                <button type="button" id="clin-roster-toggle" class="btn btn-secondary clin-drawer-only" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Patients (${roster.length})</button>
                 <button type="button" id="clin-open-chat-btn" class="btn btn-primary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Open Clinical Room</button>
                 <button type="button" id="clin-open-vault-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Vault &amp; ER</button>
               </div>
@@ -473,8 +478,8 @@ window.LanApp = window.LanApp || {};
                       .join("")
                   : `<div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:6px;">No cumulative administered doses logged yet (never estimated from cycle count).</div>`
               }
-              <form id="clin-dose-form" style="display:grid;grid-template-columns:1.3fr 0.8fr 0.7fr auto;gap:6px;margin-top:6px;">
-                <input id="cd-drug" class="input" required placeholder="Drug (e.g. Doxorubicin)" />
+              <form id="clin-dose-form" class="clin-dose-grid">
+                <input id="cd-drug" class="input" required placeholder="Drug name" />
                 <input id="cd-amt" class="input" type="number" step="0.1" min="0.1" required placeholder="mg/m²" />
                 <input id="cd-cyc" class="input" type="number" min="1" value="${p.cycle_day ? 1 : 1}" placeholder="Cyc#" />
                 <button type="submit" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.76rem;">+ Log Dose</button>
@@ -484,12 +489,14 @@ window.LanApp = window.LanApp || {};
 
           <!-- Row 5 Right: Orders -->
           <article class="hud-card clin-span-6">
-            <div class="hud-card-header">
-              <h3 class="hud-card-title">Quick Clinical Orders</h3>
-              <span class="badge-pill">${d.orders.filter((o) => o.status === "ordered" || o.status === "in_progress").length} active</span>
-            </div>
+            <details class="clin-accordion" open>
+              <summary class="hud-card-header clin-acc-summary">
+                <h3 class="hud-card-title">Quick Clinical Orders</h3>
+                <span class="badge-pill">${d.orders.filter((o) => o.status === "ordered" || o.status === "in_progress").length} active</span>
+              </summary>
+              <div class="clin-acc-body">
             <form id="clin-order-form" style="display:flex;flex-direction:column;gap:6px;">
-              <div style="display:grid;grid-template-columns:1.35fr 0.85fr;gap:6px;">
+              <div class="clin-order-top-grid">
                 <select id="co-type" class="input" aria-label="Order type">
                   <option value="lab">Lab Draw (CBC/CMP)</option>
                   <option value="imaging">Imaging / Scan</option>
@@ -538,17 +545,21 @@ window.LanApp = window.LanApp || {};
                   .join("") || `<div class="muted-state" style="padding:10px;font-size:0.76rem;">No clinical orders yet.</div>`
               }
             </div>
+              </div>
+            </details>
           </article>
 
           <!-- Row 6 Left: Deterministic BSA / CrCl Calculators -->
           <article class="hud-card clin-span-5">
-            <div class="hud-card-header">
-              <div>
-                <h3 class="hud-card-title">BSA &amp; CrCl Calculators</h3>
-                <div style="font-size:0.71rem;color:var(--text-muted);">Deterministic math only (locked kg/cm/mg·dL)</div>
-              </div>
-              <span class="badge-pill">Non-LLM</span>
-            </div>
+            <details class="clin-accordion" open>
+              <summary class="hud-card-header clin-acc-summary">
+                <div>
+                  <h3 class="hud-card-title">BSA &amp; CrCl Calculators</h3>
+                  <div style="font-size:0.71rem;color:var(--text-muted);">Deterministic math only (locked kg/cm/mg·dL)</div>
+                </div>
+                <span class="badge-pill">Non-LLM</span>
+              </summary>
+              <div class="clin-acc-body">
             <form id="clin-calc-form" style="display:flex;flex-direction:column;gap:6px;">
               <div class="clin-calc-fields">
                 <label>Weight (kg)<input id="cc-wt" class="input" type="number" step="0.1" min="15" max="350" required value="${esc(bio.weight_kg || "")}" placeholder="kg" /></label>
@@ -568,14 +579,18 @@ window.LanApp = window.LanApp || {};
               </div>
             </form>
             <div id="clin-calc-result" style="font-size:0.8rem;color:var(--text-secondary);"></div>
+              </div>
+            </details>
           </article>
 
           <!-- Row 6 Right: Feature 4 & 6 Longitudinal Photos + Survivorship Surveillance -->
           <article class="hud-card clin-span-7">
-            <div class="hud-card-header">
-              <h3 class="hud-card-title">Wound/Skin Photos &amp; Survivorship Surveillance</h3>
-              <span class="badge-pill">${d.photos.length} photos · ${d.surveillance.length} milestones</span>
-            </div>
+            <details class="clin-accordion" open>
+              <summary class="hud-card-header clin-acc-summary">
+                <h3 class="hud-card-title">Wound/Skin Photos &amp; Survivorship Surveillance</h3>
+                <span class="badge-pill">${d.photos.length} photos · ${d.surveillance.length} milestones</span>
+              </summary>
+              <div class="clin-acc-body">
             ${
               d.photos.length
                 ? `<div class="photo-timeline-grid" style="margin-bottom:8px;">
@@ -616,6 +631,8 @@ window.LanApp = window.LanApp || {};
                   : `<div style="font-size:0.75rem;color:var(--text-muted);">No surveillance milestones yet (auto-seeded on cycle completion or added in Vault).</div>`
               }
             </div>
+              </div>
+            </details>
           </article>
         </section>
       </div>
@@ -636,6 +653,23 @@ window.LanApp = window.LanApp || {};
 
   function bindDeskListeners(hudEl, d) {
     const p = d.roster_item;
+
+    // Tablet/Mobile slide-over roster drawer + mobile accordion auto-collapse
+    const rosterCol = document.getElementById("clin-roster-col");
+    const rosterBackdrop = document.getElementById("clin-roster-backdrop");
+    const toggleDrawer = (show) => {
+      if (rosterCol) rosterCol.classList.toggle("drawer-open", show);
+      if (rosterBackdrop) rosterBackdrop.classList.toggle("open", show);
+    };
+    document.getElementById("clin-roster-toggle")?.addEventListener("click", () => toggleDrawer(true));
+    document.getElementById("clin-roster-close")?.addEventListener("click", () => toggleDrawer(false));
+    rosterBackdrop?.addEventListener("click", () => toggleDrawer(false));
+
+    if (window.innerWidth < 768) {
+      hudEl.querySelectorAll("details.clin-accordion").forEach((det) => {
+        det.open = false;
+      });
+    }
 
     document.getElementById("clin-refresh-btn")?.addEventListener("click", () => loadWorkspace(selectedCircleId));
     const searchInp = document.getElementById("clin-roster-search");

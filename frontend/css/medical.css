@@ -296,11 +296,13 @@
 .medical-hud-view {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: pan-y;
   padding: 14px 18px 26px;
   background: var(--bg-app);
   animation: fadeInScale 320ms var(--spring-ios);
-  will-change: transform, opacity;
 }
 
 .hud-container {
@@ -537,7 +539,7 @@
 
 .vitals-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 0.72fr 1.15fr 1.13fr;
   gap: 8px;
 }
 
@@ -1756,8 +1758,61 @@ body.easy-read-mode .auth-subtitle {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 12px;
-  align-items: stretch;
+  align-items: start;
   min-width: 0;
+}
+
+.clin-drawer-only {
+  display: none;
+}
+
+.clin-roster-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1055;
+  background: rgba(15, 23, 42, 0.38);
+}
+
+.clin-dose-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 0.8fr 0.7fr auto;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.clin-order-top-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 0.85fr;
+  gap: 6px;
+}
+
+.clin-roster-backdrop.open {
+  display: block;
+}
+
+.clin-accordion {
+  width: 100%;
+}
+
+.clin-acc-summary {
+  cursor: pointer;
+  list-style: none;
+  margin-bottom: 0;
+}
+
+.clin-acc-summary::-webkit-details-marker {
+  display: none;
+}
+
+.clin-accordion[open] > .clin-acc-summary {
+  margin-bottom: 10px;
+}
+
+.clin-acc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .clin-span-12 { grid-column: span 12; }
@@ -2168,9 +2223,30 @@ body.easy-read-mode .auth-subtitle {
   }
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1199px) {
   .clin-shell {
-    grid-template-columns: 245px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clin-drawer-only {
+    display: inline-flex;
+  }
+  .clin-roster-col {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 300px;
+    max-width: 86vw;
+    z-index: 1060;
+    padding: 12px;
+    background: var(--bg-app);
+    overflow-y: auto;
+    box-shadow: var(--shadow-lg);
+    transform: translateX(-108%);
+    transition: transform 260ms var(--ease-expo);
+  }
+  .clin-roster-col.drawer-open {
+    transform: translateX(0);
   }
   .clin-span-7,
   .clin-span-5 {
@@ -2178,13 +2254,24 @@ body.easy-read-mode .auth-subtitle {
   }
 }
 
+@media (max-width: 1024px) {
+  .bm3d-snap,
+  .bm3d-layer-quick,
+  .chat-quick-bar .quick-pill,
+  .composer .btn-primary {
+    min-height: 44px;
+  }
+  .bm3d-zoom {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .composer .icon-btn {
+    min-width: 38px;
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 920px) {
-  .clin-shell {
-    grid-template-columns: 1fr;
-  }
-  .clin-roster-col {
-    position: static;
-  }
   .clin-span-6 {
     grid-column: span 12;
   }
@@ -2192,6 +2279,34 @@ body.easy-read-mode .auth-subtitle {
   .clin-soap-grid,
   .clin-calc-fields {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .vitals-grid {
+    grid-template-columns: 1fr;
+  }
+  .clin-dose-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .clin-order-top-grid {
+    grid-template-columns: 1fr;
+  }
+  .sos-live-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 12px;
+  }
+  .sos-live-banner > div:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chat-quick-bar {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding: 6px 10px 4px;
   }
 }
 

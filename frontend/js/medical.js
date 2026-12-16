@@ -328,7 +328,10 @@ window.LanApp = window.LanApp || {};
     requestAnimationFrame(updatePillGlider);
 
     if (isHud) {
-      if (hudEl) hudEl.classList.remove("hidden");
+      if (hudEl) {
+        hudEl.classList.remove("hidden");
+        hudEl.scrollTop = 0;
+      }
       if (chatEl) chatEl.classList.add("hidden");
       if (emptyEl) emptyEl.classList.add("hidden");
       if (shell) shell.classList.add("mobile-chat-open");
@@ -791,7 +794,7 @@ window.LanApp = window.LanApp || {};
                 <div>
                   <label for="dc-oral" style="font-size:0.74rem;color:var(--text-muted);">Oral Intake</label>
                   <select id="dc-oral" class="input">
-                    <option value="normal">Normal solids &amp; liquids</option>
+                    <option value="normal">Normal intake</option>
                     <option value="reduced">Reduced intake</option>
                     <option value="liquids_only">Liquids only</option>
                     <option value="unable">Unable to keep fluids down</option>
@@ -800,7 +803,7 @@ window.LanApp = window.LanApp || {};
                 <div>
                   <label for="dc-adl" style="font-size:0.74rem;color:var(--text-muted);">Daily Activities (ADL)</label>
                   <select id="dc-adl" class="input">
-                    <option value="none">No daily limits</option>
+                    <option value="none">No limits</option>
                     <option value="mild_iadl">Mild effort on chores</option>
                     <option value="self_care_limited">Self-care limited</option>
                     <option value="urgent">Urgent help needed</option>
@@ -1071,7 +1074,7 @@ window.LanApp = window.LanApp || {};
               )
               .join("")}
           </div>
-          <input id="vault-search-input" class="input" type="search" value="${esc(vaultQuery)}" placeholder="Search title, marker (WBC/ANC), or notes..." style="max-width:270px;min-height:34px;padding:5px 10px;font-size:0.8rem;" aria-label="Search health reports" />
+          <input id="vault-search-input" class="input" type="search" value="${esc(vaultQuery)}" placeholder="Search title, marker..." style="max-width:270px;min-height:34px;padding:5px 10px;font-size:0.8rem;" aria-label="Search health reports" />
         </div>
       </div>`
         : "";

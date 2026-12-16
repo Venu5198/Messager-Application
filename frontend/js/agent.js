@@ -166,7 +166,7 @@ window.LanApp = window.LanApp || {};
         </button>
       </div>
       <form id="agent-chat-form" style="display:flex;gap:6px;flex-shrink:0;">
-        <input id="agent-input" class="input" placeholder="Ask about missed meds, symptoms, labs, or set a reminder..." required />
+        <input id="agent-input" class="input" placeholder="Ask OncoGuide AI..." required />
         <button type="submit" id="agent-send-btn" class="btn btn-primary">Ask</button>
       </form>
     `;
