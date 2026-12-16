@@ -89,8 +89,11 @@ class TaskManager:
         if task is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
 
+        reschedule_or_reopen = False
         if payload.status is not None:
             task.status = payload.status
+            if payload.status == "pending":
+                reschedule_or_reopen = True
         if payload.description is not None:
             cleaned = payload.description.strip()
             if not cleaned:
@@ -101,6 +104,9 @@ class TaskManager:
             if sched is not None and sched.tzinfo is None:
                 sched = sched.replace(tzinfo=timezone.utc)
             task.scheduled_at = sched
+            reschedule_or_reopen = True
+        if reschedule_or_reopen:
+            task.notified_at = None
         task.updated_at = utc_now()
         await task.save()
         return self.to_out(task)

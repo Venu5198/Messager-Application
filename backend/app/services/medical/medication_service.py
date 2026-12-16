@@ -54,6 +54,10 @@ class MedicationService:
             location=cycle.location,
             notes=cycle.notes,
             status=cycle.status,
+            clearance_status=getattr(cycle, "clearance_status", "pending"),
+            cleared_by_name=getattr(cycle, "cleared_by_name", None),
+            cleared_at=ensure_utc(getattr(cycle, "cleared_at", None)),
+            defer_reason=getattr(cycle, "defer_reason", None),
         )
 
     async def create_cycle(
@@ -103,10 +107,15 @@ class MedicationService:
             cycle.location = payload.location.strip() or None
         if payload.notes is not None:
             cycle.notes = payload.notes.strip() or None
+        prev_status = cycle.status
         if payload.status is not None:
             cycle.status = payload.status
         cycle.updated_at = utc_now()
         await cycle.save()
+        if prev_status != "completed" and cycle.status == "completed":
+            from backend.app.services.medical.clinician_service import ClinicianService
+
+            await ClinicianService.seed_default_surveillance_if_empty(cycle.care_circle_id, cycle.patient_id, current_user.id)
         return self._to_cycle_out(cycle)
 
     async def _to_med_out(self, med: Medication, today_logs: list[MedicationLog]) -> MedicationOut:
@@ -228,13 +237,17 @@ class MedicationService:
         now = utc_now()
         today_str = now.strftime("%Y-%m-%d")
         hhmm_now = now.strftime("%H:%M")
-        one_hour_ago = (now - timedelta(minutes=60)).strftime("%H:%M")
         sent = 0
         meds = await Medication.find(Medication.active == True).to_list()  # noqa: E712
         for med in meds:
             if med.frequency_type == "prn":
                 continue
             for tm in med.schedule_times:
+                try:
+                    hh, mm = (int(part) for part in tm.split(":", 1))
+                    sched_dt = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+                except (ValueError, TypeError):
+                    continue
                 slot = f"{today_str}_{tm}"
                 if tm == hhmm_now and med.last_reminded_slot != slot:
                     await ws_manager.send_to_user(
@@ -253,7 +266,11 @@ class MedicationService:
                     await med.save()
                     sent += 1
 
-                if med.is_critical and tm <= one_hour_ago and med.last_escalated_slot != slot:
+                if (
+                    med.is_critical
+                    and (now - sched_dt) >= timedelta(minutes=60)
+                    and med.last_escalated_slot != slot
+                ):
                     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
                     logged = await MedicationLog.find_one(
                         MedicationLog.medication_id == med.id,

@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 
 from backend.app.dependencies import get_current_user, rate_limit
 from backend.app.models.user import User
-from backend.app.schemas.medical import MedicalReportOut
+from backend.app.schemas.medical import MedicalReportOut, ReportReviewRequest
 from backend.app.services.medical.report_service import ReportService
 
 router = APIRouter(prefix="/api", tags=["medical-reports"])
@@ -64,6 +64,17 @@ async def download_medical_report(
         current_user, report_id, ip_address=ip
     )
     return FileResponse(path=str(path), media_type=mime, filename=orig_name)
+
+
+@router.post("/reports/{report_id}/review", response_model=MedicalReportOut)
+async def review_medical_report(
+    report_id: str,
+    payload: ReportReviewRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> MedicalReportOut:
+    ip = request.client.host if request.client else None
+    return await ReportService().review_report(current_user, report_id, payload, ip_address=ip)
 
 
 @router.delete("/reports/{report_id}")

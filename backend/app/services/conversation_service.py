@@ -198,6 +198,11 @@ class ConversationService:
 
         if conv.type != "group":
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot add members to private chats")
+        if getattr(conv, "room_type", "private") in ("clinical", "family"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Clinical and Family rooms are managed via Care Circle team membership",
+            )
         if current_user.id not in conv.admin_ids:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only group admins can add members")
 
@@ -217,12 +222,16 @@ class ConversationService:
 
         if conv.type != "group":
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot remove members from private chats")
+        if getattr(conv, "room_type", "private") in ("clinical", "family"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Clinical and Family rooms are managed via Care Circle team membership",
+            )
         if target_oid != current_user.id and current_user.id not in conv.admin_ids:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only group admins can remove other members")
         if target_oid not in conv.member_ids:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User is not in this conversation")
 
-        old_members = list(conv.member_ids)
         updated = await self.conv_repo.remove_member(conv_oid, target_oid)
         assert updated is not None
 
@@ -231,9 +240,12 @@ class ConversationService:
             updated.admin_ids = [updated.member_ids[0]]
             await updated.save()
 
-        await self._broadcast_conversation_update(updated, extra_user_ids=old_members)
-        if target_oid == current_user.id:
-            return await self.to_conversation_out(updated, current_user.id)
+        await self._broadcast_conversation_update(updated)
+        await ws_manager.send_to_user(
+            str(target_oid),
+            WSEventType.CONVERSATION_REMOVED,
+            {"conversation_id": str(updated.id)},
+        )
         return await self.to_conversation_out(updated, current_user.id)
 
     async def update_settings(

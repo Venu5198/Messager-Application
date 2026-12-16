@@ -1,0 +1,949 @@
+/* Clinician Workspace (Waves 1-3): Roster, Clearance, CTCAE, Calculators, AI SOAP, Cumulative Dose, Photos, Survivorship */
+window.LanApp = window.LanApp || {};
+
+(function (ns) {
+  let roster = [];
+  let selectedCircleId = null;
+  let detail = null;
+  let rosterFilter = "all"; // "all" | "red" | "amber" | "pending"
+  let rosterQuery = "";
+
+  function esc(val) {
+    return ns.api.escapeHtml(val ?? "");
+  }
+
+  function buildSparklineSvg(values, color, { minVal, maxVal, threshold = null, unit = "" }) {
+    const clean = values.map((v, i) => ({ v, i })).filter((p) => typeof p.v === "number" && !Number.isNaN(p.v));
+    if (clean.length === 0) {
+      return `<div class="muted-state" style="padding:10px 4px;font-size:0.75rem;">No readings yet</div>`;
+    }
+    const vals = clean.map((p) => p.v);
+    const lo = Math.min(minVal, ...vals);
+    const hi = Math.max(maxVal, ...vals);
+    const span = Math.max(0.5, hi - lo);
+    const W = 200;
+    const H = 56;
+    const padY = 6;
+    const mapY = (val) => H - padY - ((val - lo) / span) * (H - padY * 2);
+
+    let thresholdLine = "";
+    if (threshold !== null && threshold >= lo && threshold <= hi) {
+      const ty = mapY(threshold).toFixed(1);
+      thresholdLine = `<line x1="0" y1="${ty}" x2="${W}" y2="${ty}" stroke="#dc2626" stroke-width="1" stroke-dasharray="3 3" opacity="0.55" />`;
+    }
+
+    if (clean.length === 1) {
+      const cy = mapY(clean[0].v).toFixed(1);
+      return `
+        <svg class="clin-spark-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+          ${thresholdLine}
+          <circle cx="${W / 2}" cy="${cy}" r="4.5" fill="${color}" />
+        </svg>
+        <div style="font-size:0.72rem;color:var(--text-muted);">Latest: <strong>${clean[0].v}${esc(unit)}</strong> (1 point)</div>
+      `;
+    }
+
+    const pts = clean.map((p, idx) => {
+      const x = ((idx / (clean.length - 1)) * (W - 12) + 6).toFixed(1);
+      const y = mapY(p.v).toFixed(1);
+      return [x, y, p.v];
+    });
+    const poly = pts.map(([x, y]) => `${x},${y}`).join(" ");
+    const latest = pts[pts.length - 1];
+    return `
+      <svg class="clin-spark-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Vitals trend sparkline">
+        ${thresholdLine}
+        <polyline fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />
+        ${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="${color}" opacity="0.7" />`).join("")}
+        <circle cx="${latest[0]}" cy="${latest[1]}" r="4.2" fill="${color}" stroke="#ffffff" stroke-width="1.5" />
+      </svg>
+      <div style="font-size:0.72rem;color:var(--text-muted);display:flex;justify-content:space-between;">
+        <span>${clean.length} check-ins</span>
+        <span>Latest: <strong style="color:var(--text-primary);">${latest[2]}${esc(unit)}</strong></span>
+      </div>
+    `;
+  }
+
+  async function hydrateAuthorizedPhotos(container) {
+    const imgs = container.querySelectorAll("img[data-photo-url]");
+    const token = ns.api.getToken();
+    for (const img of imgs) {
+      try {
+        const res = await fetch(img.dataset.photoUrl, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) continue;
+        const blob = await res.blob();
+        img.src = URL.createObjectURL(blob);
+      } catch (_) {}
+    }
+  }
+
+  async function loadWorkspace(preferredCircleId = null) {
+    const hudEl = document.getElementById("medical-hud-view");
+    if (!hudEl) return;
+
+    const me = ns.chat.getCurrentUser();
+    if (!me || me.role !== "clinician") {
+      hudEl.innerHTML = `<div class="hud-container"><div class="error-banner">Clinician role required to access the Clinician Desk.</div></div>`;
+      return;
+    }
+
+    try {
+      roster = await ns.api.get("/api/clinician/roster");
+    } catch (err) {
+      hudEl.innerHTML = `<div class="hud-container"><div class="error-banner">${esc(err.message)}</div></div>`;
+      return;
+    }
+
+    if (!roster.length) {
+      hudEl.innerHTML = `
+        <div class="hud-container">
+          <div class="hud-card" style="max-width:600px;margin:16px auto;">
+            <div class="hud-card-header">
+              <h3 class="hud-card-title">Clinician Desk · No Assigned Patients Yet</h3>
+            </div>
+            <p style="margin:0;color:var(--text-secondary);">Ask a patient to invite your account via <strong>Team &amp; Consent</strong>, or assign a patient Care Circle to appear in your live urgency roster.</p>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (preferredCircleId && roster.some((r) => r.care_circle_id === preferredCircleId)) {
+      selectedCircleId = preferredCircleId;
+    } else if (!selectedCircleId || !roster.some((r) => r.care_circle_id === selectedCircleId)) {
+      selectedCircleId = roster[0].care_circle_id;
+    }
+
+    if (ns.medical?.setActiveCircleId) ns.medical.setActiveCircleId(selectedCircleId);
+
+    try {
+      detail = await ns.api.get(`/api/clinician/patients/${selectedCircleId}/workspace`);
+    } catch (err) {
+      hudEl.innerHTML = `<div class="hud-container"><div class="error-banner">${esc(err.message)}</div></div>`;
+      return;
+    }
+
+    renderDesk(hudEl);
+  }
+
+  function filteredRoster() {
+    const q = rosterQuery.trim().toLowerCase();
+    return roster.filter((r) => {
+      if (rosterFilter === "red" && r.urgency_tier !== "red") return false;
+      if (rosterFilter === "amber" && r.urgency_tier !== "amber") return false;
+      if (rosterFilter === "pending" && r.pending_reports_count === 0 && r.open_orders_count === 0) return false;
+      if (!q) return true;
+      return `${r.patient_name} ${r.cancer_type || ""} ${r.active_regimen || ""}`.toLowerCase().includes(q);
+    });
+  }
+
+  function renderDesk(hudEl) {
+    const d = detail;
+    const p = d.roster_item;
+    const redTotal = roster.filter((r) => r.urgency_tier === "red").length;
+    const amberTotal = roster.filter((r) => r.urgency_tier === "amber").length;
+    const pendingTotal = roster.reduce((acc, r) => acc + r.pending_reports_count, 0);
+    const items = filteredRoster();
+    const me = ns.chat.getCurrentUser();
+
+    const temps = d.vitals_series.map((v) => v.temperature_c);
+    const pains = d.vitals_series.map((v) => v.pain_score);
+    const spo2s = d.vitals_series.map((v) => v.spo2);
+
+    const clr = d.clearance;
+    const clrClass = clr
+      ? clr.advisory_status === "Hold Recommended"
+        ? "hold"
+        : clr.advisory_status === "Review Needed"
+          ? "review"
+          : "ready"
+      : "";
+
+    const ctcaeEntries = Object.entries(d.ctcae_summary || {});
+    const bio = d.biometrics || {};
+
+    hudEl.innerHTML = `
+      <div class="clin-shell">
+        <!-- Column 1: Sticky Urgency Patient Roster -->
+        <aside class="clin-col clin-roster-col" aria-label="Patient urgency roster">
+          <div class="hud-card" style="padding:12px 13px;">
+            <div class="hud-card-header" style="margin-bottom:4px;">
+              <div>
+                <h3 class="hud-card-title">Urgency Roster</h3>
+                <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">
+                  ${redTotal} RED · ${amberTotal} AMBER · ${pendingTotal} labs
+                </div>
+              </div>
+              <button type="button" id="clin-refresh-btn" class="btn btn-secondary" style="min-height:26px;padding:2px 9px;font-size:0.72rem;">Refresh</button>
+            </div>
+            <input id="clin-roster-search" class="input" type="search" value="${esc(rosterQuery)}" placeholder="Search patients or regimen..." style="margin-bottom:4px;" />
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px;">
+              ${[
+                ["all", `All (${roster.length})`],
+                ["red", `RED (${redTotal})`],
+                ["amber", `AMBER (${amberTotal})`],
+                ["pending", "Labs"],
+              ]
+                .map(
+                  ([key, lbl]) =>
+                    `<button type="button" class="quick-pill clin-rf ${rosterFilter === key ? "active" : ""}" style="font-size:0.71rem;padding:3px 8px;" data-rf="${key}">${lbl}</button>`
+                )
+                .join("")}
+            </div>
+            <div style="display:flex;flex-direction:column;gap:7px;max-height:66vh;overflow-y:auto;">
+              ${
+                items
+                  .map(
+                    (r) => `
+                  <button type="button" class="clin-roster-item ${r.care_circle_id === selectedCircleId ? "active" : ""}" data-cid="${esc(r.care_circle_id)}">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span style="display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:0.88rem;">
+                        <span class="clin-tier-dot ${esc(r.urgency_tier)}"></span>
+                        ${esc(r.patient_name)}
+                      </span>
+                      <span class="triage-pill ${esc(r.urgency_tier)}">${r.urgency_tier.toUpperCase()}</span>
+                    </div>
+                    <div style="font-size:0.75rem;color:var(--text-secondary);">
+                      ${esc(r.cancer_type || "Oncology Care")}${r.stage ? ` · ${esc(r.stage)}` : ""}
+                    </div>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                      ${r.active_regimen ? `<span class="badge-pill">${esc(r.active_regimen)}${r.cycle_day ? ` · D${r.cycle_day}/${r.cycle_length_days || 21}` : ""}</span>` : ""}
+                      ${r.in_nadir_window ? `<span class="badge-pill" style="background:#fef3c7;color:#92400e;">Nadir Watch</span>` : ""}
+                      ${r.handoff_alerts_count ? `<span class="badge-pill" style="background:#ede9fe;color:#5b21b6;">${r.handoff_alerts_count} Nurse Handoff</span>` : ""}
+                      ${r.max_ctcae_grade >= 2 ? `<span class="badge-pill" style="background:#fee2e2;color:#b91c1c;">CTCAE G${r.max_ctcae_grade}</span>` : ""}
+                      ${r.open_red_alerts ? `<span class="badge-pill" style="background:#fee2e2;color:#b91c1c;">${r.open_red_alerts} RED</span>` : ""}
+                      ${r.pending_reports_count ? `<span class="badge-pill">${r.pending_reports_count} Pending Lab</span>` : ""}
+                    </div>
+                  </button>`
+                  )
+                  .join("") || `<div class="muted-state">No matching patients.</div>`
+              }
+            </div>
+          </div>
+        </aside>
+
+        <!-- Main 12-Column Clinical Workstation Grid -->
+        <section class="clin-main-grid" aria-label="Selected patient clinical chart">
+          <article class="hud-card clin-span-12" style="padding:12px 16px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div style="display:flex;flex-direction:column;gap:2px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <h2 style="margin:0;font-size:1.15rem;">${esc(p.patient_name)}</h2>
+                  <span class="triage-pill ${esc(p.urgency_tier)}">${p.urgency_tier.toUpperCase()}</span>
+                  ${p.in_nadir_window ? `<span class="badge-pill" style="background:#fef3c7;color:#92400e;">Nadir Days 7–14</span>` : ""}
+                  <span style="font-size:0.8rem;color:var(--text-secondary);">
+                    ${esc(p.cancer_type || "Diagnosis unset")}${p.stage ? ` · ${esc(p.stage)}` : ""}${p.active_regimen ? ` · Regimen: <strong>${esc(p.active_regimen)}</strong> (Day ${p.cycle_day || 1})` : ""}
+                  </span>
+                </div>
+                <div style="font-size:0.76rem;color:#b91c1c;font-weight:600;">
+                  Allergies: ${d.er_allergies.length ? esc(d.er_allergies.join(", ")) : "None recorded"}
+                </div>
+              </div>
+              <div style="display:flex;gap:7px;flex-wrap:wrap;">
+                <button type="button" id="clin-open-chat-btn" class="btn btn-primary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Open Clinical Room</button>
+                <button type="button" id="clin-open-vault-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Vault &amp; ER</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Row 2 Left: Pre-Chemo Fit-for-Treatment Clearance Board -->
+          <article class="hud-card clin-span-6">
+            <div class="hud-card-header">
+              <div>
+                <h3 class="hud-card-title">Pre-Chemo Clearance Board</h3>
+                <div style="font-size:0.73rem;color:var(--text-muted);">Advisory gate — never auto-clears without explicit doctor sign-off</div>
+              </div>
+              ${clr ? `<span class="badge-pill">${esc(clr.clearance_status.toUpperCase())}</span>` : ""}
+            </div>
+            ${
+              clr
+                ? `
+              <div class="clin-clear-box ${clrClass}">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong>${esc(clr.regimen_name)} · Cycle ${clr.cycle_number} (${esc(clr.status)})</strong>
+                  <span class="triage-badge ${clrClass === "hold" ? "red" : clrClass === "review" ? "amber" : "green"}">${esc(clr.advisory_status)}</span>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:0.76rem;">
+                  <span class="badge-pill">ANC: ${clr.anc_value ?? "Missing"}</span>
+                  <span class="badge-pill">Platelets: ${clr.platelets_value ?? "Missing"}</span>
+                  <span class="badge-pill">48h Fever: ${clr.recent_fever_48h ? "YES" : "No"}</span>
+                </div>
+                <ul style="margin:2px 0;padding-left:18px;font-size:0.76rem;color:var(--text-secondary);">
+                  ${clr.advisory_reasons.map((r) => `<li>${esc(r)}</li>`).join("")}
+                </ul>
+                ${clr.cleared_by_name ? `<div style="font-size:0.75rem;color:#166534;font-weight:600;">Signed off by ${esc(clr.cleared_by_name)} (${esc(ns.api.formatDateTime(clr.cleared_at))})</div>` : ""}
+                ${clr.defer_reason ? `<div style="font-size:0.75rem;color:#b91c1c;font-weight:600;">Deferred: ${esc(clr.defer_reason)}</div>` : ""}
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+                  <button type="button" id="clin-clear-cycle-btn" class="btn btn-primary" data-cid="${esc(clr.cycle_id)}" style="min-height:30px;padding:4px 10px;font-size:0.77rem;">Sign Off Clearance</button>
+                  <button type="button" id="clin-defer-cycle-btn" class="btn btn-secondary" data-cid="${esc(clr.cycle_id)}" style="min-height:30px;padding:4px 10px;font-size:0.77rem;color:#b91c1c;">Defer / Hold Cycle</button>
+                </div>
+              </div>`
+                : `<div class="muted-state">No active or paused treatment cycle scheduled.</div>`
+            }
+          </article>
+
+          <!-- Row 2 Right: Open Triage Alerts + Nurse-to-Doctor Handoff -->
+          <article class="hud-card clin-span-6">
+            <div class="hud-card-header">
+              <h3 class="hud-card-title">Active Alerts &amp; Nurse-to-Doctor Handoff</h3>
+              <span class="badge-pill">${d.open_alerts.length} open</span>
+            </div>
+            ${
+              d.open_alerts.length
+                ? `<div class="alerts-list" style="max-height:240px;overflow-y:auto;">
+                    ${d.open_alerts
+                      .map(
+                        (a) => `
+                      <div class="alert-row ${esc(a.severity)}">
+                        <div>
+                          <div style="font-size:0.82rem;font-weight:700;">
+                            ${a.pinned_for_oncologist ? `<span class="badge-pill" style="background:#ede9fe;color:#5b21b6;">PINNED HANDOFF</span> ` : ""}
+                            ${esc(a.title)} <span class="badge-pill">${esc(a.status)}</span>
+                          </div>
+                          <div style="font-size:0.76rem;color:var(--text-secondary);margin-top:2px;">${esc(a.details || "")}</div>
+                          ${a.handoff_note ? `<div style="font-size:0.74rem;color:#5b21b6;margin-top:2px;font-weight:600;">Handoff (${esc(a.handoff_by_name || "Clinician")}): ${esc(a.handoff_note)}</div>` : ""}
+                        </div>
+                        <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                          ${a.status === "open" ? `<button type="button" class="btn btn-secondary clin-ack-alert" data-id="${esc(a.id)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Acknowledge</button>` : ""}
+                          <button type="button" class="btn btn-secondary clin-handoff-alert" data-id="${esc(a.id)}" data-title="${esc(a.title)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Pin Handoff</button>
+                          <button type="button" class="btn btn-primary clin-res-alert" data-id="${esc(a.id)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Resolve</button>
+                        </div>
+                      </div>`
+                      )
+                      .join("")}
+                  </div>`
+                : `<div class="muted-state">No open RED or AMBER alerts for ${esc(p.patient_name)}.</div>`
+            }
+          </article>
+
+          <!-- Row 3 Full: Vitals Sparklines + Feature 2 CTCAE -->
+          <article class="hud-card clin-span-12">
+            <div class="hud-card-header">
+              <h3 class="hud-card-title">Vitals Sparklines &amp; CTCAE v5 Toxicity</h3>
+              <span style="font-size:0.74rem;color:var(--text-muted);">Last ${d.vitals_series.length} check-ins</span>
+            </div>
+            <div class="clin-spark-grid">
+              <div class="clin-spark-box">
+                <div style="font-size:0.76rem;font-weight:700;">Temp (°C) · 38.0° limit</div>
+                ${buildSparklineSvg(temps, "#ef4444", { minVal: 36.2, maxVal: 39.2, threshold: 38.0, unit: "°C" })}
+              </div>
+              <div class="clin-spark-box">
+                <div style="font-size:0.76rem;font-weight:700;">Pain Score (0–10)</div>
+                ${buildSparklineSvg(pains, "#f59e0b", { minVal: 0, maxVal: 10, threshold: 7, unit: "/10" })}
+              </div>
+              <div class="clin-spark-box">
+                <div style="font-size:0.76rem;font-weight:700;">SpO2 (%) · 92% floor</div>
+                ${buildSparklineSvg(spo2s, "#0d9488", { minVal: 88, maxVal: 100, threshold: 92, unit: "%" })}
+              </div>
+            </div>
+            ${
+              ctcaeEntries.length
+                ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;">
+                    ${ctcaeEntries
+                      .map(
+                        ([dom, g]) =>
+                          `<span class="badge-pill" style="${g >= 3 ? "background:#fee2e2;color:#b91c1c;font-weight:700;" : g === 2 ? "background:#fef3c7;color:#92400e;" : ""}">CTCAE ${esc(dom.replace(/_/g, " "))}: G${g}${g >= 3 ? " (HOLD EVAL)" : ""}</span>`
+                      )
+                      .join("")}
+                  </div>`
+                : ""
+            }
+          </article>
+
+          <!-- Row 4 Left: 3D Dual-Explanation Body Map (Doctor Clinical View + Cycle Scrubbing) -->
+          <article class="hud-card clin-span-7">
+            <div class="hud-card-header">
+              <div>
+                <h3 class="hud-card-title">3D Pain &amp; Symptom Body Map (Doctor View)</h3>
+                <div style="font-size:0.72rem;color:var(--text-muted);">Localization, X-Ray anatomy, CTCAE correlation &amp; chemo cycle scrubbing</div>
+              </div>
+              <span class="badge-pill">${(d.pain_pins || []).length} Pin(s)</span>
+            </div>
+            <div id="clin-bm3d-host"></div>
+          </article>
+
+          <!-- Row 4 Right: Private Clinician SOAP Notes + AI SOAP Drafter -->
+          <article class="hud-card clin-span-5">
+            <div class="hud-card-header">
+              <div>
+                <h3 class="hud-card-title">Private SOAP Notes</h3>
+                <span class="clin-lock-badge">Clinician-Only · Hidden from Patient</span>
+              </div>
+              <div style="display:flex;gap:4px;">
+                <button type="button" id="clin-soap-autofill" class="btn btn-secondary" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Fill Vitals</button>
+                <button type="button" id="clin-soap-ai-draft" class="btn btn-secondary" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">✨ AI Draft</button>
+              </div>
+            </div>
+            <div id="clin-soap-verify-banner" class="hidden" style="font-size:0.73rem;padding:5px 8px;border-radius:8px;background:#fef3c7;color:#92400e;font-weight:600;"></div>
+            <form id="clin-soap-form" style="display:flex;flex-direction:column;gap:7px;">
+              <div class="clin-soap-grid">
+                <label>S · Subjective <textarea id="soap-s" class="input" maxlength="4000" placeholder="Patient-reported symptoms..."></textarea></label>
+                <label>O · Objective <textarea id="soap-o" class="input" maxlength="4000" placeholder="Vitals, labs, cycle day..."></textarea></label>
+                <label>A · Assessment <textarea id="soap-a" class="input" maxlength="4000" placeholder="Clinical impression / toxicity..."></textarea></label>
+                <label>P · Plan <textarea id="soap-p" class="input" maxlength="4000" placeholder="Next steps & monitoring..."></textarea></label>
+              </div>
+              <button type="submit" class="btn btn-primary" style="min-height:34px;">Save Private SOAP Note</button>
+            </form>
+            <div style="display:flex;flex-direction:column;gap:7px;max-height:190px;overflow-y:auto;">
+              ${
+                d.notes
+                  .map(
+                    (n) => `
+                  <div class="clin-soap-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                      <strong style="font-size:0.78rem;">${esc(n.author_name)} · ${esc(ns.api.formatDateTime(n.created_at))}</strong>
+                      ${
+                        me && n.author_id === me.id
+                          ? `<button type="button" class="icon-btn clin-del-note" data-id="${esc(n.id)}" title="Delete SOAP note" style="width:26px;height:26px;font-size:0.8rem;">🗑</button>`
+                          : ""
+                      }
+                    </div>
+                    ${n.subjective ? `<div style="font-size:0.75rem;"><strong>S:</strong> ${esc(n.subjective)}</div>` : ""}
+                    ${n.objective ? `<div style="font-size:0.75rem;"><strong>O:</strong> ${esc(n.objective)}</div>` : ""}
+                    ${n.assessment ? `<div style="font-size:0.75rem;"><strong>A:</strong> ${esc(n.assessment)}</div>` : ""}
+                    ${n.plan ? `<div style="font-size:0.75rem;"><strong>P:</strong> ${esc(n.plan)}</div>` : ""}
+                  </div>`
+                  )
+                  .join("") || `<div class="muted-state" style="padding:10px;font-size:0.76rem;">No private SOAP notes recorded yet.</div>`
+              }
+            </div>
+          </article>
+
+          <!-- Row 5 Left: Feature 5 Organ Safety Lab Deltas + Cumulative Toxicity Ceiling Tracker -->
+          <article class="hud-card clin-span-6">
+            <div class="hud-card-header">
+              <h3 class="hud-card-title">Labs, Organ Deltas &amp; Cumulative Dose Ceilings</h3>
+              <span class="badge-pill">${d.recent_reports.filter((r) => !r.reviewed_at).length} unreviewed</span>
+            </div>
+            ${
+              d.lab_deltas.length
+                ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+                    ${d.lab_deltas.map((w) => `<span class="clin-delta-pill">⚠ Trend: ${esc(w.message)}</span>`).join("")}
+                  </div>`
+                : ""
+            }
+            ${
+              d.recent_reports.slice(0, 3).length
+                ? `<div style="display:flex;flex-direction:column;gap:8px;">
+                    ${d.recent_reports
+                      .slice(0, 3)
+                      .map((r) => {
+                        const bioStr = (r.biomarkers || [])
+                          .slice(0, 5)
+                          .map((b) => `${b.name}: ${b.value}${b.ctcae_grade ? ` (G${b.ctcae_grade})` : ""}`)
+                          .join(" · ");
+                        return `
+                        <div class="clin-order-card">
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <strong style="font-size:0.84rem;">${esc(r.title)}</strong>
+                            ${
+                              r.reviewed_at
+                                ? `<span class="badge-pill" style="background:#dcfce7;color:#166534;">Reviewed by ${esc(r.reviewed_by_name || "Clinician")}</span>`
+                                : `<button type="button" class="btn btn-primary clin-review-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Mark Reviewed</button>`
+                            }
+                          </div>
+                          ${bioStr ? `<div style="font-size:0.75rem;color:var(--text-secondary);">${esc(bioStr)}</div>` : ""}
+                        </div>`;
+                      })
+                      .join("")}
+                  </div>`
+                : `<div class="muted-state">No lab reports uploaded yet.</div>`
+            }
+            <div style="border-top:1px solid var(--border);margin-top:10px;padding-top:10px;">
+              <div style="font-size:0.8rem;font-weight:700;margin-bottom:6px;">Cumulative Chemo Organ Safety Ceilings (Clinician-Logged Actual mg/m²)</div>
+              ${
+                d.cumulative_doses.length
+                  ? d.cumulative_doses
+                      .map(
+                        (cd) => `
+                      <div style="margin-bottom:7px;">
+                        <div style="display:flex;justify-content:space-between;font-size:0.76rem;">
+                          <strong>${esc(cd.drug_name)}</strong>
+                          <span>${cd.total_administered} ${esc(cd.unit)}${cd.max_ceiling ? ` / ${cd.max_ceiling} ${esc(cd.unit)} (${cd.pct_of_max}%)` : ""}</span>
+                        </div>
+                        ${
+                          cd.pct_of_max !== null
+                            ? `<div class="clin-cum-track"><div class="clin-cum-fill ${esc(cd.status)}" style="width:${Math.min(100, cd.pct_of_max)}%;"></div></div>`
+                            : ""
+                        }
+                      </div>`
+                      )
+                      .join("")
+                  : `<div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:6px;">No cumulative administered doses logged yet (never estimated from cycle count).</div>`
+              }
+              <form id="clin-dose-form" style="display:grid;grid-template-columns:1.3fr 0.8fr 0.7fr auto;gap:6px;margin-top:6px;">
+                <input id="cd-drug" class="input" required placeholder="Drug (e.g. Doxorubicin)" />
+                <input id="cd-amt" class="input" type="number" step="0.1" min="0.1" required placeholder="mg/m²" />
+                <input id="cd-cyc" class="input" type="number" min="1" value="${p.cycle_day ? 1 : 1}" placeholder="Cyc#" />
+                <button type="submit" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.76rem;">+ Log Dose</button>
+              </form>
+            </div>
+          </article>
+
+          <!-- Row 5 Right: Orders -->
+          <article class="hud-card clin-span-6">
+            <div class="hud-card-header">
+              <h3 class="hud-card-title">Quick Clinical Orders</h3>
+              <span class="badge-pill">${d.orders.filter((o) => o.status === "ordered" || o.status === "in_progress").length} active</span>
+            </div>
+            <form id="clin-order-form" style="display:flex;flex-direction:column;gap:6px;">
+              <div style="display:grid;grid-template-columns:1.35fr 0.85fr;gap:6px;">
+                <select id="co-type" class="input" aria-label="Order type">
+                  <option value="lab">Lab Draw (CBC/CMP)</option>
+                  <option value="imaging">Imaging / Scan</option>
+                  <option value="medication">Medication Order</option>
+                  <option value="hold_instruction">Hold / Defer Chemo</option>
+                  <option value="consult">Oncology Consult</option>
+                </select>
+                <select id="co-priority" class="input" aria-label="Order priority">
+                  <option value="routine">Routine</option>
+                  <option value="urgent">Urgent</option>
+                  <option value="stat">STAT</option>
+                </select>
+              </div>
+              <input id="co-title" class="input" required maxlength="180" placeholder="Order title (e.g. STAT CBC w/ Diff)" />
+              <input id="co-inst" class="input" maxlength="1500" placeholder="Clinical instructions (optional)" />
+              <label style="display:flex;align-items:center;gap:6px;font-size:0.75rem;color:var(--text-secondary);">
+                <input id="co-notify" type="checkbox" checked /> Post order summary to Clinical Room
+              </label>
+              <button type="submit" class="btn btn-primary" style="min-height:34px;">Issue Order</button>
+            </form>
+            <div style="display:flex;flex-direction:column;gap:6px;max-height:175px;overflow-y:auto;">
+              ${
+                d.orders
+                  .map(
+                    (o) => `
+                  <div class="clin-order-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <strong style="font-size:0.81rem;">${esc(o.title)}</strong>
+                      <span class="badge-pill clin-priority-${esc(o.priority)}">${o.priority.toUpperCase()} · ${esc(o.status)}</span>
+                    </div>
+                    ${o.instructions ? `<div style="font-size:0.74rem;color:var(--text-secondary);">${esc(o.instructions)}</div>` : ""}
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <span style="font-size:0.7rem;color:var(--text-muted);">${esc(o.ordered_by_name)} · ${esc(ns.api.formatDateTime(o.created_at))}</span>
+                      ${
+                        o.status === "ordered" || o.status === "in_progress"
+                          ? `<div style="display:flex;gap:4px;">
+                              ${o.status === "ordered" ? `<button type="button" class="btn btn-secondary clin-ord-status" data-id="${esc(o.id)}" data-st="in_progress" style="min-height:24px;padding:2px 7px;font-size:0.7rem;">Start</button>` : ""}
+                              <button type="button" class="btn btn-primary clin-ord-status" data-id="${esc(o.id)}" data-st="completed" style="min-height:24px;padding:2px 7px;font-size:0.7rem;">Complete</button>
+                              <button type="button" class="btn btn-secondary clin-ord-status" data-id="${esc(o.id)}" data-st="cancelled" style="min-height:24px;padding:2px 7px;font-size:0.7rem;">Cancel</button>
+                            </div>`
+                          : ""
+                      }
+                    </div>
+                  </div>`
+                  )
+                  .join("") || `<div class="muted-state" style="padding:10px;font-size:0.76rem;">No clinical orders yet.</div>`
+              }
+            </div>
+          </article>
+
+          <!-- Row 6 Left: Deterministic BSA / CrCl Calculators -->
+          <article class="hud-card clin-span-5">
+            <div class="hud-card-header">
+              <div>
+                <h3 class="hud-card-title">BSA &amp; CrCl Calculators</h3>
+                <div style="font-size:0.71rem;color:var(--text-muted);">Deterministic math only (locked kg/cm/mg·dL)</div>
+              </div>
+              <span class="badge-pill">Non-LLM</span>
+            </div>
+            <form id="clin-calc-form" style="display:flex;flex-direction:column;gap:6px;">
+              <div class="clin-calc-fields">
+                <label>Weight (kg)<input id="cc-wt" class="input" type="number" step="0.1" min="15" max="350" required value="${esc(bio.weight_kg || "")}" placeholder="kg" /></label>
+                <label>Height (cm)<input id="cc-ht" class="input" type="number" step="0.1" min="50" max="260" required value="${esc(bio.height_cm || "")}" placeholder="cm" /></label>
+                <label>Age (yrs)<input id="cc-age" class="input" type="number" min="1" max="125" required value="${esc(bio.age_years || "")}" placeholder="yrs" /></label>
+                <label>SCr (mg/dL)<input id="cc-scr" class="input" type="number" step="0.01" min="0.1" max="25" required value="${esc(bio.creatinine_mg_dl || "0.9")}" placeholder="mg/dL" /></label>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;">
+                <label style="display:flex;flex-direction:column;gap:3px;font-size:0.71rem;font-weight:700;color:var(--text-muted);">
+                  Biological Sex
+                  <select id="cc-sex" class="input" aria-label="Biological sex">
+                    <option value="female" ${bio.biological_sex === "female" ? "selected" : ""}>Female</option>
+                    <option value="male" ${bio.biological_sex === "male" ? "selected" : ""}>Male</option>
+                  </select>
+                </label>
+                <button type="submit" class="btn btn-primary" style="min-height:36px;padding:4px 14px;">Compute</button>
+              </div>
+            </form>
+            <div id="clin-calc-result" style="font-size:0.8rem;color:var(--text-secondary);"></div>
+          </article>
+
+          <!-- Row 6 Right: Feature 4 & 6 Longitudinal Photos + Survivorship Surveillance -->
+          <article class="hud-card clin-span-7">
+            <div class="hud-card-header">
+              <h3 class="hud-card-title">Wound/Skin Photos &amp; Survivorship Surveillance</h3>
+              <span class="badge-pill">${d.photos.length} photos · ${d.surveillance.length} milestones</span>
+            </div>
+            ${
+              d.photos.length
+                ? `<div class="photo-timeline-grid" style="margin-bottom:8px;">
+                    ${d.photos
+                      .slice(0, 4)
+                      .map(
+                        (ph) => `
+                      <div class="photo-tile">
+                        <img data-photo-url="${esc(ph.download_url)}" alt="${esc(ph.body_site)}" />
+                        <strong style="font-size:0.76rem;">${esc(ph.body_site)}</strong>
+                        <span class="badge-pill">${esc(ph.lesion_category.replace(/_/g, " "))}</span>
+                        <span style="font-size:0.69rem;color:var(--text-muted);">${esc(ns.api.formatDateTime(ph.captured_at))}</span>
+                      </div>`
+                      )
+                      .join("")}
+                  </div>`
+                : `<div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:4px;">No body-site comparison photos uploaded yet.</div>`
+            }
+            <div style="border-top:1px solid var(--border);padding-top:8px;">
+              <div style="font-size:0.78rem;font-weight:700;margin-bottom:5px;">Survivorship Surveillance Tracker</div>
+              ${
+                d.surveillance.length
+                  ? d.surveillance
+                      .map(
+                        (sv) => `
+                      <div class="clin-order-card" style="margin-bottom:5px;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <span style="font-size:0.8rem;font-weight:600;">${esc(sv.title)}</span>
+                          <div style="display:flex;gap:5px;align-items:center;">
+                            <span class="triage-badge ${sv.status === "overdue" ? "red" : sv.status === "completed" ? "green" : "amber"}">${esc(sv.status)}</span>
+                            ${sv.status !== "completed" ? `<button type="button" class="btn btn-secondary clin-surv-done" data-id="${esc(sv.id)}" style="min-height:24px;padding:2px 7px;font-size:0.7rem;">Done</button>` : ""}
+                          </div>
+                        </div>
+                        <div style="font-size:0.72rem;color:var(--text-muted);">Due: ${esc(ns.api.formatDateTime(sv.due_at))}${sv.marker_name ? ` · Marker: ${esc(sv.marker_name)}` : ""}</div>
+                      </div>`
+                      )
+                      .join("")
+                  : `<div style="font-size:0.75rem;color:var(--text-muted);">No surveillance milestones yet (auto-seeded on cycle completion or added in Vault).</div>`
+              }
+            </div>
+          </article>
+        </section>
+      </div>
+    `;
+
+    hydrateAuthorizedPhotos(hudEl);
+    const clinBmHost = document.getElementById("clin-bm3d-host");
+    if (clinBmHost && ns.bodymap3d) {
+      ns.bodymap3d.mount(clinBmHost, {
+        circleId: p.care_circle_id,
+        mode: "clinician",
+        pins: d.pain_pins || [],
+      });
+    }
+    bindDeskListeners(hudEl, d);
+  }
+
+  function bindDeskListeners(hudEl, d) {
+    const p = d.roster_item;
+
+    document.getElementById("clin-refresh-btn")?.addEventListener("click", () => loadWorkspace(selectedCircleId));
+    const searchInp = document.getElementById("clin-roster-search");
+    if (searchInp) {
+      searchInp.addEventListener("input", () => {
+        rosterQuery = searchInp.value;
+        renderDesk(hudEl);
+        const ref = document.getElementById("clin-roster-search");
+        if (ref) {
+          ref.focus();
+          ref.setSelectionRange(ref.value.length, ref.value.length);
+        }
+      });
+    }
+
+    hudEl.querySelectorAll(".clin-rf").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        rosterFilter = btn.dataset.rf || "all";
+        renderDesk(hudEl);
+      });
+    });
+
+    hudEl.querySelectorAll(".clin-roster-item").forEach((btn) => {
+      btn.addEventListener("click", () => loadWorkspace(btn.dataset.cid));
+    });
+
+    document.getElementById("clin-open-chat-btn")?.addEventListener("click", async () => {
+      if (p.clinical_conversation_id) {
+        ns.medical.setMode("chat");
+        await ns.chat.selectConversation(p.clinical_conversation_id);
+      } else {
+        ns.notify.toast("No Clinical Room linked yet", "info");
+      }
+    });
+
+    document.getElementById("clin-open-vault-btn")?.addEventListener("click", () => {
+      if (ns.medical?.setActiveCircleId) ns.medical.setActiveCircleId(p.care_circle_id);
+      ns.medical.setMode("vault");
+    });
+
+    document.getElementById("clin-clear-cycle-btn")?.addEventListener("click", async (e) => {
+      try {
+        await ns.api.post(`/api/clinician/cycles/${e.target.dataset.cid}/clear`, { note: "Cleared on Clinician Desk" });
+        ns.notify.toast("Cycle signed off as Fit-for-Treatment", "success");
+        loadWorkspace(selectedCircleId);
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("clin-defer-cycle-btn")?.addEventListener("click", (e) => {
+      const cycleId = e.target.dataset.cid;
+      const backdrop = document.getElementById("modal-backdrop");
+      const card = document.getElementById("modal-card");
+      card.innerHTML = `
+        <div class="modal-header"><h3>Defer / Hold Treatment Cycle</h3><button type="button" class="icon-btn" id="df-close">✕</button></div>
+        <form id="df-form" style="display:flex;flex-direction:column;gap:10px;">
+          <input id="df-reason" class="input" required minlength="3" maxlength="400" placeholder="Reason (e.g. Low ANC 0.9 / febrile recovery)" />
+          <button type="submit" class="btn btn-danger">Confirm Deferral &amp; Notify Care Room</button>
+        </form>
+      `;
+      backdrop.classList.remove("hidden");
+      document.getElementById("df-close").onclick = () => backdrop.classList.add("hidden");
+      document.getElementById("df-form").onsubmit = async (ev) => {
+        ev.preventDefault();
+        try {
+          await ns.api.post(`/api/clinician/cycles/${cycleId}/defer`, {
+            reason: document.getElementById("df-reason").value.trim(),
+          });
+          backdrop.classList.add("hidden");
+          ns.notify.toast("Treatment cycle deferred & Care Circle notified", "info");
+          loadWorkspace(selectedCircleId);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      };
+    });
+
+    hudEl.querySelectorAll(".clin-ack-alert").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await ns.api.post(`/api/alerts/${btn.dataset.id}/acknowledge`, {});
+          ns.notify.toast("Alert acknowledged", "success");
+          loadWorkspace(selectedCircleId);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+
+    hudEl.querySelectorAll(".clin-res-alert").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await ns.api.post(`/api/alerts/${btn.dataset.id}/resolve`, { note: "Resolved via Clinician Desk" });
+          ns.notify.toast("Alert resolved", "success");
+          loadWorkspace(selectedCircleId);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+
+    hudEl.querySelectorAll(".clin-handoff-alert").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const alertId = btn.dataset.id;
+        const backdrop = document.getElementById("modal-backdrop");
+        const card = document.getElementById("modal-card");
+        card.innerHTML = `
+          <div class="modal-header"><h3>Pin Nurse-to-Doctor Handoff</h3><button type="button" class="icon-btn" id="ho-close">✕</button></div>
+          <div style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:8px;">${esc(btn.dataset.title)}</div>
+          <form id="ho-form" style="display:flex;flex-direction:column;gap:10px;">
+            <textarea id="ho-note" class="input" rows="3" required minlength="2" maxlength="600" placeholder="Escalation note for attending oncologist..."></textarea>
+            <button type="submit" class="btn btn-primary">Pin Handoff for Oncologist</button>
+          </form>
+        `;
+        backdrop.classList.remove("hidden");
+        document.getElementById("ho-close").onclick = () => backdrop.classList.add("hidden");
+        document.getElementById("ho-form").onsubmit = async (ev) => {
+          ev.preventDefault();
+          try {
+            await ns.api.post(`/api/clinician/alerts/${alertId}/handoff`, {
+              handoff_note: document.getElementById("ho-note").value.trim(),
+              pinned_for_oncologist: true,
+            });
+            backdrop.classList.add("hidden");
+            ns.notify.toast("Pinned for attending oncologist", "success");
+            loadWorkspace(selectedCircleId);
+          } catch (err) {
+            ns.notify.toast(err.message, "error");
+          }
+        };
+      });
+    });
+
+    hudEl.querySelectorAll(".clin-review-rep").forEach((btn) => {
+      btn.addEventListener("click", () => openQuickReviewModal(btn.dataset.id, btn.dataset.title));
+    });
+
+    document.getElementById("clin-dose-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const drug = document.getElementById("cd-drug").value.trim();
+      const unit = drug.toLowerCase().includes("bleomycin") ? "U" : "mg/m2";
+      try {
+        await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/cumulative-doses`, {
+          drug_name: drug,
+          actual_dose_mg_m2: parseFloat(document.getElementById("cd-amt").value),
+          unit,
+          cycle_number: parseInt(document.getElementById("cd-cyc").value || "1", 10),
+        });
+        ns.notify.toast("Cumulative dose logged", "success");
+        loadWorkspace(selectedCircleId);
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
+
+    hudEl.querySelectorAll(".clin-surv-done").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await ns.api.patch(`/api/surveillance/${btn.dataset.id}`, { status: "completed" });
+          ns.notify.toast("Surveillance milestone completed", "success");
+          loadWorkspace(selectedCircleId);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+
+    document.getElementById("clin-calc-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const out = await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/calculators`, {
+          weight_kg: parseFloat(document.getElementById("cc-wt").value),
+          height_cm: parseFloat(document.getElementById("cc-ht").value),
+          age_years: parseInt(document.getElementById("cc-age").value, 10),
+          biological_sex: document.getElementById("cc-sex").value,
+          serum_creatinine_mg_dl: parseFloat(document.getElementById("cc-scr").value),
+          save_biometrics: true,
+        });
+        const box = document.getElementById("clin-calc-result");
+        if (box) {
+          box.innerHTML = `<div style="margin-top:6px;padding:7px 9px;border-radius:9px;background:#f0fdfa;border:1px solid #99f6e4;color:#0f766e;"><strong>BSA:</strong> ${out.bsa_m2} m² · <strong>CrCl:</strong> ${out.crcl_ml_min} mL/min <div style="font-size:0.69rem;color:var(--text-muted);">${esc(out.units_locked)}</div></div>`;
+        }
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("clin-order-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/orders`, {
+          order_type: document.getElementById("co-type").value,
+          priority: document.getElementById("co-priority").value,
+          title: document.getElementById("co-title").value.trim(),
+          instructions: document.getElementById("co-inst").value.trim() || null,
+          notify_clinical_room: document.getElementById("co-notify").checked,
+        });
+        ns.notify.toast("Clinical order issued", "success");
+        loadWorkspace(selectedCircleId);
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
+
+    hudEl.querySelectorAll(".clin-ord-status").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await ns.api.patch(`/api/clinician/orders/${btn.dataset.id}`, { status: btn.dataset.st });
+          ns.notify.toast(`Order marked ${btn.dataset.st}`, "success");
+          loadWorkspace(selectedCircleId);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+
+    document.getElementById("clin-soap-autofill")?.addEventListener("click", () => {
+      const latest = d.vitals_series[d.vitals_series.length - 1];
+      const oEl = document.getElementById("soap-o");
+      const sEl = document.getElementById("soap-s");
+      if (latest && oEl) {
+        oEl.value = `Temp ${latest.temperature_c ?? "--"}°C, Pain ${latest.pain_score}/10, Nausea ${latest.nausea_score}/10, SpO2 ${latest.spo2 ?? "--"}%, Triage: ${latest.triage_level.toUpperCase()}${p.active_regimen ? `, ${p.active_regimen} Day ${p.cycle_day || 1}` : ""}`;
+      } else if (oEl) {
+        oEl.value = `${p.cancer_type || "Oncology"} ${p.stage || ""} — awaiting latest home vitals.`;
+      }
+      if (sEl && !sEl.value) {
+        sEl.value = d.open_alerts.length
+          ? `Patient flagged ${d.open_alerts.length} open triage alert(s): ${d.open_alerts[0].title}`
+          : "Routine follow-up review via OncoCircle.";
+      }
+    });
+
+    document.getElementById("clin-soap-ai-draft")?.addEventListener("click", async () => {
+      try {
+        const draft = await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/soap-draft`, {});
+        document.getElementById("soap-s").value = draft.subjective;
+        document.getElementById("soap-o").value = draft.objective;
+        document.getElementById("soap-a").value = draft.assessment;
+        document.getElementById("soap-p").value = draft.plan;
+        const b = document.getElementById("clin-soap-verify-banner");
+        if (b) {
+          b.textContent = draft.verification_banner;
+          b.classList.remove("hidden");
+        }
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("clin-soap-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/notes`, {
+          subjective: document.getElementById("soap-s").value.trim(),
+          objective: document.getElementById("soap-o").value.trim(),
+          assessment: document.getElementById("soap-a").value.trim(),
+          plan: document.getElementById("soap-p").value.trim(),
+        });
+        ns.notify.toast("Private SOAP note saved", "success");
+        loadWorkspace(selectedCircleId);
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
+
+    hudEl.querySelectorAll(".clin-del-note").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await ns.api.del(`/api/clinician/notes/${btn.dataset.id}`);
+          ns.notify.toast("SOAP note deleted", "info");
+          loadWorkspace(selectedCircleId);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+  }
+
+  function openQuickReviewModal(reportId, title) {
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    card.innerHTML = `
+      <div class="modal-header"><h3>Clinical Report Review</h3><button type="button" class="icon-btn" id="cr-close">✕</button></div>
+      <div style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:10px;"><strong>${esc(title)}</strong></div>
+      <form id="cr-form" style="display:flex;flex-direction:column;gap:10px;">
+        <textarea id="cr-note" class="input" rows="3" maxlength="1000" placeholder="Clinical guidance for patient (optional)"></textarea>
+        <button type="submit" class="btn btn-primary">Confirm Clinical Review</button>
+      </form>
+    `;
+    backdrop.classList.remove("hidden");
+    document.getElementById("cr-close").onclick = () => backdrop.classList.add("hidden");
+    document.getElementById("cr-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await ns.api.post(`/api/reports/${reportId}/review`, {
+          clinician_note: document.getElementById("cr-note").value.trim() || null,
+        });
+        backdrop.classList.add("hidden");
+        ns.notify.toast("Report marked clinically reviewed", "success");
+        loadWorkspace(selectedCircleId);
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    };
+  }
+
+  ns.clinician = {
+    loadWorkspace,
+    getSelectedCircleId: () => selectedCircleId,
+  };
+})(window.LanApp);

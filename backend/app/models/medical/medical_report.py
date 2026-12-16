@@ -39,6 +39,10 @@ class MedicalReport(Document):
     biomarkers: list[BiomarkerItem] = Field(default_factory=list)
     ai_plain_summary: Optional[str] = None
     doctor_questions: list[str] = Field(default_factory=list)
+    reviewed_by_id: Optional[PydanticObjectId] = None
+    reviewed_by_name: Optional[str] = Field(default=None, max_length=100)
+    reviewed_at: Optional[datetime] = None
+    clinician_note: Optional[str] = Field(default=None, max_length=1000)
     disclaimer: str = (
         "Informational support only — not a medical diagnosis. Always review lab results and treatment changes with your oncology team."
     )

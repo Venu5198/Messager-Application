@@ -13,11 +13,11 @@
   position: relative;
   overflow: hidden;
   width: 100%;
-  max-width: 1280px;
+  max-width: 1460px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   padding: 6px 10px;
   background: var(--bg-surface-alt);
   border: 1px solid var(--border);
@@ -68,6 +68,20 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex-shrink: 0;
+}
+
+.top-floating-nav .user-pill-meta {
+  max-width: 148px;
+  overflow: hidden;
+}
+
+.top-floating-nav .connection-status {
+  white-space: nowrap;
+}
+
+.top-floating-nav .status-dot {
+  flex-shrink: 0;
 }
 
 .nav-logo-link {
@@ -125,13 +139,13 @@
   z-index: 2;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   border: none;
   background: transparent;
   color: var(--text-secondary);
   border-radius: 999px;
-  padding: 7px 14px;
-  font-size: 0.83rem;
+  padding: 6px 11px;
+  font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: -0.01em;
   cursor: pointer;
@@ -158,6 +172,11 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
+}
+
+.nav-actions .btn {
+  white-space: nowrap;
 }
 
 .nav-actions .icon-btn {
@@ -278,18 +297,18 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 22px 24px 40px;
+  padding: 14px 18px 26px;
   background: var(--bg-app);
   animation: fadeInScale 320ms var(--spring-ios);
   will-change: transform, opacity;
 }
 
 .hud-container {
-  max-width: 1240px;
+  max-width: 1360px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   container-type: inline-size;
 }
 
@@ -330,7 +349,8 @@
 .hud-bento-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 16px;
+  gap: 14px;
+  align-items: start;
 }
 
 .bento-span-4 {
@@ -629,6 +649,79 @@
   padding: 6px 10px;
   background: var(--bg-surface);
   border-radius: 6px;
+}
+
+.vault-snapshot-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+}
+
+.vault-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vault-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vault-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vault-filter-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.vault-filter-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.clinician-note-box {
+  border-left: 3px solid var(--triage-green);
+  background: var(--triage-green-soft);
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+}
+
+.report-preview-pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-app);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
 }
 
 .role-selector {
@@ -1633,6 +1726,463 @@ body.easy-read-mode .auth-subtitle {
   .aurai-glass-card {
     max-width: 100%;
     padding: 22px 18px;
+  }
+}
+
+/* Balanced 12-Col Clinician Workstation + Sticky Roster */
+.clin-shell {
+  width: 100%;
+  max-width: 1460px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 265px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.clin-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.clin-roster-col {
+  position: sticky;
+  top: 0;
+}
+
+.clin-main-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.clin-span-12 { grid-column: span 12; }
+.clin-span-7 { grid-column: span 7; }
+.clin-span-6 { grid-column: span 6; }
+.clin-span-5 { grid-column: span 5; }
+
+.clin-shell .hud-card {
+  padding: 14px 16px;
+  gap: 10px;
+}
+
+.clin-shell .bm3d-pins-list {
+  max-height: 360px;
+}
+
+.clin-calc-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.clin-calc-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.clin-roster-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.clin-roster-item:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.clin-roster-item.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  background: var(--bg-surface);
+}
+
+.clin-tier-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.clin-tier-dot.red { background: #dc2626; box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.16); }
+.clin-tier-dot.amber { background: #d97706; box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.16); }
+.clin-tier-dot.green { background: #0d9488; box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14); }
+
+.clin-spark-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.clin-spark-box {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 10px;
+  background: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clin-spark-svg {
+  width: 100%;
+  height: 56px;
+  overflow: visible;
+}
+
+.clin-order-card,
+.clin-soap-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.clin-priority-stat { color: #b91c1c; background: #fee2e2; border-color: #fca5a5; }
+.clin-priority-urgent { color: #b45309; background: #fef3c7; border-color: #fcd34d; }
+.clin-priority-routine { color: #0f766e; background: #ccfbf1; border-color: #99f6e4; }
+
+.clin-soap-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.clin-soap-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.clin-soap-grid textarea {
+  min-height: 58px;
+  resize: vertical;
+  font-size: 0.8rem;
+}
+
+.clin-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1px solid #ddd6fe;
+}
+
+/* Wave 2 & 3 Specialty Clinical Styles */
+.clin-clear-box {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.clin-clear-box.hold { border-color: #fca5a5; background: #fef2f2; }
+.clin-clear-box.review { border-color: #fcd34d; background: #fffbeb; }
+.clin-clear-box.ready { border-color: #86efac; background: #f0fdf4; }
+
+.clin-delta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+.clin-cum-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.clin-cum-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 320ms ease;
+}
+
+.clin-cum-fill.caution { background: #d97706; }
+.clin-cum-fill.ceiling_reached { background: #dc2626; }
+
+.photo-timeline-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.photo-tile {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  background: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.photo-tile img {
+  width: 100%;
+  height: 112px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--bg-hover);
+}
+
+.bodymap-wrap {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  background: var(--bg-app);
+  display: grid;
+  grid-template-columns: 145px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+
+.bodymap-svg {
+  width: 100%;
+  max-width: 145px;
+  height: auto;
+  display: block;
+}
+
+.bodymap-zone {
+  fill: #e2e8f0;
+  stroke: #94a3b8;
+  stroke-width: 1.4;
+  cursor: pointer;
+  transition: fill 160ms ease;
+}
+
+.bodymap-zone:hover { fill: #99f6e4; }
+.bodymap-zone.selected { fill: #0d9488; stroke: #0f766e; }
+
+/* 3D Dual-Explanation Body Map Widget */
+.bm3d-shell {
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) minmax(260px, 1.15fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.bm3d-stage-wrap {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-app);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.bm3d-toolbar {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bm3d-canvas-host {
+  width: 100%;
+  min-height: 340px;
+  position: relative;
+}
+
+.bm3d-layer-bar {
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--border);
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bm3d-layer-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.bm3d-layer-slider {
+  flex: 1;
+  min-width: 90px;
+  accent-color: #0d9488;
+  cursor: pointer;
+}
+
+.bm3d-layer-readout {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #0f766e;
+  background: #ccfbf1;
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.bm3d-credit-bar {
+  padding: 5px 9px;
+  border-top: 1px solid var(--border);
+  background: #f8fafc;
+  font-size: 0.67rem;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bm3d-loading-badge,
+.bm3d-hover-hud {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 4;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+
+.bm3d-timeline-bar {
+  padding: 7px 9px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.bm3d-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bm3d-sheet {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bm3d-pins-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.bm3d-pin-card {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bm3d-pin-card.red { border-left-color: #dc2626; background: #fef2f2; }
+.bm3d-pin-card.amber { border-left-color: #d97706; background: #fffbeb; }
+
+.bm2d-fallback-grid {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+}
+
+.bm2d-svg {
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+}
+
+@media (max-width: 780px) {
+  .bm3d-shell {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 1180px) {
+  .clin-shell {
+    grid-template-columns: 245px minmax(0, 1fr);
+  }
+  .clin-span-7,
+  .clin-span-5 {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 920px) {
+  .clin-shell {
+    grid-template-columns: 1fr;
+  }
+  .clin-roster-col {
+    position: static;
+  }
+  .clin-span-6 {
+    grid-column: span 12;
+  }
+  .clin-spark-grid,
+  .clin-soap-grid,
+  .clin-calc-fields {
+    grid-template-columns: 1fr;
   }
 }
 

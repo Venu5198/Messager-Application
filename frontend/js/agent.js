@@ -419,8 +419,12 @@ window.LanApp = window.LanApp || {};
             <button type="button" class="icon-btn del-mem" title="Delete memory">🗑</button>
           `;
           row.querySelector(".del-mem").addEventListener("click", async () => {
-            await ns.api.del(`/api/agent/memories/${m.id}`);
-            renderMemoriesTab(container);
+            try {
+              await ns.api.del(`/api/agent/memories/${m.id}`);
+              renderMemoriesTab(container);
+            } catch (err) {
+              ns.notify.toast(err.message || "Failed to delete memory", "error");
+            }
           });
           list.appendChild(row);
         });
@@ -428,11 +432,15 @@ window.LanApp = window.LanApp || {};
 
       document.getElementById("add-memory-form").addEventListener("submit", async (e) => {
         e.preventDefault();
-        await ns.api.post("/api/agent/memories", {
-          memory_type: document.getElementById("mem-type").value,
-          content: document.getElementById("mem-content").value,
-        });
-        renderMemoriesTab(container);
+        try {
+          await ns.api.post("/api/agent/memories", {
+            memory_type: document.getElementById("mem-type").value,
+            content: document.getElementById("mem-content").value,
+          });
+          renderMemoriesTab(container);
+        } catch (err) {
+          ns.notify.toast(err.message || "Failed to save memory", "error");
+        }
       });
     } catch (err) {
       container.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
@@ -472,8 +480,12 @@ window.LanApp = window.LanApp || {};
           const doneBtn = row.querySelector(".done-task");
           if (doneBtn) {
             doneBtn.addEventListener("click", async () => {
-              await ns.api.patch(`/api/agent/tasks/${t.id}`, { status: "completed" });
-              renderTasksTab(container);
+              try {
+                await ns.api.patch(`/api/agent/tasks/${t.id}`, { status: "completed" });
+                renderTasksTab(container);
+              } catch (err) {
+                ns.notify.toast(err.message || "Failed to complete task", "error");
+              }
             });
           }
           list.appendChild(row);
@@ -483,12 +495,21 @@ window.LanApp = window.LanApp || {};
       document.getElementById("add-task-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const rawWhen = document.getElementById("task-when").value;
-        await ns.api.post("/api/agent/tasks", {
-          task_type: "reminder",
-          description: document.getElementById("task-desc").value,
-          scheduled_at: rawWhen ? new Date(rawWhen).toISOString() : null,
-        });
-        renderTasksTab(container);
+        const parsedWhen = rawWhen ? new Date(rawWhen) : null;
+        if (parsedWhen && Number.isNaN(parsedWhen.getTime())) {
+          ns.notify.toast("Invalid reminder date/time", "error");
+          return;
+        }
+        try {
+          await ns.api.post("/api/agent/tasks", {
+            task_type: "reminder",
+            description: document.getElementById("task-desc").value,
+            scheduled_at: parsedWhen ? parsedWhen.toISOString() : null,
+          });
+          renderTasksTab(container);
+        } catch (err) {
+          ns.notify.toast(err.message || "Failed to create task", "error");
+        }
       });
     } catch (err) {
       container.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
@@ -530,14 +551,18 @@ window.LanApp = window.LanApp || {};
 
       document.getElementById("agent-settings-form").addEventListener("submit", async (e) => {
         e.preventDefault();
-        await ns.api.patch("/api/agent/settings", {
-          name: document.getElementById("ag-name").value,
-          model: document.getElementById("ag-model").value,
-          personality: document.getElementById("ag-personality").value,
-          timezone: document.getElementById("ag-tz").value,
-          memory_enabled: document.getElementById("ag-mem-enabled").checked,
-        });
-        ns.notify.toast("Assistant settings saved", "success");
+        try {
+          await ns.api.patch("/api/agent/settings", {
+            name: document.getElementById("ag-name").value,
+            model: document.getElementById("ag-model").value,
+            personality: document.getElementById("ag-personality").value,
+            timezone: document.getElementById("ag-tz").value,
+            memory_enabled: document.getElementById("ag-mem-enabled").checked,
+          });
+          ns.notify.toast("Assistant settings saved", "success");
+        } catch (err) {
+          ns.notify.toast(err.message || "Failed to save settings", "error");
+        }
       });
 
       const permLabels = {
@@ -555,8 +580,13 @@ window.LanApp = window.LanApp || {};
         row.className = "toggle-row";
         row.innerHTML = `<span>${label}</span><input type="checkbox" ${perms[key] ? "checked" : ""} />`;
         row.querySelector("input").addEventListener("change", async (e) => {
-          await ns.api.patch("/api/agent/permissions", { [key]: e.target.checked });
-          ns.notify.toast("Permission updated", "success");
+          try {
+            await ns.api.patch("/api/agent/permissions", { [key]: e.target.checked });
+            ns.notify.toast("Permission updated", "success");
+          } catch (err) {
+            e.target.checked = !e.target.checked;
+            ns.notify.toast(err.message || "Failed to update permission", "error");
+          }
         });
         permBox.appendChild(row);
       });

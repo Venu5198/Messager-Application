@@ -18,6 +18,7 @@ from backend.app.api import (
     attachments,
     care_circles,
     care_pack,
+    clinician,
     conversations,
     messages,
     reactions,
@@ -32,6 +33,7 @@ from backend.app.config import get_settings
 from backend.app.database.mongodb import db_manager
 from backend.app.services.agent.task_manager import TaskManager
 from backend.app.services.attachment_service import AttachmentService
+from backend.app.services.medical.clinician_service import ClinicianService
 from backend.app.services.medical.medication_service import MedicationService
 from backend.app.services.message_service import MessageService
 from backend.app.services.scheduler_service import SchedulerService
@@ -100,14 +102,18 @@ async def _scheduled_messages_loop(stop_event: asyncio.Event, interval_seconds: 
 
 
 async def _medication_worker_loop(stop_event: asyncio.Event, interval_seconds: int = 15) -> None:
-    """Periodically dispatch medication dose reminders and escalate missed critical doses."""
+    """Periodically dispatch medication dose reminders, missed escalations, and overdue surveillance checks."""
     logger = logging.getLogger("backend.app.medications")
     med_service = MedicationService()
+    clin_service = ClinicianService()
     while not stop_event.is_set():
         try:
             sent = await med_service.process_due_medication_reminders()
             if sent:
                 logger.info("Dispatched %d medication reminder(s)", sent)
+            overdue = await clin_service.process_overdue_surveillance()
+            if overdue:
+                logger.info("Marked %d surveillance milestone(s) overdue", overdue)
         except Exception as exc:
             logger.warning("Medication reminder loop error: %s", exc)
         try:
@@ -188,6 +194,8 @@ def create_app() -> FastAPI:
     app.include_router(reports.router)
     app.include_router(activities.router)
     app.include_router(care_pack.router)
+    app.include_router(clinician.router)
+    app.include_router(clinician.extensions_router)
 
     @app.get("/api/health", tags=["health"])
     async def health_check() -> dict[str, object]:
@@ -205,7 +213,7 @@ def create_app() -> FastAPI:
 
     frontend_dir = settings.frontend_dir
     if frontend_dir.is_dir():
-        for subdir in ("css", "js", "assets"):
+        for subdir in ("css", "js", "assets", "static"):
             subpath = frontend_dir / subdir
             if subpath.is_dir():
                 app.mount(f"/{subdir}", StaticFiles(directory=str(subpath)), name=f"frontend_{subdir}")

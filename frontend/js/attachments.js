@@ -25,7 +25,7 @@ window.LanApp = window.LanApp || {};
     }
     container.classList.remove("hidden");
     container.innerHTML = "";
-    pendingAttachments.forEach((att, idx) => {
+    pendingAttachments.forEach((att) => {
       const chip = document.createElement("span");
       chip.className = "pending-chip";
       chip.innerHTML = `<span>${ns.api.escapeHtml(att.original_filename)} (${ns.api.formatBytes(att.size)})</span>`;
@@ -34,10 +34,12 @@ window.LanApp = window.LanApp || {};
       rm.textContent = "✕";
       rm.setAttribute("aria-label", "Remove attachment");
       rm.addEventListener("click", async () => {
+        rm.disabled = true;
         try {
           await ns.api.del(`/api/attachments/${att.id}`);
         } catch (_) {}
-        pendingAttachments.splice(idx, 1);
+        const idx = pendingAttachments.findIndex((a) => a.id === att.id);
+        if (idx >= 0) pendingAttachments.splice(idx, 1);
         renderPending();
       });
       chip.appendChild(rm);
@@ -62,6 +64,10 @@ window.LanApp = window.LanApp || {};
       try {
         ns.notify.toast(`Uploading ${file.name}...`, "info", 1800);
         const uploaded = await uploadFile(file, conversationId, "attachment");
+        if (ns.chat?.getActiveConversation()?.id !== conversationId) {
+          ns.api.del(`/api/attachments/${uploaded.id}`).catch(() => {});
+          continue;
+        }
         pendingAttachments.push(uploaded);
         renderPending();
       } catch (err) {
@@ -125,12 +131,13 @@ window.LanApp = window.LanApp || {};
   }
 
   async function extractPeaksFromBlobUrl(blobUrl, count = 28) {
+    let ctx = null;
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
       const res = await fetch(blobUrl);
       const buf = await res.arrayBuffer();
-      const ctx = new Ctx();
+      ctx = new Ctx();
       const decoded = await ctx.decodeAudioData(buf);
       const ch = decoded.getChannelData(0);
       const step = Math.max(1, Math.floor(ch.length / count));
@@ -146,10 +153,11 @@ window.LanApp = window.LanApp || {};
         if (avg > maxVal) maxVal = avg;
         raw.push(avg);
       }
-      ctx.close().catch(() => {});
       return raw.map((v) => Math.max(0.18, Math.min(1, v / maxVal)));
     } catch (_) {
       return null;
+    } finally {
+      if (ctx) ctx.close().catch(() => {});
     }
   }
 
@@ -336,10 +344,14 @@ window.LanApp = window.LanApp || {};
       </div>
     `;
     backdrop.classList.remove("hidden");
-    fetchAuthorizedBlobUrl(att.download_url).then((u) => {
-      const img = document.getElementById("preview-full-img");
-      if (img) img.src = u;
-    });
+    fetchAuthorizedBlobUrl(att.download_url)
+      .then((u) => {
+        const img = document.getElementById("preview-full-img");
+        if (img) img.src = u;
+      })
+      .catch((err) => {
+        ns.notify.toast(err.message || "Failed to load attachment preview", "error");
+      });
     document.getElementById("modal-close-img").addEventListener("click", () => backdrop.classList.add("hidden"));
     document.getElementById("preview-dl-btn").addEventListener("click", () => downloadAttachment(att));
   }

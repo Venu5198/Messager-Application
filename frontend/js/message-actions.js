@@ -12,13 +12,26 @@ window.LanApp = window.LanApp || {};
     }
   }
 
+  let pendingConfirmResolve = null;
+
   function closeModal() {
     const backdrop = document.getElementById("modal-backdrop");
     if (backdrop) backdrop.classList.add("hidden");
+    if (pendingConfirmResolve) {
+      const res = pendingConfirmResolve;
+      pendingConfirmResolve = null;
+      res(false);
+    }
   }
 
   function confirmDialog(title, bodyText, confirmLabel, danger = true) {
+    if (pendingConfirmResolve) {
+      const prev = pendingConfirmResolve;
+      pendingConfirmResolve = null;
+      prev(false);
+    }
     return new Promise((resolve) => {
+      pendingConfirmResolve = resolve;
       const backdrop = document.getElementById("modal-backdrop");
       const card = document.getElementById("modal-card");
       card.innerHTML = `
@@ -34,6 +47,7 @@ window.LanApp = window.LanApp || {};
       `;
       backdrop.classList.remove("hidden");
       const finish = (val) => {
+        pendingConfirmResolve = null;
         closeModal();
         resolve(val);
       };
@@ -130,7 +144,7 @@ window.LanApp = window.LanApp || {};
 
   function openContextMenu(msg, conv, currentUser, anchorX, anchorY) {
     const menu = document.getElementById("context-menu");
-    if (!menu) return;
+    if (!menu || !conv || !currentUser) return;
     menu.innerHTML = "";
 
     const isMine = msg.sender_id === currentUser.id;

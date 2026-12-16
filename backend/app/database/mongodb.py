@@ -19,6 +19,14 @@ from backend.app.models.medical.activity_log import ActivityLog
 from backend.app.models.medical.appointment import CareAppointment
 from backend.app.models.medical.audit_log import PhiAuditLog
 from backend.app.models.medical.care_circle import CareCircle
+from backend.app.models.medical.clinical_note import (
+    ChemoDoseLog,
+    ClinicalNote,
+    ClinicalOrder,
+    ClinicalPhoto,
+    PainPin,
+    SurveillanceItem,
+)
 from backend.app.models.medical.help_request import HelpRequest
 from backend.app.models.medical.medical_report import MedicalReport
 from backend.app.models.medical.medication import Medication, MedicationLog
@@ -60,6 +68,12 @@ DOCUMENT_MODELS = [
     HelpRequest,
     ActivityLog,
     CareAppointment,
+    ClinicalNote,
+    ClinicalOrder,
+    ClinicalPhoto,
+    ChemoDoseLog,
+    SurveillanceItem,
+    PainPin,
 ]
 
 

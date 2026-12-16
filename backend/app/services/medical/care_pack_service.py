@@ -99,6 +99,10 @@ class CarePackService:
                 fatigue_score=max(0, 10 - payload.energy_score),
                 neuropathy_score=payload.neuropathy_score,
                 red_flags=red_flags,
+                stools_per_day=payload.stools_per_day,
+                oral_intake=payload.oral_intake,
+                adl_impact=payload.adl_impact,
+                body_map_entries=payload.body_map_entries,
                 notes=payload.notes,
             ),
         )

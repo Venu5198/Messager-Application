@@ -2,33 +2,10 @@
 (function () {
   const { api } = window.LanApp;
   const root = document.documentElement;
-  const themeBtn = document.getElementById("welcome-theme-btn");
   const loader = document.getElementById("welcome-loader");
 
-  // Honor saved theme if user already picked one; default first-time welcome visitors to Solvane Dark
-  const savedTheme = localStorage.getItem("lan_theme");
-  const initialTheme = savedTheme || "dark";
-  api.applyTheme(initialTheme);
-
-  function syncThemeIcon() {
-    if (!themeBtn) return;
-    const current = root.getAttribute("data-theme") || "dark";
-    themeBtn.textContent = current === "dark" ? "☀️" : "🌙";
-    themeBtn.setAttribute(
-      "title",
-      current === "dark" ? "Switch to Vibrant Light Theme" : "Switch to Solvane Dark Theme"
-    );
-  }
-  syncThemeIcon();
-
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const current = root.getAttribute("data-theme") || "dark";
-      const next = current === "dark" ? "light" : "dark";
-      api.applyTheme(next);
-      syncThemeIcon();
-    });
-  }
+  // Single bright White theme across the whole application
+  api.applyTheme("light");
 
   // If user already has an active session, update primary CTA to go straight to dashboard
   if (api.getToken()) {

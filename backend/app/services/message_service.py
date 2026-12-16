@@ -10,7 +10,7 @@ from fastapi import HTTPException, status
 from backend.app.config import get_settings
 from backend.app.models.attachment import Attachment
 from backend.app.models.conversation import Conversation
-from backend.app.models.message import Message
+from backend.app.models.message import Message, PollData, PollOption
 from backend.app.models.user import User
 from backend.app.repositories.attachment_repository import AttachmentRepository
 from backend.app.repositories.conversation_repository import ConversationRepository
@@ -282,6 +282,8 @@ class MessageService:
         payload: SendMessageRequest,
         *,
         override_reply_to_id: Optional[str] = None,
+        override_message_type: Optional[str] = None,
+        skip_red_flag_scan: bool = False,
     ) -> MessageOut:
         conv_oid = parse_object_id(conversation_id_str, "conversation_id")
         conv = await self.conv_service.require_member(conv_oid, current_user.id)
@@ -310,11 +312,16 @@ class MessageService:
                 )
 
         att_oids: list[PydanticObjectId] = []
+        atts: list[Attachment] = []
         if payload.attachment_ids:
+            seen_att: set[PydanticObjectId] = set()
             for raw_aid in payload.attachment_ids:
-                att_oids.append(parse_object_id(raw_aid, "attachment_id"))
+                oid = parse_object_id(raw_aid, "attachment_id")
+                if oid not in seen_att:
+                    seen_att.add(oid)
+                    att_oids.append(oid)
             atts = await self.att_repo.get_by_ids(att_oids)
-            if len(atts) != len(set(att_oids)):
+            if len(atts) != len(att_oids):
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="One or more attachments not found")
             for a in atts:
                 if a.uploaded_by != current_user.id:
@@ -333,10 +340,9 @@ class MessageService:
                         detail="Attachment belongs to a different conversation",
                     )
 
-        msg_type = payload.message_type
+        msg_type = override_message_type or payload.message_type
         if att_oids and msg_type == "text":
-            atts_loaded = await self.att_repo.get_by_ids(att_oids)
-            msg_type = "voice" if any(a.kind == "voice" for a in atts_loaded) else "media"
+            msg_type = "voice" if any(a.kind == "voice" for a in atts) else "media"
 
         on_behalf_oid = None
         on_behalf_name = None
@@ -374,7 +380,13 @@ class MessageService:
         )
         await self.msg_repo.create(msg)
         if att_oids:
-            await self.att_repo.link_to_message(att_oids, msg.id, conv_oid)
+            linked_count = await self.att_repo.link_to_message(att_oids, msg.id, conv_oid)
+            if linked_count != len(att_oids):
+                await self.msg_repo.delete_message_and_related(msg.id)
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Attachment is already attached to a message",
+                )
 
         preview = content if content else ("Voice message" if msg_type == "voice" else "Attachment")
         await self.conv_repo.update_last_message(conv_oid, msg.id, now, preview, current_user.id)
@@ -386,7 +398,13 @@ class MessageService:
             WSEventType.MESSAGE_CREATED,
             out.model_dump(mode="json"),
         )
-        if getattr(conv, "room_type", None) in ("clinical", "family") and getattr(conv, "care_circle_id", None) and content:
+        if (
+            not skip_red_flag_scan
+            and msg_type != "system"
+            and getattr(conv, "room_type", None) in ("clinical", "family")
+            and getattr(conv, "care_circle_id", None)
+            and content
+        ):
             from backend.app.services.medical.triage_service import TriageService
 
             await TriageService().inspect_chat_red_flags(conv.care_circle_id, current_user, conv_oid, content)
@@ -405,6 +423,11 @@ class MessageService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only edit your own messages")
         if msg.deleted_at is not None:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot edit a deleted message")
+        if msg.message_type in ("voice", "poll", "system"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot edit {msg.message_type} messages",
+            )
 
         new_content = payload.content.strip()
         if not new_content:
@@ -504,6 +527,8 @@ class MessageService:
 
         if src_msg.deleted_at is not None:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot forward a deleted message")
+        if src_msg.expires_at is not None and ensure_utc(src_msg.expires_at) <= utc_now():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source message has expired")
         src_state = (await self.msg_repo.get_states_for_messages([src_msg.id], current_user.id)).get(src_msg.id)
         if src_state and src_state.is_hidden:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source message not found")
@@ -511,8 +536,7 @@ class MessageService:
         target_oid = parse_object_id(payload.target_conversation_id, "target_conversation_id")
         target_conv = await self.conv_service.require_member(target_oid, current_user.id)
 
-        # Clone attachment references safely by creating new metadata pointing to a copied file or shared attachment?
-        # Creating new Attachment records linked to the forwarded message ensures deleting one copy won't break the other.
+        # Clone attachment references safely by creating new metadata pointing to a copied file.
         new_att_oids: list[PydanticObjectId] = []
         if src_msg.attachment_ids:
             src_atts = await self.att_repo.get_by_ids(src_msg.attachment_ids)
@@ -541,10 +565,25 @@ class MessageService:
                     storage_path=new_rel,
                     kind=src_att.kind,
                     duration_seconds=src_att.duration_seconds,
+                    waveform_peaks=src_att.waveform_peaks,
                     created_at=utc_now(),
                 )
                 await self.att_repo.create(cloned)
                 new_att_oids.append(cloned.id)
+
+        if not src_msg.content and src_msg.message_type != "poll" and not new_att_oids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Source attachment file is unavailable to forward",
+            )
+
+        cloned_poll = None
+        if src_msg.message_type == "poll" and src_msg.poll is not None:
+            cloned_poll = PollData(
+                question=src_msg.poll.question,
+                allow_multiple=src_msg.poll.allow_multiple,
+                options=[PollOption(text=opt.text, voter_ids=[]) for opt in src_msg.poll.options],
+            )
 
         now = utc_now()
         expires_at = (
@@ -559,6 +598,7 @@ class MessageService:
             sender_id=current_user.id,
             content=src_msg.content,
             message_type=src_msg.message_type,
+            poll=cloned_poll,
             forwarded_from_id=src_msg.id,
             forwarded_from_sender_id=orig_sender_id,
             attachment_ids=new_att_oids,
@@ -678,6 +718,46 @@ class MessageService:
                 conv = await self.conv_repo.get_by_id(msg.conversation_id)
                 await self.msg_repo.delete_message_and_related(msg.id)
                 if conv is not None:
+                    if conv.last_message_id == msg.id:
+                        latest = (
+                            await Message.find(
+                                {
+                                    "conversation_id": conv.id,
+                                    "$or": [{"expires_at": None}, {"expires_at": {"$gt": utc_now()}}],
+                                }
+                            )
+                            .sort(-Message.id)
+                            .first_or_none()
+                        )
+                        if latest is not None:
+                            preview = (
+                                latest.content
+                                if latest.content
+                                else ("Voice message" if latest.message_type == "voice" else "Attachment")
+                            )
+                            await Conversation.find_one({"_id": conv.id}).update(
+                                {
+                                    "$set": {
+                                        "last_message_id": latest.id,
+                                        "last_message_at": latest.created_at,
+                                        "last_message_preview": preview[:160],
+                                        "updated_at": latest.created_at,
+                                    }
+                                }
+                            )
+                        else:
+                            await Conversation.find_one({"_id": conv.id}).update(
+                                {
+                                    "$set": {
+                                        "last_message_id": None,
+                                        "last_message_at": None,
+                                        "last_message_preview": None,
+                                    }
+                                }
+                            )
+                        refreshed = await self.conv_repo.get_by_id(conv.id)
+                        if refreshed is not None:
+                            await self.conv_service._broadcast_conversation_update(refreshed)
                     await ws_manager.broadcast_to_users(
                         [str(uid) for uid in conv.member_ids],
                         WSEventType.MESSAGE_EXPIRED,

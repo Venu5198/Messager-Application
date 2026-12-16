@@ -158,6 +158,12 @@ class CareCircleService:
             circle.emergency_contact_name = payload.emergency_contact_name.strip() or None
         if payload.emergency_contact_phone is not None:
             circle.emergency_contact_phone = payload.emergency_contact_phone.strip() or None
+        if payload.height_cm is not None:
+            circle.height_cm = payload.height_cm
+        if payload.age_years is not None:
+            circle.age_years = payload.age_years
+        if payload.biological_sex is not None:
+            circle.biological_sex = payload.biological_sex
         circle.updated_at = utc_now()
         await circle.save()
         await self._sync_circle_conversation(circle, target_patient)
@@ -241,6 +247,12 @@ class CareCircleService:
             circle.emergency_contact_name = payload.emergency_contact_name.strip() or None
         if payload.emergency_contact_phone is not None:
             circle.emergency_contact_phone = payload.emergency_contact_phone.strip() or None
+        if payload.height_cm is not None:
+            circle.height_cm = payload.height_cm
+        if payload.age_years is not None:
+            circle.age_years = payload.age_years
+        if payload.biological_sex is not None:
+            circle.biological_sex = payload.biological_sex
         circle.updated_at = utc_now()
         await circle.save()
         return await self.to_out(circle)
@@ -443,6 +455,9 @@ class CareCircleService:
             allergies=circle.allergies,
             emergency_contact_name=circle.emergency_contact_name,
             emergency_contact_phone=circle.emergency_contact_phone,
+            height_cm=getattr(circle, "height_cm", None),
+            age_years=getattr(circle, "age_years", None),
+            biological_sex=getattr(circle, "biological_sex", None),
             status_broadcast=circle.status_broadcast,
             status_updated_at=ensure_utc(circle.status_updated_at),
             share_for_peer_buddy=circle.share_for_peer_buddy,

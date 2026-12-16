@@ -26,12 +26,14 @@ class AttachmentRepository:
 
     async def link_to_message(
         self, attachment_ids: list[PydanticObjectId], message_id: PydanticObjectId, conversation_id: PydanticObjectId
-    ) -> None:
+    ) -> int:
         if not attachment_ids:
-            return
-        await Attachment.find(In(Attachment.id, attachment_ids)).update(
-            {"$set": {"message_id": message_id, "conversation_id": conversation_id}}
+            return 0
+        res = await Attachment.get_pymongo_collection().update_many(
+            {"_id": {"$in": attachment_ids}, "message_id": None},
+            {"$set": {"message_id": message_id, "conversation_id": conversation_id}},
         )
+        return int(res.modified_count)
 
     async def delete_by_id(self, attachment_id: PydanticObjectId) -> None:
         await Attachment.find_one(Attachment.id == attachment_id).delete()

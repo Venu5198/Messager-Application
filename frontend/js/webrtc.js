@@ -55,6 +55,10 @@ window.LanApp = window.LanApp || {};
     pendingCandidates = [];
     micMuted = false;
     camOff = false;
+    const muteBtn = document.getElementById("call-mute-btn");
+    const camBtn = document.getElementById("call-cam-btn");
+    if (muteBtn) muteBtn.textContent = "Mute";
+    if (camBtn) camBtn.textContent = "Cam Off";
     hideOverlay();
   }
 
@@ -233,24 +237,33 @@ window.LanApp = window.LanApp || {};
 
     ns.ws.on("call.answer", async (data) => {
       if (!pc || !activeCall || activeCall.conversationId !== data.conversation_id) return;
-      await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
-      for (const c of pendingCandidates) {
-        await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+      try {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+        if (!pc || !activeCall || activeCall.conversationId !== data.conversation_id) return;
+        for (const c of pendingCandidates) {
+          await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+        }
+        pendingCandidates = [];
+        showOverlay(activeCall.peerName, "Connected (LAN P2P)", "active");
+      } catch (err) {
+        ns.notify.toast(err?.message || "Failed to connect call", "error");
+        cleanup();
       }
-      pendingCandidates = [];
-      showOverlay(activeCall.peerName, "Connected (LAN P2P)", "active");
     });
 
     ns.ws.on("call.ice", async (data) => {
       if (!data.candidate || !activeCall || activeCall.conversationId !== data.conversation_id) return;
       if (pc && pc.remoteDescription) {
-        await pc.addIceCandidate(new RTCIceCandidate(data.candidate)).catch(() => {});
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+        } catch (_) {}
       } else {
         pendingCandidates.push(data.candidate);
       }
     });
 
     ns.ws.on("call.reject", (data) => {
+      if (!activeCall || (data?.conversation_id && activeCall.conversationId !== data.conversation_id)) return;
       const reason = data?.reason;
       const msg =
         reason === "offline"
@@ -262,7 +275,8 @@ window.LanApp = window.LanApp || {};
       cleanup();
     });
 
-    ns.ws.on("call.hangup", () => {
+    ns.ws.on("call.hangup", (data) => {
+      if (!activeCall || (data?.conversation_id && activeCall.conversationId !== data.conversation_id)) return;
       ns.notify.toast("Call ended", "info");
       cleanup();
     });

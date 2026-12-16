@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OncoCircle AI — Cancer Care &amp; Clinical Messenger</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/fonts.css?v=20261214_10" />
-  <link rel="stylesheet" href="/css/themes.css?v=20261214_10" />
-  <link rel="stylesheet" href="/css/style.css?v=20261214_10" />
-  <link rel="stylesheet" href="/css/medical.css?v=20261214_10" />
-  <link rel="stylesheet" href="/css/responsive.css?v=20261214_10" />
+  <link rel="stylesheet" href="/css/fonts.css?v=20261216_17" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261216_17" />
+  <link rel="stylesheet" href="/css/style.css?v=20261216_17" />
+  <link rel="stylesheet" href="/css/medical.css?v=20261216_22" />
+  <link rel="stylesheet" href="/css/responsive.css?v=20261216_22" />
 </head>
 <body>
   <div id="app-shell" class="app-shell hud-mode">
@@ -26,6 +26,7 @@
             <span class="user-pill-meta">
               <span id="my-display-name" class="user-pill-name">Loading...</span>
               <span class="connection-status">
+                <span id="my-role-tag" style="font-weight:700;text-transform:capitalize;color:var(--accent);"></span>
                 <span id="ws-dot" class="status-dot"></span>
                 <span id="ws-label">Connecting</span>
               </span>
@@ -35,6 +36,10 @@
 
         <nav class="nav-segmented" id="nav-segmented" aria-label="Workspace mode">
           <span id="nav-pill-glider" class="nav-pill-glider" aria-hidden="true"></span>
+          <button type="button" id="mode-clinician-btn" class="mode-btn hidden">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12h6"/><path d="M12 9v6"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg>
+            Clinician Desk
+          </button>
           <button type="button" id="mode-hud-btn" class="mode-btn active">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
             Today &amp; Activity
@@ -59,7 +64,6 @@
           <button type="button" id="starred-btn" class="icon-btn" title="Starred messages" aria-label="Starred messages">★</button>
           <button type="button" id="global-search-btn" class="icon-btn" title="Search messages" aria-label="Search messages">🔍</button>
           <button type="button" id="new-chat-btn" class="icon-btn" title="New conversation" aria-label="New conversation">＋</button>
-          <button type="button" id="theme-btn" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme">🌙</button>
           <button type="button" id="sos-trigger-btn" class="sos-btn" title="Emergency Oncology SOS">SOS</button>
         </div>
       </header>
@@ -258,17 +262,20 @@
     </div>
   </div>
 
-  <script src="/js/api.js?v=20261214_10"></script>
-  <script src="/js/notifications.js?v=20261214_10"></script>
-  <script src="/js/websocket.js?v=20261214_10"></script>
-  <script src="/js/attachments.js?v=20261214_10"></script>
-  <script src="/js/voice.js?v=20261214_10"></script>
-  <script src="/js/emoji-picker.js?v=20261214_10"></script>
-  <script src="/js/webrtc.js?v=20261214_10"></script>
-  <script src="/js/message-actions.js?v=20261214_10"></script>
-  <script src="/js/chat.js?v=20261214_10"></script>
-  <script src="/js/agent.js?v=20261214_10"></script>
-  <script src="/js/medical.js?v=20261214_10"></script>
-  <script src="/js/app.js?v=20261214_10"></script>
+  <script src="/js/api.js?v=20261216_14"></script>
+  <script src="/js/notifications.js?v=20261216_14"></script>
+  <script src="/js/websocket.js?v=20261216_14"></script>
+  <script src="/js/attachments.js?v=20261216_14"></script>
+  <script src="/js/voice.js?v=20261216_14"></script>
+  <script src="/js/emoji-picker.js?v=20261216_14"></script>
+  <script src="/js/webrtc.js?v=20261216_14"></script>
+  <script src="/js/message-actions.js?v=20261216_14"></script>
+  <script src="/js/chat.js?v=20261216_14"></script>
+  <script src="/js/agent.js?v=20261216_17"></script>
+  <script src="/js/vendor/three-bundle.min.js?v=20261216_21"></script>
+  <script src="/js/bodymap3d.js?v=20261216_21"></script>
+  <script src="/js/clinician.js?v=20261216_22"></script>
+  <script src="/js/medical.js?v=20261216_22"></script>
+  <script src="/js/app.js?v=20261216_17"></script>
 </body>
 </html>

@@ -1,10 +1,7 @@
 /* Login & registration page logic */
 (function () {
   const { api } = window.LanApp;
-  api.applyTheme(api.getTheme());
-
-  const themeBtn = document.getElementById("theme-toggle-btn");
-  if (themeBtn) themeBtn.addEventListener("click", () => api.toggleTheme());
+  api.applyTheme("light");
 
   // Redirect if already signed in
   if (api.getToken()) {
