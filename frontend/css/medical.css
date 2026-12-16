@@ -2778,3 +2778,66 @@ body.neuropathy-mode input[type="checkbox"].craft-switch:not(:checked)::before {
   }
 }
 
+/* Oncology UX Readability, Teaching Empty States, Disabled Explanations & Destructive Separation */
+.bm3d-focus-card > div,
+.report-card > div,
+.clin-soap-card > div,
+.agent-msg-bubble {
+  max-width: 65ch;
+}
+
+.ux-empty-teach {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px dashed #99f6e4;
+  background: #f0fdfa;
+  color: #134e4a;
+  font-size: 0.8rem;
+  line-height: 1.48;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ux-empty-teach strong {
+  font-size: 0.83rem;
+  color: #0f766e;
+}
+
+.ux-disabled-hint {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.recent-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.recent-chip {
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.recent-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.report-del-btn,
+.clin-del-note {
+  margin-left: auto;
+  border-color: #fecaca !important;
+}
+

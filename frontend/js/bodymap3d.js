@@ -633,8 +633,9 @@ window.LanApp = window.LanApp || {};
               <button type="button" class="quick-pill bm3d-layer-quick" data-layer="0" style="font-size:0.68rem;padding:2px 6px;">Skin</button>
               <button type="button" class="quick-pill bm3d-layer-quick" data-layer="55" style="font-size:0.68rem;padding:2px 6px;">X-Ray</button>
               <button type="button" class="quick-pill bm3d-layer-quick" data-layer="100" style="font-size:0.68rem;padding:2px 6px;">Deep</button>
-              <button type="button" id="bm3d-organ-only-btn" class="quick-pill bm3d-organ-only ${organOnlyMode ? "active" : ""}" style="font-size:0.68rem;padding:2px 7px;" title="${effectiveLoc ? `Isolate ${esc(ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ)}` : "No mapped organ target — uses full-body X-Ray"}">Organ Only</button>
+              <button type="button" id="bm3d-organ-only-btn" class="quick-pill bm3d-organ-only ${organOnlyMode ? "active" : ""}" ${effectiveLoc ? "" : "disabled"} style="font-size:0.68rem;padding:2px 7px;" title="${effectiveLoc ? `Isolate ${esc(ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ)}` : "Organ isolation disabled — cancer type is unmapped, using translucent X-Ray"}">Organ Only</button>
             </div>
+            ${!effectiveLoc ? `<span class="ux-disabled-hint">Organ Only unavailable (unmapped diagnosis) — X-Ray active</span>` : ""}
           </div>
 
           <div id="bm3d-organ-callout-${circleId}-${mode}" class="bm3d-organ-callout hidden"></div>
@@ -912,7 +913,7 @@ window.LanApp = window.LanApp || {};
       if (!box) return;
       const list = visiblePins();
       if (!list.length) {
-        box.innerHTML = `<div class="muted-state" style="font-size:0.78rem;">No anatomical pins recorded yet.</div>`;
+        box.innerHTML = `<div class="ux-empty-teach"><strong>No anatomical pins recorded yet</strong><span>Rotate or tap any region on the 3D body to drop a pin — OncoCircle generates calm guidance for you and clinical notes for your oncologist.</span></div>`;
         return;
       }
       box.innerHTML = list

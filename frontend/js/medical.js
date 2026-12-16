@@ -361,7 +361,16 @@ window.LanApp = window.LanApp || {};
   async function refreshHud() {
     const hudEl = document.getElementById("medical-hud-view");
     if (!hudEl) return;
-    const isInitialLoad = !hudEl.querySelector(".hud-container, .clin-desk");
+    const isInitialLoad = !hudEl.querySelector(".hud-container, .clin-desk, .clin-shell, .admin-desk");
+    const prevScrollTop = isInitialLoad ? 0 : hudEl.scrollTop;
+    const prevWinY = isInitialLoad ? 0 : window.scrollY;
+    const restoreScroll = () => {
+      if (isInitialLoad) return;
+      requestAnimationFrame(() => {
+        if (hudEl) hudEl.scrollTop = prevScrollTop;
+        if (prevWinY) window.scrollTo(0, prevWinY);
+      });
+    };
     if (isInitialLoad && ns.craft?.renderSkeletonHud) {
       ns.craft.renderSkeletonHud(hudEl, activeSpace === "clinician" ? "clinician" : "patient");
     }
@@ -370,6 +379,7 @@ window.LanApp = window.LanApp || {};
       if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
         ns.craft.markSkeletonHandoff(hudEl.querySelector(".admin-desk"));
       }
+      restoreScroll();
       return;
     }
     if (activeSpace === "clinician" && ns.clinician) {
@@ -380,8 +390,9 @@ window.LanApp = window.LanApp || {};
       } catch (_) {}
       await ns.clinician.loadWorkspace(activeCircleId);
       if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
-        ns.craft.markSkeletonHandoff(hudEl.querySelector(".clin-desk"));
+        ns.craft.markSkeletonHandoff(hudEl.querySelector(".clin-shell, .clin-desk"));
       }
+      restoreScroll();
       return;
     }
     try {
@@ -467,6 +478,7 @@ window.LanApp = window.LanApp || {};
     syncChatRoomChrome(ns.chat.getActiveConversation());
     if (activeSpace === "vault") renderVaultHud(c);
     else if (activeSpace === "today") renderTodayHud(c);
+    restoreScroll();
     if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
       ns.craft.markSkeletonHandoff(hudEl.querySelector(".hud-container"));
     }
@@ -1557,13 +1569,15 @@ window.LanApp = window.LanApp || {};
     });
 
     document.querySelectorAll(".quick-water-hud").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        try {
-          await ns.api.post(`/api/care-circles/${circle.id}/activities`, { water_ml: parseInt(btn.dataset.ml, 10) });
-          ns.notify.toast(`+${btn.dataset.ml} ml hydration logged`, "success");
-          refreshHud();
-        } catch (err) {
-          ns.notify.toast(err.message, "error");
+      btn.addEventListener("click", () => {
+        const ml = parseInt(btn.dataset.ml, 10) || 250;
+        if (ns.notify?.toastWithUndo) {
+          ns.notify.toastWithUndo(`Adding +${ml} ml hydration…`, async () => {
+            await ns.api.post(`/api/care-circles/${circle.id}/activities`, { water_ml: ml });
+            refreshHud();
+          });
+        } else {
+          ns.api.post(`/api/care-circles/${circle.id}/activities`, { water_ml: ml }).then(() => refreshHud());
         }
       });
     });
@@ -2049,12 +2063,15 @@ window.LanApp = window.LanApp || {};
         }
       };
       body.querySelectorAll(".help-claim").forEach((b) => {
-        b.onclick = async () => {
-          try {
-            await ns.api.post(`/api/help-requests/${b.dataset.id}/claim`, {});
-            openHelpBoardPanel();
-          } catch (err) {
-            ns.notify.toast(err.message || "Failed to claim help request", "error");
+        b.onclick = () => {
+          const rid = b.dataset.id;
+          if (ns.notify?.toastWithUndo) {
+            ns.notify.toastWithUndo("Claiming support task…", async () => {
+              await ns.api.post(`/api/help-requests/${rid}/claim`, {});
+              openHelpBoardPanel();
+            });
+          } else {
+            ns.api.post(`/api/help-requests/${rid}/claim`, {}).then(() => openHelpBoardPanel());
           }
         };
       });
@@ -2751,7 +2768,13 @@ window.LanApp = window.LanApp || {};
       ns.notify.toast(on ? "Big-Tap Neuropathy Mode enabled" : "Standard sizing restored", "info");
     });
 
-    document.getElementById("ql-water-btn")?.addEventListener("click", () => runInlineQuickLog("water", { water_ml: 250 }));
+    document.getElementById("ql-water-btn")?.addEventListener("click", () => {
+      if (ns.notify?.toastWithUndo) {
+        ns.notify.toastWithUndo("Logging +250 ml water to Care Room…", () => runInlineQuickLog("water", { water_ml: 250 }));
+      } else {
+        runInlineQuickLog("water", { water_ml: 250 });
+      }
+    });
     document.getElementById("ql-med-btn")?.addEventListener("click", async () => {
       const c = activeCircle();
       if (!c) {

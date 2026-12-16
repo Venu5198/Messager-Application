@@ -67,6 +67,8 @@ window.LanApp = window.LanApp || {};
     } catch (_) {}
   }
 
+  const pendingUndos = new Set();
+
   function showToast(message, type = "info", durationMs = 3000) {
     const container = document.getElementById("toast-container");
     if (!container) return;
@@ -77,6 +79,86 @@ window.LanApp = window.LanApp || {};
     setTimeout(() => {
       el.remove();
     }, durationMs);
+  }
+
+  function toastWithUndo(message, onCommit, options = {}) {
+    const container = document.getElementById("toast-container");
+    if (!container || typeof onCommit !== "function") {
+      if (typeof onCommit === "function") onCommit();
+      return;
+    }
+    const delayMs = Number(options.delayMs || 4500);
+    const el = document.createElement("div");
+    el.className = "toast success";
+    const span = document.createElement("span");
+    span.textContent = message;
+    const undoBtn = document.createElement("button");
+    undoBtn.type = "button";
+    undoBtn.className = "toast-undo-btn";
+    undoBtn.textContent = "Undo";
+    el.appendChild(span);
+    el.appendChild(undoBtn);
+    container.appendChild(el);
+
+    let settled = false;
+    const entry = {
+      flush: () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        pendingUndos.delete(entry);
+        el.remove();
+        Promise.resolve(onCommit()).catch((err) => showToast(err?.message || "Action failed", "error"));
+      },
+    };
+    const timer = setTimeout(entry.flush, delayMs);
+    pendingUndos.add(entry);
+
+    undoBtn.addEventListener("click", () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      pendingUndos.delete(entry);
+      el.remove();
+      if (typeof options.onUndo === "function") options.onUndo();
+      showToast("Cancelled — no changes saved", "info", 2400);
+    });
+  }
+
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", () => {
+      Array.from(pendingUndos).forEach((e) => e.flush());
+    });
+  }
+
+  function fuzzyMatch(haystack, query) {
+    const q = String(query || "").trim().toLowerCase();
+    if (!q) return true;
+    const rawHay = String(haystack || "").toLowerCase();
+    const normHay = rawHay.replace(/[\s\-_\/\.]+/g, "");
+    const tokens = q.split(/\s+/).filter(Boolean);
+    return tokens.every((tok) => {
+      const nt = tok.replace(/[\s\-_\/\.]+/g, "");
+      return rawHay.includes(tok) || (nt && normHay.includes(nt));
+    });
+  }
+
+  function formatFixableError(errOrMsg, context = "") {
+    const raw = typeof errOrMsg === "string" ? errOrMsg : errOrMsg?.message || "Something went wrong";
+    const low = raw.toLowerCase();
+    if (low.includes("invalid username") || low.includes("incorrect") || low.includes("401")) {
+      return "Incorrect username or password — check spelling & Caps Lock, or use the Hospital Claim tab if you have a Claim PIN.";
+    }
+    if (low.includes("claim code") || low.includes("not activated")) {
+      return "Check your 8-character Claim Code on the Hospital Intake tab, or ask Hospital Intake to generate a new PIN.";
+    }
+    if (low.includes("already exists") || low.includes("taken")) {
+      return "That username is already registered — try adding initials or numbers (e.g. anita_04).";
+    }
+    if (low.includes("network") || low.includes("failed to fetch")) {
+      return `Connection paused${context ? ` while ${context}` : ""} — check Wi-Fi or local server and retry.`;
+    }
+    return raw;
   }
 
   async function copyText(text) {
@@ -210,6 +292,9 @@ window.LanApp = window.LanApp || {};
 
   ns.notify = {
     toast: showToast,
+    toastWithUndo,
+    fuzzyMatch,
+    formatFixableError,
     copyText,
     speakText,
     stopSpeaking,

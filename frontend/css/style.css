@@ -1738,6 +1738,26 @@ button {
   font-weight: 500;
   box-shadow: var(--shadow-lg);
   animation: toastSlide 320ms var(--spring-ios);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.toast-undo-btn {
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toast-undo-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .toast.error {
@@ -1748,6 +1768,113 @@ button {
 .toast.success {
   background: var(--accent-gradient);
   color: var(--text-on-accent);
+}
+
+/* Global Keyboard Focus & Contrast Guardrails */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2.5px solid #0d9488;
+  outline-offset: 2px;
+}
+
+button:disabled,
+.btn:disabled,
+.quick-pill:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+
+/* Form Labels, Optional Tags, Format Hints, Inline Validation & Sticky Bar */
+.ux-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ux-field-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ux-opt-tag {
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.ux-format-hint {
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.ux-inline-err {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+.pw-rules-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 4px;
+  font-size: 0.73rem;
+}
+
+.pw-rule {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.pw-rule.pass {
+  color: #0f766e;
+}
+
+.sticky-action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border);
+  padding: 10px 0 2px;
+  margin-top: 6px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nav-icon-labeled {
+  width: auto !important;
+  min-width: 36px;
+  padding: 0 10px !important;
+  gap: 5px;
+  font-size: 0.77rem !important;
+  font-weight: 600;
+}
+
+@media (max-width: 1080px) {
+  .nav-icon-labeled .nav-btn-lbl {
+    display: none;
+  }
+  .nav-icon-labeled {
+    padding: 0 !important;
+  }
 }
 
 .muted-state {

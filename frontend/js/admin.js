@@ -7,6 +7,24 @@ window.LanApp = window.LanApp || {};
   let registryQuery = "";
   let registryFilter = "all"; // "all" | "pending" | "claimed"
   let lastClaimInfo = null;
+  const ADM_RECENT_KEY = "oncocircle_recent_admin";
+
+  function pushRecentAdmin(circleId) {
+    if (!circleId) return;
+    try {
+      const prev = JSON.parse(localStorage.getItem(ADM_RECENT_KEY) || "[]").filter((x) => x !== circleId);
+      prev.unshift(circleId);
+      localStorage.setItem(ADM_RECENT_KEY, JSON.stringify(prev.slice(0, 4)));
+    } catch (_) {}
+  }
+
+  function getRecentAdminIds() {
+    try {
+      return JSON.parse(localStorage.getItem(ADM_RECENT_KEY) || "[]");
+    } catch (_) {
+      return [];
+    }
+  }
 
   const esc = (s) => (ns.api && ns.api.escapeHtml ? ns.api.escapeHtml(s == null ? "" : String(s)) : String(s ?? ""));
 
@@ -32,6 +50,7 @@ window.LanApp = window.LanApp || {};
     } else if (!selectedCircleId || !patients.some((p) => p.care_circle_id === selectedCircleId)) {
       selectedCircleId = patients[0]?.care_circle_id || null;
     }
+    pushRecentAdmin(selectedCircleId);
 
     let reports = [];
     let reportsRestricted = false;
@@ -56,18 +75,22 @@ window.LanApp = window.LanApp || {};
 
   function filteredPatients() {
     const rows = overview?.patients || [];
-    const q = registryQuery.trim().toLowerCase();
     return rows.filter((p) => {
       if (registryFilter === "pending" && p.is_claimed) return false;
       if (registryFilter === "claimed" && !p.is_claimed) return false;
-      if (!q) return true;
-      return `${p.display_name} ${p.username} ${p.cancer_type || ""} ${p.active_regimen || ""}`.toLowerCase().includes(q);
+      if (!registryQuery.trim()) return true;
+      const hay = `${p.display_name} ${p.username} ${p.cancer_type || ""} ${p.stage || ""} ${p.active_regimen || ""}`;
+      return ns.notify?.fuzzyMatch ? ns.notify.fuzzyMatch(hay, registryQuery) : hay.toLowerCase().includes(registryQuery.trim().toLowerCase());
     });
   }
 
   function renderAdminDesk(hudEl, extra) {
+    const prevScroll = hudEl ? hudEl.scrollTop : 0;
     const ov = overview;
     const rows = filteredPatients();
+    const recentAdm = getRecentAdminIds()
+      .map((cid) => (ov.patients || []).find((p) => p.care_circle_id === cid))
+      .filter((p) => p && p.care_circle_id !== selectedCircleId);
     const sel = (ov.patients || []).find((p) => p.care_circle_id === selectedCircleId) || null;
     const dir = ov.directory || { clinicians: [], caregivers: [], family_members: [] };
 
@@ -99,6 +122,13 @@ window.LanApp = window.LanApp || {};
             .map(([k, lbl]) => `<button type="button" class="vault-filter-pill adm-filter-btn ${registryFilter === k ? "active" : ""}" data-af="${k}">${esc(lbl)}</button>`)
             .join("")}
         </div>
+        ${
+          recentAdm.length
+            ? `<div class="recent-chips-row"><span style="font-size:0.69rem;color:var(--text-muted);font-weight:700;">Recent:</span>${recentAdm
+                .map((rp) => `<button type="button" class="recent-chip adm-recent-pick" data-cid="${esc(rp.care_circle_id)}">${esc(rp.display_name)}</button>`)
+                .join("")}</div>`
+            : ""
+        }
         <div class="clin-roster-list">
           ${
             rows.length
@@ -167,12 +197,12 @@ window.LanApp = window.LanApp || {};
           </div>
 
           <form id="adm-patch-form" class="admin-patch-grid">
-            <input id="adm-dx" class="input" placeholder="Cancer Type (e.g. Stage IIIA NSCLC)" value="${esc(sel.cancer_type || "")}" />
-            <input id="adm-stage" class="input" placeholder="Stage (e.g. Stage IIIA)" value="${esc(sel.stage || "")}" />
-            <input id="adm-regimen" class="input" placeholder="Add Regimen (optional, e.g. Paclitaxel + Carboplatin)" />
-            <input id="adm-med-name" class="input" placeholder="Starter Med (optional, e.g. Ondansetron)" />
-            <input id="adm-med-dose" class="input" placeholder="Med Dosage (e.g. 8mg)" />
-            <button type="submit" class="btn btn-primary" style="min-height:36px;">Save &amp; Sync to Patient + MD</button>
+            <label class="ux-field"><span class="ux-field-label">Cancer Diagnosis <span class="ux-opt-tag">Optional</span></span><input id="adm-dx" class="input" placeholder="e.g. Stage IIIA NSCLC" value="${esc(sel.cancer_type || "")}" /></label>
+            <label class="ux-field"><span class="ux-field-label">Stage <span class="ux-opt-tag">Optional</span></span><input id="adm-stage" class="input" placeholder="e.g. Stage IIIA" value="${esc(sel.stage || "")}" /></label>
+            <label class="ux-field"><span class="ux-field-label">Chemo / Therapy Regimen <span class="ux-opt-tag">Optional</span></span><input id="adm-regimen" class="input" placeholder="e.g. Paclitaxel + Carboplatin" /></label>
+            <label class="ux-field"><span class="ux-field-label">Starter Medication <span class="ux-opt-tag">Optional</span></span><input id="adm-med-name" class="input" placeholder="e.g. Ondansetron" /></label>
+            <label class="ux-field"><span class="ux-field-label">Dose / Schedule <span class="ux-opt-tag">Optional · HH:MM</span></span><input id="adm-med-dose" class="input" placeholder="e.g. 8 mg" /></label>
+            <div style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary" style="min-height:36px;width:100%;">Save &amp; Sync Chart</button></div>
           </form>
         </article>
 
@@ -209,19 +239,31 @@ window.LanApp = window.LanApp || {};
             </div>
             <form id="adm-upload-form" style="display:flex;flex-direction:column;gap:8px;">
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <input id="adm-rep-title" class="input" required placeholder="Report Title (e.g. Thoracic CT Scan)" style="flex:1;min-width:160px;" />
-                <select id="adm-rep-cat" class="input" style="max-width:155px;">
-                  <option value="imaging">Imaging (CT/PET/MRI)</option>
-                  <option value="pathology">Pathology / Biopsy</option>
-                  <option value="cbc">CBC Blood Panel</option>
-                  <option value="cmp">CMP Organ Panel</option>
-                  <option value="discharge">Discharge Summary</option>
-                  <option value="prescription">Prescription / Order</option>
-                </select>
+                <label class="ux-field" style="flex:1;min-width:160px;">
+                  <span class="ux-field-label">Document Title</span>
+                  <input id="adm-rep-title" class="input" required placeholder="e.g. Thoracic CT Scan" />
+                </label>
+                <label class="ux-field" style="min-width:155px;">
+                  <span class="ux-field-label">Category</span>
+                  <select id="adm-rep-cat" class="input">
+                    <option value="imaging">Imaging (CT/PET/MRI)</option>
+                    <option value="pathology">Pathology / Biopsy</option>
+                    <option value="cbc">CBC Blood Panel</option>
+                    <option value="cmp">CMP Organ Panel</option>
+                    <option value="discharge">Discharge Summary</option>
+                    <option value="prescription">Prescription / Order</option>
+                  </select>
+                </label>
               </div>
-              <input id="adm-rep-file" class="input" type="file" accept=".pdf,.txt,.csv,.md,image/*" required />
-              <textarea id="adm-rep-notes" class="input" rows="2" placeholder="Optional clinical / lab summary notes for AI extraction..."></textarea>
-              <button type="submit" id="adm-upload-btn" class="btn btn-primary">Upload &amp; Run AI Extraction</button>
+              <label class="ux-field">
+                <span class="ux-field-label">Report File <span class="ux-opt-tag">PDF, TXT, CSV, Image</span></span>
+                <input id="adm-rep-file" class="input" type="file" accept=".pdf,.txt,.csv,.md,image/*" required />
+              </label>
+              <label class="ux-field">
+                <span class="ux-field-label">Clinical Summary Notes <span class="ux-opt-tag">Optional</span></span>
+                <textarea id="adm-rep-notes" class="input" rows="2" placeholder="Paste key impression or biomarker lines for instant AI extraction..."></textarea>
+              </label>
+              <button type="submit" id="adm-upload-btn" class="btn btn-primary">Upload &amp; Sync AI Localization</button>
             </form>
           </article>
         </div>
@@ -254,7 +296,7 @@ window.LanApp = window.LanApp || {};
                       )
                       .join("")}
                    </div>`
-                : `<div class="muted-state" style="padding:12px 0;">No hospital documents uploaded yet. Upload a CT, Pathology, or CBC report above to auto-populate the patient &amp; doctor views.</div>`
+                : `<div class="ux-empty-teach"><strong>No hospital documents synced yet</strong><span>Upload a CT, MRI, Pathology, or CBC file above to extract biomarkers, generate a calm patient translation, and highlight the target 3D organ automatically.</span></div>`
           }
         </article>
 
@@ -277,21 +319,29 @@ window.LanApp = window.LanApp || {};
       : `<div class="hud-card"><div class="muted-state">Select a patient from the intake registry or click <strong>+ New Patient</strong> to onboard a new chart.</div></div>`;
 
     hudEl.innerHTML = `<div class="hud-container">${kpiHtml}<div class="admin-desk">${rosterHtml}<main class="clin-main">${detailHtml}</main></div></div>`;
-    bindAdminListeners(hudEl, sel);
+    bindAdminListeners(hudEl, sel, extra);
+    requestAnimationFrame(() => {
+      if (hudEl && prevScroll) hudEl.scrollTop = prevScroll;
+    });
   }
 
-  function bindAdminListeners(hudEl, sel) {
+  function bindAdminListeners(hudEl, sel, extra) {
     document.getElementById("adm-roster-search")?.addEventListener("input", (e) => {
       registryQuery = e.target.value;
-      loadWorkspace(selectedCircleId);
+      renderAdminDesk(hudEl, extra);
+      const ref = document.getElementById("adm-roster-search");
+      if (ref) {
+        ref.focus();
+        ref.setSelectionRange(ref.value.length, ref.value.length);
+      }
     });
     hudEl.querySelectorAll(".adm-filter-btn").forEach((b) => {
       b.addEventListener("click", () => {
         registryFilter = b.dataset.af || "all";
-        loadWorkspace(selectedCircleId);
+        renderAdminDesk(hudEl, extra);
       });
     });
-    hudEl.querySelectorAll(".clin-roster-item").forEach((btn) => {
+    hudEl.querySelectorAll(".clin-roster-item, .adm-recent-pick").forEach((btn) => {
       btn.addEventListener("click", () => loadWorkspace(btn.dataset.cid));
     });
     document.getElementById("adm-new-patient-btn")?.addEventListener("click", openCreatePatientModal);
@@ -408,42 +458,65 @@ window.LanApp = window.LanApp || {};
       <div class="modal-header"><h3>New Hospital Patient Intake</h3><button type="button" class="icon-btn" id="adm-c-close">✕</button></div>
       <form id="adm-create-form" style="display:flex;flex-direction:column;gap:8px;">
         <div class="reg-grid-2">
-          <input id="adm-c-user" class="input" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\\-]+" placeholder="Patient Username (e.g. anita_p)" />
-          <input id="adm-c-name" class="input" required maxlength="64" placeholder="Full Name (e.g. Anita Rao)" />
+          <label class="ux-field">
+            <span class="ux-field-label">Patient Username</span>
+            <input id="adm-c-user" class="input" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\\-]+" placeholder="e.g. anita_p" />
+            <span class="ux-format-hint">3–32 chars: letters, numbers, ., _, -</span>
+          </label>
+          <label class="ux-field">
+            <span class="ux-field-label">Full Name</span>
+            <input id="adm-c-name" class="input" required maxlength="64" placeholder="e.g. Anita Rao" />
+          </label>
+        </div>
+        <div id="adm-c-err" class="ux-inline-err hidden"></div>
+        <div class="reg-grid-2">
+          <label class="ux-field"><span class="ux-field-label">Diagnosis <span class="ux-opt-tag">Optional</span></span><input id="adm-c-dx" class="input" placeholder="e.g. Breast Cancer" /></label>
+          <label class="ux-field"><span class="ux-field-label">Stage <span class="ux-opt-tag">Optional</span></span><input id="adm-c-stage" class="input" placeholder="e.g. Stage II" /></label>
         </div>
         <div class="reg-grid-2">
-          <input id="adm-c-dx" class="input" placeholder="Diagnosis (e.g. Breast Cancer)" />
-          <input id="adm-c-stage" class="input" placeholder="Stage (e.g. Stage II)" />
+          <label class="ux-field"><span class="ux-field-label">Chemo Regimen <span class="ux-opt-tag">Optional</span></span><input id="adm-c-reg" class="input" placeholder="e.g. AC-T" /></label>
+          <label class="ux-field"><span class="ux-field-label">Allergies <span class="ux-opt-tag">Optional · Comma-separated</span></span><input id="adm-c-allergies" class="input" placeholder="e.g. Penicillin, Sulfa" /></label>
         </div>
         <div class="reg-grid-2">
-          <input id="adm-c-reg" class="input" placeholder="Chemo Regimen (optional)" />
-          <input id="adm-c-allergies" class="input" placeholder="Allergies (comma-separated)" />
+          <label class="ux-field"><span class="ux-field-label">Emergency Contact <span class="ux-opt-tag">Optional</span></span><input id="adm-c-ec-name" class="input" placeholder="e.g. Mark (Spouse)" /></label>
+          <label class="ux-field"><span class="ux-field-label">Emergency Phone <span class="ux-opt-tag">Optional</span></span><input id="adm-c-ec-phone" class="input" placeholder="e.g. +1-555-0199" /></label>
         </div>
         <div class="reg-grid-2">
-          <input id="adm-c-ec-name" class="input" placeholder="ER Contact Name" />
-          <input id="adm-c-ec-phone" class="input" placeholder="ER Contact Phone" />
+          <label class="ux-field"><span class="ux-field-label">Assign Oncologist <span class="ux-opt-tag">Optional</span></span>
+            <select id="adm-c-doc" class="input">
+              <option value="">Select Oncologist...</option>
+              ${dir.clinicians.map((u) => `<option value="${u.id}">${esc(u.display_name)}</option>`).join("")}
+            </select>
+          </label>
+          <label class="ux-field"><span class="ux-field-label">Assign Caregiver <span class="ux-opt-tag">Optional</span></span>
+            <select id="adm-c-cg" class="input">
+              <option value="">Select Caregiver...</option>
+              ${dir.caregivers.map((u) => `<option value="${u.id}">${esc(u.display_name)}</option>`).join("")}
+            </select>
+          </label>
         </div>
-        <div class="reg-grid-2">
-          <select id="adm-c-doc" class="input">
-            <option value="">Assign Oncologist (optional)</option>
-            ${dir.clinicians.map((u) => `<option value="${u.id}">${esc(u.display_name)}</option>`).join("")}
-          </select>
-          <select id="adm-c-cg" class="input">
-            <option value="">Assign Caregiver (optional)</option>
-            ${dir.caregivers.map((u) => `<option value="${u.id}">${esc(u.display_name)}</option>`).join("")}
-          </select>
+        <div class="sticky-action-bar">
+          <button type="button" class="btn btn-secondary" onclick="document.getElementById('modal-backdrop').classList.add('hidden')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create Profile &amp; Claim PIN</button>
         </div>
-        <button type="submit" class="btn btn-primary btn-full">Create Patient Profile &amp; Generate Claim PIN</button>
       </form>
     `;
     backdrop.classList.remove("hidden");
     document.getElementById("adm-c-close").onclick = () => backdrop.classList.add("hidden");
     document.getElementById("adm-create-form").onsubmit = async (e) => {
       e.preventDefault();
+      const errBox = document.getElementById("adm-c-err");
+      const rawUser = document.getElementById("adm-c-user").value.trim();
+      if (!/^[A-Za-z0-9._-]{3,32}$/.test(rawUser)) {
+        errBox.textContent = "Username must be 3–32 characters using only letters, numbers, dots (.), underscores (_), or hyphens (-).";
+        errBox.classList.remove("hidden");
+        return;
+      }
+      errBox.classList.add("hidden");
       try {
         const allergies = (document.getElementById("adm-c-allergies").value || "").split(",").map((s) => s.trim()).filter(Boolean);
         lastClaimInfo = await ns.api.post("/api/admin/patients", {
-          username: document.getElementById("adm-c-user").value.trim(),
+          username: rawUser,
           display_name: document.getElementById("adm-c-name").value.trim(),
           cancer_type: document.getElementById("adm-c-dx").value.trim() || null,
           stage: document.getElementById("adm-c-stage").value.trim() || null,
@@ -458,7 +531,8 @@ window.LanApp = window.LanApp || {};
         ns.notify.toast(`Created chart for ${lastClaimInfo.display_name} (Claim PIN: ${lastClaimInfo.claim_code})`, "success", 5000);
         loadWorkspace(lastClaimInfo.care_circle_id);
       } catch (err) {
-        ns.notify.toast(err.message, "error");
+        errBox.textContent = ns.notify?.formatFixableError ? ns.notify.formatFixableError(err) : err.message;
+        errBox.classList.remove("hidden");
       }
     };
   }

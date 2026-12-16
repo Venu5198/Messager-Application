@@ -7,6 +7,24 @@ window.LanApp = window.LanApp || {};
   let detail = null;
   let rosterFilter = "all"; // "all" | "red" | "amber" | "pending"
   let rosterQuery = "";
+  const RECENT_KEY = "oncocircle_recent_clinician";
+
+  function pushRecentCircle(circleId) {
+    if (!circleId) return;
+    try {
+      const prev = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]").filter((x) => x !== circleId);
+      prev.unshift(circleId);
+      localStorage.setItem(RECENT_KEY, JSON.stringify(prev.slice(0, 4)));
+    } catch (_) {}
+  }
+
+  function getRecentIds() {
+    try {
+      return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    } catch (_) {
+      return [];
+    }
+  }
 
   function esc(val) {
     return ns.api.escapeHtml(val ?? "");
@@ -117,6 +135,7 @@ window.LanApp = window.LanApp || {};
     }
 
     if (ns.medical?.setActiveCircleId) ns.medical.setActiveCircleId(selectedCircleId);
+    pushRecentCircle(selectedCircleId);
 
     try {
       detail = await ns.api.get(`/api/clinician/patients/${selectedCircleId}/workspace`);
@@ -129,17 +148,21 @@ window.LanApp = window.LanApp || {};
   }
 
   function filteredRoster() {
-    const q = rosterQuery.trim().toLowerCase();
     return roster.filter((r) => {
       if (rosterFilter === "red" && r.urgency_tier !== "red") return false;
       if (rosterFilter === "amber" && r.urgency_tier !== "amber") return false;
       if (rosterFilter === "pending" && r.pending_reports_count === 0 && r.open_orders_count === 0) return false;
-      if (!q) return true;
-      return `${r.patient_name} ${r.cancer_type || ""} ${r.active_regimen || ""}`.toLowerCase().includes(q);
+      if (!rosterQuery.trim()) return true;
+      const hay = `${r.patient_name} ${r.cancer_type || ""} ${r.stage || ""} ${r.active_regimen || ""}`;
+      return ns.notify?.fuzzyMatch ? ns.notify.fuzzyMatch(hay, rosterQuery) : hay.toLowerCase().includes(rosterQuery.trim().toLowerCase());
     });
   }
 
   function renderDesk(hudEl) {
+    const prevScroll = hudEl ? hudEl.scrollTop : 0;
+    const recentItems = getRecentIds()
+      .map((cid) => roster.find((r) => r.care_circle_id === cid))
+      .filter((r) => r && r.care_circle_id !== selectedCircleId);
     const d = detail;
     const p = d.roster_item;
     const redTotal = roster.filter((r) => r.urgency_tier === "red").length;
@@ -196,6 +219,13 @@ window.LanApp = window.LanApp || {};
                 )
                 .join("")}
             </div>
+            ${
+              recentItems.length
+                ? `<div class="recent-chips-row"><span style="font-size:0.69rem;color:var(--text-muted);font-weight:700;">Recent:</span>${recentItems
+                    .map((rc) => `<button type="button" class="recent-chip clin-recent-pick" data-cid="${esc(rc.care_circle_id)}">${esc(rc.patient_name)}</button>`)
+                    .join("")}</div>`
+                : ""
+            }
             <div style="display:flex;flex-direction:column;gap:7px;max-height:66vh;overflow-y:auto;">
               ${
                 items
@@ -411,7 +441,7 @@ window.LanApp = window.LanApp || {};
                     ${n.plan ? `<div style="font-size:0.75rem;"><strong>P:</strong> ${esc(n.plan)}</div>` : ""}
                   </div>`
                   )
-                  .join("") || `<div class="muted-state" style="padding:10px;font-size:0.76rem;">No private SOAP notes recorded yet.</div>`
+                  .join("") || `<div class="ux-empty-teach"><strong>No private SOAP notes yet</strong><span>Click <strong>Fill Vitals</strong> or <strong>✨ AI Draft</strong> above to generate a draft from labs, vitals, and 3D pain pins.</span></div>`
               }
             </div>
           </article>
@@ -661,6 +691,9 @@ window.LanApp = window.LanApp || {};
       });
     }
     bindDeskListeners(hudEl, d);
+    requestAnimationFrame(() => {
+      if (hudEl && prevScroll) hudEl.scrollTop = prevScroll;
+    });
   }
 
   function bindDeskListeners(hudEl, d) {
@@ -704,7 +737,7 @@ window.LanApp = window.LanApp || {};
       });
     });
 
-    hudEl.querySelectorAll(".clin-roster-item").forEach((btn) => {
+    hudEl.querySelectorAll(".clin-roster-item, .clin-recent-pick").forEach((btn) => {
       btn.addEventListener("click", () => loadWorkspace(btn.dataset.cid));
     });
 

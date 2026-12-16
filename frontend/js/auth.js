@@ -41,15 +41,54 @@
     }
   }
 
+  function formatAuthError(msg) {
+    const raw = String(msg || "Sign in failed");
+    const low = raw.toLowerCase();
+    if (low.includes("invalid username") || low.includes("incorrect") || low.includes("credentials")) {
+      return "Incorrect username or password — check Caps Lock, or switch to the Hospital Claim tab if onboarding with a Claim PIN.";
+    }
+    if (low.includes("claim")) {
+      return "Check your username & 8-character Claim Code (no spaces), or ask Hospital Intake for a new Claim PIN.";
+    }
+    if (low.includes("already")) {
+      return "That username is already taken — try adding numbers or initials (e.g. maya_lin2).";
+    }
+    return raw;
+  }
+
   function showError(msg) {
     if (!msg) {
       errorBanner.classList.add("hidden");
       errorBanner.textContent = "";
       return;
     }
-    errorBanner.textContent = msg;
+    errorBanner.textContent = formatAuthError(msg);
     errorBanner.classList.remove("hidden");
   }
+
+  function bindPasswordRules(inputId, boxId) {
+    const inp = document.getElementById(inputId);
+    const box = document.getElementById(boxId);
+    if (!inp || !box) return;
+    const update = () => {
+      const val = inp.value || "";
+      const lenOk = val.length >= 6;
+      const trimOk = val.length > 0 && val.trim() === val;
+      const lenEl = box.querySelector('[data-rule="len"]');
+      const spEl = box.querySelector('[data-rule="nospace"]');
+      if (lenEl) {
+        lenEl.classList.toggle("pass", lenOk);
+        lenEl.textContent = `${lenOk ? "✓" : "○"} At least 6 characters`;
+      }
+      if (spEl) {
+        spEl.classList.toggle("pass", trimOk);
+        spEl.textContent = `${trimOk ? "✓" : "○"} No leading/trailing spaces`;
+      }
+    };
+    inp.addEventListener("input", update);
+  }
+  bindPasswordRules("reg-password", "reg-pw-rules");
+  bindPasswordRules("claim-password", "claim-pw-rules");
 
   const initialTab = new URLSearchParams(window.location.search).get("tab");
   if (initialTab === "register" || initialTab === "login" || initialTab === "claim") {
