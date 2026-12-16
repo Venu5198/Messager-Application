@@ -32,3 +32,4 @@ certs/
 Thumbs.db
 .vscode/
 .idea/
+.cache/

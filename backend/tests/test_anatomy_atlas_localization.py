@@ -81,6 +81,8 @@ def test_anatomy_atlas_glb_structure_and_all_submeshes():
 
     assert not gltf.get("extensionsUsed"), "Atlas should be standard uncompressed GLTF 2.0"
     nodes = gltf.get("nodes", [])
+    meshes = gltf.get("meshes", [])
+    accessors = gltf.get("accessors", [])
     by_name = {n.get("name"): n for n in nodes if n.get("name")}
     for organ_group, expected_children in EXPECTED_ATLAS_GROUPS.items():
         assert organ_group in by_name, f"Missing organ group node '{organ_group}'"
@@ -89,6 +91,16 @@ def test_anatomy_atlas_glb_structure_and_all_submeshes():
         assert expected_children.issubset(child_names), (
             f"Missing sub-meshes under {organ_group}: {expected_children - child_names}"
         )
+        for idx in child_indices:
+            cnode = nodes[idx]
+            mesh_idx = cnode.get("mesh")
+            assert mesh_idx is not None, f"Submesh node '{cnode.get('name')}' has no mesh"
+            tris = sum(
+                accessors[p["indices"]]["count"] // 3
+                for p in meshes[mesh_idx].get("primitives", [])
+                if "indices" in p
+            )
+            assert tris > 3000, f"{organ_group}.{cnode.get('name')} has {tris} tris (must be > 3000)"
 
 
 def test_extract_cancer_localization_all_major_oncology_sites():

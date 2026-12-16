@@ -1090,18 +1090,18 @@ window.LanApp = window.LanApp || {};
       controls.update();
 
       // BioDigital-style 3-point clinical studio lighting + soft ground shadow
-      scene.add(new T.AmbientLight(0xffffff, 0.48));
-      scene.add(new T.HemisphereLight(0xfdf8f5, 0x64748b, 0.72));
+      scene.add(new T.AmbientLight(0xffffff, 0.46));
+      scene.add(new T.HemisphereLight(0xfdf8f5, 0x64748b, 0.78));
 
-      const keyLight = new T.DirectionalLight(0xfffaf6, 1.12);
+      const keyLight = new T.DirectionalLight(0xfffaf6, 1.24);
       keyLight.position.set(2.4, 3.4, 3.2);
       scene.add(keyLight);
 
-      const rimLight = new T.DirectionalLight(0xcbf3ef, 0.58);
-      rimLight.position.set(-2.5, 1.9, -2.6);
+      const rimLight = new T.DirectionalLight(0xcbf3ef, 0.72);
+      rimLight.position.set(-2.5, 2.1, -2.6);
       scene.add(rimLight);
 
-      const fillLight = new T.DirectionalLight(0xe0f2fe, 0.36);
+      const fillLight = new T.DirectionalLight(0xe0f2fe, 0.44);
       fillLight.position.set(-2.0, -0.7, 2.2);
       scene.add(fillLight);
 
@@ -1279,25 +1279,63 @@ window.LanApp = window.LanApp || {};
                 }
               });
 
+              const TISSUE_COLORS = {
+                lungs: 0xd98a9c,
+                trachea_bronchi: 0xcfd8e3,
+                liver: 0x9e4747,
+                gallbladder_biliary: 0x4d9458,
+                stomach_fundus_body: 0xd4847c,
+                stomach_antrum: 0xcf7d75,
+                pancreas_head: 0xdcb46c,
+                pancreas_body_tail: 0xdcb46c,
+                colon: 0xd4847c,
+                kidney_left: 0xa24a4a,
+                kidney_right: 0xa24a4a,
+                bladder: 0xd8a67e,
+                prostate: 0xc0808e,
+                uterus_ovaries: 0xd08696,
+                neuro_hn: 0xe0b4ac,
+                cerebellum: 0xc99c96,
+                thyroid: 0xc4767e,
+                cervical_lymph_nodes: 0x5eb8a4,
+                breast: 0xe2a8a4,
+                axillary_lymph_nodes: 0x5eb8a4,
+                chest_port: 0x4a90d9,
+                spleen: 0x984660,
+                lymphatic_chain: 0x5eb8a4,
+              };
+
               atlasGroups.forEach((grp, organKey) => {
                 const isTargetOrgan = organKey === targetOrgan;
                 grp.traverse((ch) => {
                   if (!ch.isMesh || !ch.geometry) return;
-                  if (!ch.geometry.attributes.normal) ch.geometry.computeVertexNormals();
+                  ch.geometry.computeVertexNormals();
                   const subName = (ch.name || "").toLowerCase();
                   const isHitSubsite = Boolean(isTargetOrgan && targetSubsite && subName === targetSubsite);
-                  const baseCol = ch.material && ch.material.color ? ch.material.color.getHex() : 0xd49692;
-                  const mat = new T.MeshPhysicalMaterial({
+                  const baseCol =
+                    TISSUE_COLORS[subName] ||
+                    TISSUE_COLORS[organKey] ||
+                    (ch.material && ch.material.color ? ch.material.color.getHex() : 0xd98a9c);
+                  const MatCtor = T.MeshPhysicalMaterial || T.MeshStandardMaterial;
+                  const matOpts = {
                     color: isHitSubsite ? 0xf43f5e : baseCol,
                     emissive: isHitSubsite ? 0xe11d48 : 0x000000,
-                    emissiveIntensity: isHitSubsite ? 0.45 : 0.0,
-                    roughness: isHitSubsite ? 0.34 : 0.52,
-                    metalness: subName === "chest_port" ? 0.45 : 0.04,
-                    clearcoat: isHitSubsite ? 0.32 : 0.14,
+                    emissiveIntensity: isHitSubsite ? 0.36 : 0.0,
+                    roughness: isHitSubsite ? 0.34 : 0.42,
+                    metalness: subName === "chest_port" ? 0.25 : 0.03,
+                    flatShading: false,
                     transparent: true,
-                    opacity: isHitSubsite ? 0.92 : targetSubsite ? 0.38 : 0.78,
+                    opacity: isHitSubsite ? 0.90 : targetSubsite ? 0.68 : 0.86,
                     depthWrite: true,
-                  });
+                  };
+                  if (T.MeshPhysicalMaterial) {
+                    matOpts.clearcoat = isHitSubsite ? 0.36 : 0.25;
+                    matOpts.clearcoatRoughness = 0.38;
+                    matOpts.sheen = 0.35;
+                    matOpts.sheenRoughness = 0.55;
+                    matOpts.sheenColor = new T.Color(isHitSubsite ? 0xfda4af : 0xfff1f2);
+                  }
+                  const mat = new MatCtor(matOpts);
                   ch.material = mat;
                   ch.renderOrder = isHitSubsite ? 12 : 11;
                   if (isTargetOrgan) {
@@ -1305,27 +1343,8 @@ window.LanApp = window.LanApp || {};
                     if (isHitSubsite || !targetSubsite) {
                       subsitePulseEntries.push({
                         mat,
-                        colorHex: isHitSubsite ? 0xe11d48 : 0xf59e0b,
+                        colorHex: isHitSubsite ? 0xe11d48 : 0xd97706,
                       });
-                    }
-                    if (isHitSubsite) {
-                      const sbox = new T.Box3().setFromObject(ch);
-                      const sc = new T.Vector3();
-                      const ssz = new T.Vector3();
-                      sbox.getCenter(sc);
-                      sbox.getSize(ssz);
-                      const beaconR = Math.max(0.014, Math.min(0.028, ssz.length() * 0.16));
-                      const lesMat = new T.MeshStandardMaterial({
-                        color: 0xfef08a,
-                        emissive: 0xf43f5e,
-                        emissiveIntensity: 0.9,
-                        roughness: 0.25,
-                      });
-                      const lesMesh = new T.Mesh(new T.SphereGeometry(beaconR, 20, 16), lesMat);
-                      lesMesh.position.copy(sc);
-                      lesMesh.renderOrder = 14;
-                      grp.add(lesMesh);
-                      focalLesionMesh = lesMesh;
                     }
                   }
                 });
