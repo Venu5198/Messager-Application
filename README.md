@@ -27,10 +27,11 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 
 | Role | Access Scope | Key Capabilities |
 | :--- | :--- | :--- |
-| **Patient** | Full personal Care Circle + consent toggles | Daily check-ins, hydration & meds tracking, 3D X-Ray symptom pinning, lab vault & ER card, Care Rooms, OncoGuide AI, granular privacy consent switches. |
-| **Primary Caregiver** | Authorized Care Rooms + consent-gated clinical tabs | **Caregiver Proxy Posting** (`Post on behalf of patient` when resting), Status Broadcast updates, live SOS alerts, delegated tracking & appointment prep. |
-| **Family & Friends** | Isolated to **Family & Friends Room** only | Emotional support, `❤️` care reactions, claiming practical **Help Requests** (rides, meals, groceries) — zero access to sensitive Clinical Room chats or Vault labs. |
-| **Clinician / Oncologist** | **Clinician Desk** + Clinical Rooms + authorized Vault | **Urgency Roster**, **Pre-Chemo Clearance** (`Sign Off` / Hold-to-Defer), 3D Doctor CTCAE pin inspection, Quick Report Sign-Off, AI SOAP Note drafting, and Clinical Orders. |
+| **Hospital Admin** (`hospital_admin`) | **Hospital Intake Desk** (admin-only portal) | Onboards patients, issues 8-char one-time claim codes, links clinicians/caregivers/family, batch-uploads CT/MRI/Pathology/CBC files triggering automatic **3D cancerous organ localization**, and audits PHI intake logs. |
+| **Patient** (`patient`) | Full personal Care Circle + consent toggles | Daily check-ins, hydration & meds tracking, 3D multi-organ X-Ray & symptom pinning, lab vault (with multi-report AI comparison stacking) & ER card, Care Rooms + **Peer Buddy**, OncoGuide AI, and granular PHI consent switches. |
+| **Primary Caregiver** (`caregiver`) | Authorized Care Rooms + consent-gated clinical tabs | **Caregiver Proxy Posting** (`Post on behalf of patient` when resting), Status Broadcast updates, live SOS alerts, delegated tracking & appointment prep. |
+| **Family & Friends** (`family`) | Isolated to **Family Support** & **Family Room** only | Emotional support, `❤️` care reactions, claiming practical **Help Requests** (rides, meals, groceries) — zero access to sensitive Clinical Room chats, 3D pins, or Vault labs. |
+| **Clinician / Oncologist** (`clinician`) | **Clinician Desk** + Clinical Rooms + authorized Vault | **Urgency Roster (`RED / AMBER / Labs`)**, **Pre-Chemo Clearance** (`Sign Off` / Hold-to-Defer), 3D Doctor View (CTCAE pins + organ isolation + cycle scrub), Quick Report Sign-Off, Private **SOAP Notes** (+ AI Draft), BSA/CrCl calculators, and Clinical Orders. |
 
 ---
 
@@ -56,9 +57,9 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 
 ## Key Capabilities in Detail
 
-### 1. Interactive 3D X-Ray Body Map & Dual AI Localization
-- **Local Sculpted Anatomy (`human_body.glb`):** Zero-CDN Three.js viewer (`BodyParts3D` open-anatomy model) with an interactive **Anatomical Layer Slider** (`Skin 0%` → `X-Ray 45–65%` → `Deep 100%`) revealing ribcage, spine, lungs, heart, liver, stomach, and a **subcutaneous chemo port & SVC catheter**.
-- **Cancer-Type Auto-Focus (`CANCER_ANATOMY_MAP`):** Automatically frames and pulses the relevant region based on the patient's diagnosis (e.g., Breast/Port, Lung, Colorectal, Liver, Stomach, Blood/Lymphoma, Brain/CNS, Pelvic) with a 1-tap **Full Body** reset for systemic symptoms like neuropathy or DVT swelling.
+### 1. Unified Multi-Organ 3D Atlas & Dual AI Localization
+- **Local Sculpted Anatomy (`human_body.glb` + `anatomy_atlas.glb`):** Zero-CDN Three.js viewer combining the outer sculpted human mesh (`54` meshes) and the segmented **Unified Multi-Organ 3D Atlas** (`38` anatomical sub-meshes, `171,773` triangles across `lungs`, `breast`, `liver`, `gi_upper`, `colon`, `pelvic_gu`, `neuro_hn`, and `hematologic`) with an interactive **Anatomical Layer Slider** (`Skin 0%` → `X-Ray` → `Deep 100%` + **`Organ Only`** isolation).
+- **Report-to-Organ Cancer Highlighting (`anatomy_localization.py`):** Diagnosis metadata and uploaded CT/PET/MRI/Pathology reports automatically isolate the affected organ in `Organ Only` mode, pulse the cancerous sub-mesh (e.g., `right_upper_lobe`, `right_hepatic_lobe`, `sigmoid_colon`) in crimson, and add **`🔬 View Highlighted Organ in 3D`** on Vault & Clinician cards.
 - **One Pin → Two Tailored Explanations:** A single tap places a surface-normal pin and generates calm comfort guidance for the patient plus anatomical zone + **CTCAE grade considerations** for the oncologist (with automatic RED alerts on high-risk zones such as chest pain, port heat/redness, or calf swelling).
 
 ### 2. Dedicated Clinician / Oncologist Desk
@@ -72,22 +73,22 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 - **Digital ER Emergency Card & 28-Day Summary:** Print-ready emergency summary with live **Nadir Watch** alerts, allergies, regimen, active meds, and `.md` export.
 
 ### 4. OncoGuide AI (Approval-Gated, Patient-Safe)
-- **15 Controlled Tools** (`11` messaging/task/memory tools + `4` oncology tools: `get_symptom_trends`, `get_medication_schedule`, `explain_medical_reports`, `prepare_doctor_visit_brief`).
-- **Doctor-Style Guidance & Approval Gates:** Gives actionable reminder scheduling and empathetic check-in feedback while requiring explicit user approval (`POST /api/agent/executions/{id}/approve`) before sending external messages.
+- **18 Controlled Tools** (`11` messaging/task/memory tools + `7` oncology tools: `get_symptom_trends`, `get_medication_schedule`, `explain_medical_reports`, `prepare_doctor_visit_brief`, `get_comfort_tips`, `log_hydration`, `update_status`).
+- **Doctor-Style Guidance & Approval Gates:** Gives actionable reminder scheduling and empathetic check-in feedback while requiring explicit user approval (`POST /api/agent/executions/{id}/approve`) before executing external write actions (`send_message`, `log_hydration`, `update_status`).
 - **Works Offline/Locally or with Cloud LLMs:** Supports **Ollama** locally, **Groq / xAI Grok** (`GROK_API_KEY` / `OPENAI_API_KEY`), or deterministic fallback rules.
 
 ### 5. Accessible Craft UI & Real-Time Messaging Core
-- **Purposeful Craft Micro-Interactions:** Elastic pill glide on tab navigation, **Hold-to-Confirm** safety protection on destructive deletes and cycle deferrals, **Button-to-Progress** morphing on pin/order/SOAP saves, origin-anchored popovers/modals, expandable Vault search, custom toggle switches, skeleton shimmer handoffs, and gentle **Care Hearts (`❤️`)** — all automatically flattened under **`Big Tap`** and `prefers-reduced-motion`.
-- **Full 18-Operation Core Messenger:** Private & group rooms, edit, delete-for-me/everyone, reply, forward, copy, emoji reactions, star, pin, global search, unread badge, delivery/read receipts, encrypted attachments & voice notes (`28-bar` waveforms up to 100 MB), polls, scheduled messages, disappearing messages, and encrypted 1:1 WebRTC voice/video consults.
+- **11+ Accessible Craft Micro-Interactions:** Animated mode transitions, 4-node connected setup stepper, skeleton shimmer handoff, live temperature (`>= 38.0°C`) and chat urgent-phrase input feedback, elastic overscroll, swipe-to-reply, **Hold-to-Confirm** safety protection on destructive deletes/deferrals, selection-aware floating toolbar (`Copy | Ask OncoGuide AI | Listen`), particle burst feedback, **Multi-Report Comparison Stacking**, and animated empty states — all automatically flattened under **`Big Tap`** and `prefers-reduced-motion`.
+- **Full Core Messenger:** Private & group Care Rooms, edit, delete-for-me/everyone, reply (+ swipe-to-reply), forward, copy, emoji reactions, star, pin, global/room search, delivery/read receipts, encrypted attachments & voice notes (`28-bar` waveforms up to 100 MB), scheduled messages, disappearing messages, and encrypted 1:1 WebRTC voice/video consults.
 
 ---
 
 ## Architecture Overview
 
 - **Backend Modular Monolith** (`backend/app/`):
-  - `api/` — `auth`, `users`, `conversations`, `messages`, `attachments`, `reactions`, `search`, `agent`, `care_circles`, `care_pack`, `activities`, `symptoms`, `treatments`, `reports`, `sos`, `clinician`
-  - `services/` & `services/medical/` — `CareCircleService`, `ClinicianService`, `PainPinService`, `TriageService`, `ActivityService`, `CarePackService`, `TreatmentService`, `AppointmentService`, `MedicationService`, `ReportService`, `ComfortService`, `HelpService`, `AuditService`, plus messaging & WebRTC services
-  - `services/agent/` & `agent_tools/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `PermissionEngine`, `TaskManager`, `ModelRouter`, and `ToolRegistry` (`15` tools)
+  - `api/` — `auth`, `users`, `conversations`, `search`, `messages`, `reactions`, `attachments`, `agent`, `care_circles`, `care_pack`, `activities`, `symptoms`, `treatments`, `reports`, `sos`, `clinician`, `admin` (**18 routers / 119 OpenAPI routes**)
+  - `services/` & `services/medical/` — `AdminService`, `CareCircleService`, `ClinicianService`, `PainPinService`, `TriageService`, `ActivityService`, `CarePackService`, `TreatmentService`, `AppointmentService`, `MedicationService`, `ReportService`, `AnatomyLocalization`, `ComfortService`, `HelpService`, `AuditService`, plus messaging & WebRTC services
+  - `services/agent/` & `agent_tools/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `PermissionEngine`, `TaskManager`, `ModelRouter`, and `ToolRegistry` (`18` tools)
   - `database/mongodb.py` — **32** Beanie ODM collections on PyMongo `AsyncMongoClient` (`9` messaging, `6` OncoGuide AI, `17` oncology & clinician models including immutable `PhiAuditLog`)
   - `websocket/` — Live event delivery (`sos.triggered`, `triage.alert`, `activity.updated`, `circle.status_updated`, `message.*`, `agent.reminder_due`, WebRTC signaling)
 - **Frontend** (`frontend/`):
@@ -117,7 +118,7 @@ flowchart LR
         API["REST API\n(Auth, Chat, Oncology,\nReports, SOS, Agent)"]
         WS["WebSocketManager\n(/ws Live Alerts & Calls)"]
         SVC["Domain Services\n(Triage, Clinician, 3D Pins,\nActivity, Vault, Audit)"]
-        AI["OncoGuide AI\n(15 Tools + ModelRouter)"]
+        AI["OncoGuide AI\n(18 Tools + ModelRouter)"]
         WORKERS["Async Loops\n(Reminders & Expiry)"]
     end
 
@@ -229,7 +230,7 @@ sequenceDiagram
     participant UI as OncoGuide AI
     participant API as Agent API
     participant Orch as Orchestrator
-    participant Tools as 15 Tools
+    participant Tools as 18 Tools
     participant Perm as Permissions
     participant DB as MongoDB
 
@@ -296,7 +297,7 @@ chmod +x scripts/run_linux.sh
 
 ## Automated Tests & CI/CD Pipeline
 
-Run all **38** automated tests across authentication, messaging, attachments/waveforms, WebSockets, OncoGuide AI, clinician workspace, 3D pain pins, appointments, and Cancer-Care workflows:
+Run all **43** automated tests across authentication, messaging, attachments/waveforms, WebSockets, OncoGuide AI, Hospital Admin intake, Unified 3D Atlas localization, clinician workspace, 3D pain pins, appointments, and Cancer-Care workflows:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v

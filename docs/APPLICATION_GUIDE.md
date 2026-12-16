@@ -1,6 +1,8 @@
-# OncoCircle AI (Cancer-Care 2.0) — Complete Step-by-Step Guide
+# OncoCircle AI — Quick Walkthrough Guide
 
-This guide walks through **OncoCircle AI** from first registration to daily symptom monitoring, family coordination, red-flag safety alerts, and oncology appointment prep.
+> For the full architectural specification, all **5 roles**, Unified 3D Multi-Organ Atlas, **18 OncoGuide AI tools**, **11 Craft micro-interactions**, and step-by-step live demo playbook, see **[../COMPLETE_APPLICATION_GUIDE.md](../COMPLETE_APPLICATION_GUIDE.md)**.
+
+This quick guide summarizes OncoCircle AI from first registration to daily symptom monitoring, family coordination, red-flag safety alerts, and oncology appointment prep.
 
 ---
 
