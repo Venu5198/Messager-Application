@@ -75,11 +75,11 @@ button {
 
 .auth-card {
   width: 100%;
-  max-width: 430px;
+  max-width: 470px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 22px;
-  padding: 30px;
+  padding: 28px;
   box-shadow: var(--shadow-lg);
 }
 
@@ -111,8 +111,8 @@ button {
 
 .auth-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
   background: var(--bg-chat);
   padding: 5px;
   border-radius: 14px;
@@ -120,10 +120,13 @@ button {
 }
 
 .auth-tab {
-  padding: 10px;
+  padding: 9px 6px;
   border-radius: 10px;
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.84rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-secondary);
   transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
 }

@@ -646,36 +646,6 @@ window.LanApp = window.LanApp || {};
             <span style="opacity:0.75;">BodyParts3D &amp; OncoCircle Atlas (CC BY 4.0)</span>
           </div>
 
-          <div class="bm3d-focus-card" id="bm3d-focus-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-              <strong style="font-size:0.79rem;color:var(--text-primary);">Care Focus: ${esc(
-                effectiveLoc && ORGAN_GROUP_TITLES[effectiveLoc.target_organ]
-                  ? ORGAN_GROUP_TITLES[effectiveLoc.target_organ]
-                  : cancerFocus.focusTitle
-              )}</strong>
-              <span class="badge-pill" style="font-size:0.68rem;">${esc(
-                effectiveLoc && effectiveLoc.cancer_subsite
-                  ? formatSubsiteName(effectiveLoc.cancer_subsite)
-                  : cancerType || cancerFocus.zoneLabel
-              )}</span>
-            </div>
-            ${
-              effectiveLoc && effectiveLoc.lesion_summary
-                ? `<div style="font-size:0.74rem;font-weight:700;color:#be123c;background:#fff1f2;border:1px solid #fecdd3;border-radius:8px;padding:4px 8px;">
-                     Highlighted Site: ${esc(formatSubsiteName(effectiveLoc.cancer_subsite) || ORGAN_GROUP_TITLES[effectiveLoc.target_organ])} — ${esc(effectiveLoc.lesion_summary)}${effectiveLoc.source_report_title ? ` (${esc(effectiveLoc.source_report_title)})` : ""}
-                   </div>`
-                : ""
-            }
-            <div style="font-size:0.75rem;color:var(--text-secondary);line-height:1.45;">
-              ${esc(mode === "clinician" ? cancerFocus.clinician_explanation : cancerFocus.patient_explanation)}
-            </div>
-            ${
-              mode === "patient"
-                ? `<div style="font-size:0.68rem;color:var(--text-muted);">Educational guide — not a diagnosis. Tap Full Body anytime to pin symptoms anywhere.</div>`
-                : `<div style="font-size:0.68rem;color:var(--text-muted);">Atlas Group: ${esc(effectiveLoc ? effectiveLoc.target_organ : "general")}${effectiveLoc?.cancer_subsite ? ` · Sub-Mesh: ${esc(effectiveLoc.cancer_subsite)}` : ""}</div>`
-            }
-          </div>
-
           ${
             mode === "clinician" && cyclesAvailable.length > 0
               ? `<div class="bm3d-timeline-bar">
@@ -716,6 +686,36 @@ window.LanApp = window.LanApp || {};
             </div>`
               : `<div style="font-size:0.82rem;font-weight:700;">Clinician Anatomical Breakdown &amp; Dual Notes</div>`
           }
+
+          <div class="bm3d-focus-card" id="bm3d-focus-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong style="font-size:0.79rem;color:var(--text-primary);">Care Focus: ${esc(
+                effectiveLoc && ORGAN_GROUP_TITLES[effectiveLoc.target_organ]
+                  ? ORGAN_GROUP_TITLES[effectiveLoc.target_organ]
+                  : cancerFocus.focusTitle
+              )}</strong>
+              <span class="badge-pill" style="font-size:0.68rem;">${esc(
+                effectiveLoc && effectiveLoc.cancer_subsite
+                  ? formatSubsiteName(effectiveLoc.cancer_subsite)
+                  : cancerType || cancerFocus.zoneLabel
+              )}</span>
+            </div>
+            ${
+              effectiveLoc && effectiveLoc.lesion_summary
+                ? `<div style="font-size:0.74rem;font-weight:700;color:#be123c;background:#fff1f2;border:1px solid #fecdd3;border-radius:8px;padding:4px 8px;">
+                     Highlighted Site: ${esc(formatSubsiteName(effectiveLoc.cancer_subsite) || ORGAN_GROUP_TITLES[effectiveLoc.target_organ])} — ${esc(effectiveLoc.lesion_summary)}${effectiveLoc.source_report_title ? ` (${esc(effectiveLoc.source_report_title)})` : ""}
+                   </div>`
+                : ""
+            }
+            <div style="font-size:0.75rem;color:var(--text-secondary);line-height:1.45;">
+              ${esc(mode === "clinician" ? cancerFocus.clinician_explanation : cancerFocus.patient_explanation)}
+            </div>
+            ${
+              mode === "patient"
+                ? `<div style="font-size:0.68rem;color:var(--text-muted);">Educational guide — not a diagnosis. Tap Full Body anytime to pin symptoms anywhere.</div>`
+                : `<div style="font-size:0.68rem;color:var(--text-muted);">Atlas Group: ${esc(effectiveLoc ? effectiveLoc.target_organ : "general")}${effectiveLoc?.cancer_subsite ? ` · Sub-Mesh: ${esc(effectiveLoc.cancer_subsite)}` : ""}</div>`
+            }
+          </div>
 
           <div class="bm3d-pins-list" id="bm3d-pins-list"></div>
         </div>

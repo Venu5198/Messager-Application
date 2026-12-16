@@ -212,11 +212,15 @@ window.LanApp = window.LanApp || {};
               <h3 class="hud-card-title">Assign Care Team &amp; Family</h3>
               <span class="role-pill">Clinical vs Family Room Auto-Isolated</span>
             </div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
               ${sel.clinicians.map((u) => `<span class="role-pill">MD: ${esc(u.display_name)} <button type="button" class="adm-unlink-btn" data-uid="${u.id}" title="Remove">×</button></span>`).join("")}
               ${sel.caregivers.map((u) => `<span class="role-pill">Caregiver: ${esc(u.display_name)} <button type="button" class="adm-unlink-btn" data-uid="${u.id}" title="Remove">×</button></span>`).join("")}
               ${sel.family_members.map((u) => `<span class="role-pill">Family: ${esc(u.display_name)} <button type="button" class="adm-unlink-btn" data-uid="${u.id}" title="Remove">×</button></span>`).join("")}
               ${!sel.clinicians.length && !sel.caregivers.length && !sel.family_members.length ? `<span style="font-size:0.78rem;color:var(--text-muted);">No doctors, caregivers, or family linked yet.</span>` : ""}
+            </div>
+            <div class="ux-empty-teach" style="font-size:0.75rem;">
+              <strong>Automatic Role Room Separation</strong>
+              <span>Linked Oncologists &amp; Caregivers join the private <strong>Clinical Room</strong> + receive triage alerts. Family/Friends stay scoped to the non-medical <strong>Family Support Room</strong>.</span>
             </div>
             ${
               staffOptions

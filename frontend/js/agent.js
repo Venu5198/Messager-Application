@@ -211,7 +211,15 @@ window.LanApp = window.LanApp || {};
       if (ghostBar) ghostBar.classList.toggle("hidden", currentTurns.length > 0);
 
       if (currentTurns.length === 0) {
-        turnsEl.innerHTML = `<div class="muted-state" style="padding:20px 10px;">Ask OncoGuide AI anything about your medicines, side effects, lab numbers, or daily care — or tap a quick topic above.</div>`;
+        turnsEl.innerHTML = `
+          <div class="ux-empty-teach" style="margin:auto 0;">
+            <strong>${isClinician ? "Clinical AI Ready" : "OncoGuide AI Ready"}</strong>
+            <span>${
+              isClinician
+                ? "Summarize patient triage alerts, CTCAE toxicity grades, 3D pins, or recent imaging findings with one tap above."
+                : "Ask anything about your medicines, side effects, lab numbers, or daily care — or tap a quick topic above."
+            }</span>
+          </div>`;
       } else {
         turnsEl.innerHTML = "";
         let lastAssistantEl = null;

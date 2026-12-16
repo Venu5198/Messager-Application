@@ -507,14 +507,15 @@ window.LanApp = window.LanApp || {};
         </section>
 
         <div class="hud-bento-grid">
-          <article class="hud-card bento-span-12">
+          <article class="hud-card bento-span-7">
             <div class="hud-card-header">
               <div>
                 <h3 class="hud-card-title">Family Help Request Board</h3>
                 <div style="font-size:0.78rem;color:var(--text-muted);">Claim practical errands (rides, meals, groceries). Clinical chats and lab files stay strictly private to ${esc(patName)}'s medical team.</div>
               </div>
+              <span class="role-pill">${items.filter((h) => h.status === "open").length} Open</span>
             </div>
-            <form id="fam-help-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <form id="fam-help-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
               <input id="fam-help-title" class="input" required placeholder="Offer or add a helpful errand (e.g. Drop off dinner on Thursday)..." style="flex:1;min-width:220px;" />
               <select id="fam-help-cat" class="input" style="max-width:130px;">
                 <option value="ride">Ride</option>
@@ -542,8 +543,25 @@ window.LanApp = window.LanApp || {};
                       </div>`
                       )
                       .join("")
-                  : `<div class="muted-state" style="padding:12px 0;">No help requests open right now.</div>`
+                  : `<div class="ux-empty-teach"><strong>No help requests open right now</strong><span>Use the bar above to volunteer a meal drop-off, ride to treatment, or grocery run.</span></div>`
               }
+            </div>
+          </article>
+
+          <article class="hud-card bento-span-5">
+            <div class="hud-card-header">
+              <h3 class="hud-card-title">How Family Support Works</h3>
+              <span class="role-pill">Privacy Protected</span>
+            </div>
+            <div class="med-row">
+              <strong>Practical Ways to Help Today</strong>
+              <div style="font-size:0.8rem;color:var(--text-secondary);line-height:1.45;">
+                Coordinate clinic rides, warm easy-to-digest meals, pharmacy pickups, and household errands right here without crowding ${esc(patName)}'s medical inbox.
+              </div>
+            </div>
+            <div class="ux-empty-teach">
+              <strong>Strict Room Isolation</strong>
+              <span>Your Family &amp; Friends room is separated from Clinical chats, symptom logs, and hospital lab files so ${esc(patName)}'s medical privacy stays protected.</span>
             </div>
           </article>
         </div>
@@ -638,7 +656,7 @@ window.LanApp = window.LanApp || {};
 
   function renderCycleRing(cycle, phase) {
     if (!cycle) {
-      return `<div style="color:var(--text-muted);font-size:0.85rem;">No active chemo/radiation cycle added yet. Click <strong>+ Cycle</strong> to unlock cycle-aware hydration &amp; Nadir alerts.</div>`;
+      return `<div class="ux-empty-teach"><strong>No active treatment cycle yet</strong><span>Click <strong>+ Cycle</strong> above to track cycle days, daily hydration goals, and Days 7–14 Nadir low-immunity watch.</span></div>`;
     }
     const pct = Math.min(100, Math.round((cycle.cycle_day / Math.max(1, cycle.cycle_length_days)) * 100));
     const r = 34;
@@ -796,7 +814,7 @@ window.LanApp = window.LanApp || {};
           </div>`
           )
           .join("")
-      : `<div style="font-size:0.84rem;color:var(--text-muted);">No open red or amber triage alerts. All monitored signs are stable.</div>`;
+      : `<div class="ux-empty-teach"><strong>All monitored signs stable</strong><span>No open red or amber triage alerts right now. High fevers (&gt;= 38.0°C) or chest symptoms automatically raise an immediate alert here.</span></div>`;
 
     const p = circlePerms(circle);
     const medsHtml = hudState.restricted?.meds
@@ -821,7 +839,7 @@ window.LanApp = window.LanApp || {};
           </div>`
           )
           .join("")
-      : `<div style="font-size:0.84rem;color:var(--text-muted);">No medications configured yet.</div>`;
+      : `<div class="ux-empty-teach"><strong>No medications scheduled yet</strong><span>Add chemo anti-nausea pills or daily prescriptions via <strong>+ Medication</strong> so missed doses are flagged automatically.</span></div>`;
 
     const tipsListenText = tips ? `${tips.title || "Comfort tips"}. ${(tips.tips || []).join(". ")}. ${tips.warning || ""}` : "";
     const apptsHtml = (hudState.appointments || []).length
@@ -854,7 +872,7 @@ window.LanApp = window.LanApp || {};
           </div>`;
           })
           .join("")
-      : `<div style="font-size:0.84rem;color:var(--text-muted);">No oncology visits, infusions, or scans scheduled yet.</div>`;
+      : `<div class="ux-empty-teach"><strong>No upcoming appointments</strong><span>Add infusion days, blood draws, or oncology visits via <strong>+ Appointment</strong> to keep your Care Circle synced.</span></div>`;
 
     hudEl.innerHTML = `
       <div class="hud-container">
@@ -895,7 +913,7 @@ window.LanApp = window.LanApp || {};
             ${alertsHtml}
           </article>
 
-          <article class="hud-card bento-span-6" id="checkin-card">
+          <article class="hud-card bento-span-6 bento-checkin-tall" id="checkin-card">
             <div class="hud-card-header" style="flex-wrap:wrap;">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>1-Min Cancer Check-In (${esc(PACK_LABELS[pack?.pack_key] || "General Care")})</h3>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -985,6 +1003,14 @@ window.LanApp = window.LanApp || {};
             </div>` : ""}
           </article>
 
+          <article class="hud-card bento-span-6">
+            <div class="hud-card-header">
+              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>Upcoming Appointments &amp; Infusions</h3>
+              <button type="button" id="hud-add-appt-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Appointment</button>
+            </div>
+            ${apptsHtml}
+          </article>
+
           <article class="hud-card bento-span-12">
             <div class="hud-card-header">
               <div>
@@ -994,14 +1020,6 @@ window.LanApp = window.LanApp || {};
               <span class="badge-pill" id="patient-bm3d-count">${(hudState.painPins || []).length} Pin(s)</span>
             </div>
             <div id="patient-bm3d-host"></div>
-          </article>
-
-          <article class="hud-card bento-span-12">
-            <div class="hud-card-header">
-              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>Upcoming Appointments &amp; Infusions</h3>
-              <button type="button" id="hud-add-appt-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Appointment</button>
-            </div>
-            ${apptsHtml}
           </article>
         </div>
       </div>

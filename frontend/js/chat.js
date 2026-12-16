@@ -155,6 +155,16 @@ window.LanApp = window.LanApp || {};
         listEl.appendChild(btn);
       });
     });
+
+    if (filtered.length <= 3 && currentUser?.role !== "hospital_admin") {
+      const tip = document.createElement("div");
+      tip.className = "ux-empty-teach";
+      tip.style.cssText = "margin:10px 6px 6px;font-size:0.74rem;";
+      tip.innerHTML = currentUser?.role === "family"
+        ? "<strong>Family Room Privacy</strong><span>Messages here stay warm and practical for rides &amp; meals. Medical notes remain hidden.</span>"
+        : "<strong>Separated Care Channels</strong><span>Clinical Room connects you with doctors &amp; caregivers; Family Room coordinates everyday help without cluttering medical threads.</span>";
+      listEl.appendChild(tip);
+    }
   }
 
   function renderChatHeader() {
