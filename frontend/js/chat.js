@@ -398,7 +398,11 @@ window.LanApp = window.LanApp || {};
   }
 
   function spawnReactionBurst(anchorEl, emoji) {
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (ns.craft?.isReducedMotion?.() || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    if (["❤️", "❤", "♥", "💖", "💗", "🩺"].includes(emoji) && ns.craft?.spawnCalmHeart) {
+      ns.craft.spawnCalmHeart(anchorEl);
+      return;
+    }
     requestAnimationFrame(() => {
       const rect = anchorEl.getBoundingClientRect();
       if (!rect.width) return;

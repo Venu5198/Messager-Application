@@ -2339,7 +2339,335 @@ body.easy-read-mode .auth-subtitle {
   .metric-chip,
   .mode-btn,
   .sos-btn,
-  [data-warm-tip]::after {
+  [data-warm-tip]::after,
+  .craft-hold-btn::before,
+  .craft-switch::before,
+  .craft-search-wrap,
+  .craft-origin-pop,
+  .craft-handoff-reveal {
     transition: none !important;
+    animation: none !important;
   }
 }
+
+/* ============================================================================
+   High-Craft Accessible UI Micro-Interactions (OncoCircle AI)
+   Disabled automatically under prefers-reduced-motion & Big-Tap mode.
+   ============================================================================ */
+
+/* 1. Elastic Tab Pill Glider stretch-and-settle */
+.nav-pill-glider {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nav-pill-glider.is-gliding-lead {
+  transition: transform 110ms cubic-bezier(0.22, 1, 0.36, 1), width 110ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 2. Hold-to-Confirm safety fill + early-release drain */
+.craft-hold-btn {
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  touch-action: manipulation;
+  --craft-hold-pct: 0%;
+}
+.craft-hold-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--craft-hold-pct, 0%);
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.16), rgba(220, 38, 38, 0.34));
+  pointer-events: none;
+  z-index: 0;
+  border-radius: inherit;
+}
+.craft-hold-btn > * {
+  position: relative;
+  z-index: 1;
+}
+.craft-hold-btn.is-holding {
+  transform: scale(0.975);
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.22);
+}
+.craft-hold-btn.is-draining::before {
+  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.craft-hold-btn.is-confirmed::before {
+  background: rgba(220, 38, 38, 0.36);
+}
+
+/* 3. Button-to-Progress Morph */
+.craft-progress-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 220ms ease, color 220ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1), min-width 220ms ease;
+}
+.craft-prog-track {
+  width: 28px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.btn-secondary .craft-prog-track {
+  background: rgba(15, 23, 42, 0.14);
+}
+.craft-prog-bar {
+  display: block;
+  width: 55%;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  animation: craftProgSlide 900ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.craft-progress-btn.is-done {
+  background: #15803d !important;
+  border-color: #15803d !important;
+  color: #ffffff !important;
+  transform: scale(1.02);
+}
+.craft-prog-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  animation: craftCheckSpring 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes craftProgSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(210%); }
+}
+@keyframes craftCheckSpring {
+  0% { transform: scale(0.4); opacity: 0; }
+  65% { transform: scale(1.22); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* 4. Origin-Aware Menu / Popover bloom */
+.craft-origin-pop {
+  animation: craftOriginBloom 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes craftOriginBloom {
+  0% { opacity: 0; transform: scale(0.84); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* 5. Search Expand pill */
+.craft-search-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 999px;
+  background: #ffffff;
+  padding: 2px 6px;
+  width: 38px;
+  max-width: 100%;
+  min-height: 36px;
+  overflow: hidden;
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease, padding 220ms ease;
+}
+.craft-search-wrap.is-expanded,
+.craft-search-wrap:focus-within {
+  width: min(280px, 100%);
+  padding: 2px 10px;
+  border-color: var(--teal-600, #0d9488);
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+}
+.craft-search-trigger {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  width: 24px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.88rem;
+  color: var(--text-muted, #64748b);
+}
+.craft-search-wrap .craft-search-input {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  min-height: 30px !important;
+  padding: 2px 4px !important;
+  width: 100%;
+  min-width: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.craft-search-wrap.is-expanded .craft-search-input,
+.craft-search-wrap:focus-within .craft-search-input {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 6. Toggle Squash switch (native checkbox preserved) */
+input[type="checkbox"].craft-switch {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  width: 42px !important;
+  min-width: 42px;
+  height: 24px !important;
+  border-radius: 999px;
+  background: #cbd5e1;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease;
+  flex-shrink: 0;
+}
+input[type="checkbox"].craft-switch::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+  transform-origin: center;
+  transition: transform 240ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+input[type="checkbox"].craft-switch:checked {
+  background: var(--teal-600, #0d9488);
+  border-color: var(--teal-700, #0f766e);
+}
+input[type="checkbox"].craft-switch:checked::before {
+  transform: translateX(18px);
+  animation: craftSwitchSquash 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+input[type="checkbox"].craft-switch:not(:checked)::before {
+  animation: craftSwitchSquashOff 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes craftSwitchSquash {
+  0% { width: 18px; }
+  45% { width: 25px; }
+  100% { width: 18px; }
+}
+@keyframes craftSwitchSquashOff {
+  0% { width: 18px; }
+  45% { width: 25px; }
+  100% { width: 18px; }
+}
+
+/* 7. Skeleton Handoff shimmer + soft blur reveal */
+.craft-skeleton-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.craft-sk-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.craft-sk-line,
+.craft-sk-pill,
+.craft-sk-box {
+  border-radius: 10px;
+  background: linear-gradient(90deg, #f1f5f9 0%, #e2e8f0 45%, #f1f5f9 90%);
+  background-size: 220% 100%;
+  animation: craftShimmer 1.35s linear infinite;
+}
+.craft-sk-line { height: 14px; }
+.craft-sk-line.w40 { width: 40%; }
+.craft-sk-line.w50 { width: 50%; }
+.craft-sk-line.w60 { width: 60%; }
+.craft-sk-line.w80 { width: 80%; }
+.craft-sk-line.w90 { width: 90%; }
+.craft-sk-pill { height: 42px; width: 100%; border-radius: 12px; }
+.craft-sk-box { height: 140px; width: 100%; border-radius: 14px; }
+@keyframes craftShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.craft-handoff-reveal {
+  animation: craftHandoffReveal 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes craftHandoffReveal {
+  0% { opacity: 0.45; filter: blur(4px); transform: translateY(4px); }
+  100% { opacity: 1; filter: blur(0); transform: translateY(0); }
+}
+
+/* 8. Calm Care Heart fill & settle */
+.craft-care-heart {
+  position: fixed;
+  z-index: 2500;
+  pointer-events: none;
+  animation: craftHeartFloat 800ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.craft-heart-outline {
+  fill: rgba(225, 29, 72, 0.14);
+  stroke: #e11d48;
+  stroke-width: 1.5;
+}
+.craft-heart-liquid {
+  clip-path: inset(100% 0 0 0);
+  animation: craftHeartFill 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes craftHeartFill {
+  0% { clip-path: inset(100% 0 0 0); transform: scale(0.9); }
+  55% { clip-path: inset(15% 0 0 0); transform: scale(1.08); }
+  100% { clip-path: inset(0% 0 0 0); transform: scale(1); }
+}
+@keyframes craftHeartFloat {
+  0% { opacity: 0; transform: translateY(6px) scale(0.8); }
+  22% { opacity: 1; transform: translateY(-4px) scale(1.06); }
+  72% { opacity: 1; transform: translateY(-18px) scale(1); }
+  100% { opacity: 0; transform: translateY(-28px) scale(0.94); }
+}
+
+/* Enforce flat, instant transitions inside Big-Tap Neuropathy Mode & Reduced Motion */
+body.neuropathy-mode .craft-origin-pop,
+body.neuropathy-mode .craft-handoff-reveal,
+body.neuropathy-mode .craft-care-heart,
+body.neuropathy-mode .craft-prog-check,
+body.neuropathy-mode .craft-prog-bar,
+body.neuropathy-mode .craft-sk-line,
+body.neuropathy-mode .craft-sk-pill,
+body.neuropathy-mode .craft-sk-box {
+  animation: none !important;
+}
+body.neuropathy-mode .nav-pill-glider,
+body.neuropathy-mode .craft-search-wrap,
+body.neuropathy-mode input[type="checkbox"].craft-switch::before,
+body.neuropathy-mode .craft-hold-btn::before {
+  transition-duration: 0.01ms !important;
+}
+body.neuropathy-mode input[type="checkbox"].craft-switch:checked::before,
+body.neuropathy-mode input[type="checkbox"].craft-switch:not(:checked)::before {
+  animation: none !important;
+}
+@media (max-width: 767px) {
+  .craft-search-wrap.is-expanded,
+  .craft-search-wrap:focus-within {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .craft-origin-pop,
+  .craft-handoff-reveal,
+  .craft-care-heart,
+  .craft-prog-check,
+  .craft-prog-bar,
+  .craft-sk-line,
+  .craft-sk-pill,
+  .craft-sk-box,
+  input[type="checkbox"].craft-switch:checked::before,
+  input[type="checkbox"].craft-switch:not(:checked)::before {
+    animation: none !important;
+  }
+}
+

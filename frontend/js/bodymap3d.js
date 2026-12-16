@@ -741,7 +741,7 @@ window.LanApp = window.LanApp || {};
       });
 
       box.querySelectorAll(".bm3d-del-pin").forEach((btn) => {
-        btn.addEventListener("click", async () => {
+        const doDelete = async () => {
           try {
             await ns.api.del(`/api/pain-pins/${btn.dataset.id}`);
             const idx = pins.findIndex((x) => x.id === btn.dataset.id);
@@ -752,7 +752,16 @@ window.LanApp = window.LanApp || {};
           } catch (err) {
             ns.notify.toast(err.message, "error");
           }
-        });
+        };
+        if (ns.craft?.bindHoldConfirm) {
+          ns.craft.bindHoldConfirm(btn, {
+            durationMs: 750,
+            hintText: "Hold briefly to delete symptom pin",
+            onConfirm: doDelete,
+          });
+        } else {
+          btn.addEventListener("click", doDelete);
+        }
       });
     }
 
@@ -1248,12 +1257,13 @@ window.LanApp = window.LanApp || {};
       });
     });
 
-    container.querySelector("#bm3d-save-btn")?.addEventListener("click", async () => {
+    const saveBtn = container.querySelector("#bm3d-save-btn");
+    saveBtn?.addEventListener("click", async () => {
       if (!selectedZone) {
         ns.notify.toast("Tap any anatomical region on the body map first", "info");
         return;
       }
-      try {
+      const runSave = async () => {
         const created = await ns.api.post(`/api/care-circles/${circleId}/pain-pins`, {
           mesh_zone: selectedZone.zone,
           mesh_label: selectedZone.label,
@@ -1287,6 +1297,16 @@ window.LanApp = window.LanApp || {};
           created.triage_level === "red" ? "error" : "success",
           4500
         );
+      };
+      try {
+        if (ns.craft?.withButtonProgress) {
+          await ns.craft.withButtonProgress(saveBtn, runSave, {
+            loadingLabel: "Saving pin…",
+            doneLabel: "Pinned",
+          });
+        } else {
+          await runSave();
+        }
       } catch (err) {
         ns.notify.toast(err.message, "error");
       }

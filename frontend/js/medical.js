@@ -296,6 +296,10 @@ window.LanApp = window.LanApp || {};
     const glider = document.getElementById("nav-pill-glider");
     const activeBtn = nav ? nav.querySelector(".mode-btn.active") : null;
     if (!nav || !glider || !activeBtn || !activeBtn.offsetWidth) return;
+    if (ns.craft?.animateTabGlider) {
+      ns.craft.animateTabGlider(nav, glider, activeBtn);
+      return;
+    }
     nav.classList.add("has-glider");
     glider.style.width = `${activeBtn.offsetWidth}px`;
     glider.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
@@ -353,6 +357,10 @@ window.LanApp = window.LanApp || {};
   async function refreshHud() {
     const hudEl = document.getElementById("medical-hud-view");
     if (!hudEl) return;
+    const isInitialLoad = !hudEl.querySelector(".hud-container, .clin-desk");
+    if (isInitialLoad && ns.craft?.renderSkeletonHud) {
+      ns.craft.renderSkeletonHud(hudEl, activeSpace === "clinician" ? "clinician" : "patient");
+    }
     if (activeSpace === "clinician" && ns.clinician) {
       try {
         circles = await ns.api.get("/api/care-circles/me");
@@ -360,6 +368,9 @@ window.LanApp = window.LanApp || {};
         renderSosBanner();
       } catch (_) {}
       await ns.clinician.loadWorkspace(activeCircleId);
+      if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
+        ns.craft.markSkeletonHandoff(hudEl.querySelector(".clin-desk"));
+      }
       return;
     }
     try {
@@ -434,6 +445,9 @@ window.LanApp = window.LanApp || {};
     syncChatRoomChrome(ns.chat.getActiveConversation());
     if (activeSpace === "vault") renderVaultHud(c);
     else if (activeSpace === "today") renderTodayHud(c);
+    if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
+      ns.craft.markSkeletonHandoff(hudEl.querySelector(".hud-container"));
+    }
   }
 
   const PACK_LABELS = {
@@ -1074,7 +1088,10 @@ window.LanApp = window.LanApp || {};
               )
               .join("")}
           </div>
-          <input id="vault-search-input" class="input" type="search" value="${esc(vaultQuery)}" placeholder="Search title, marker..." style="max-width:270px;min-height:34px;padding:5px 10px;font-size:0.8rem;" aria-label="Search health reports" />
+          <div id="vault-search-wrap" class="craft-search-wrap" aria-label="Search health reports">
+            <button type="button" id="vault-search-trigger" class="craft-search-trigger" title="Search reports" aria-label="Open report search">🔍</button>
+            <input id="vault-search-input" class="input craft-search-input" type="search" value="${esc(vaultQuery)}" placeholder="Search title, marker..." aria-label="Search health reports" />
+          </div>
         </div>
       </div>`
         : "";
@@ -1550,7 +1567,10 @@ window.LanApp = window.LanApp || {};
       });
     });
     const searchEl = document.getElementById("vault-search-input");
+    const searchWrap = document.getElementById("vault-search-wrap");
+    const searchTrigger = document.getElementById("vault-search-trigger");
     if (searchEl) {
+      ns.craft?.initExpandSearch?.(searchWrap, searchEl, searchTrigger);
       searchEl.addEventListener("input", () => {
         vaultQuery = searchEl.value;
         const listEl = document.getElementById("vault-reports-list");

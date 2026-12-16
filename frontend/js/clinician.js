@@ -710,18 +710,27 @@ window.LanApp = window.LanApp || {};
       ns.medical.setMode("vault");
     });
 
-    document.getElementById("clin-clear-cycle-btn")?.addEventListener("click", async (e) => {
-      try {
-        await ns.api.post(`/api/clinician/cycles/${e.target.dataset.cid}/clear`, { note: "Cleared on Clinician Desk" });
+    const clearCycleBtn = document.getElementById("clin-clear-cycle-btn");
+    clearCycleBtn?.addEventListener("click", async () => {
+      const execClear = async () => {
+        await ns.api.post(`/api/clinician/cycles/${clearCycleBtn.dataset.cid}/clear`, { note: "Cleared on Clinician Desk" });
         ns.notify.toast("Cycle signed off as Fit-for-Treatment", "success");
         loadWorkspace(selectedCircleId);
+      };
+      try {
+        if (ns.craft?.withButtonProgress) {
+          await ns.craft.withButtonProgress(clearCycleBtn, execClear, { loadingLabel: "Clearing…", doneLabel: "Cleared" });
+        } else {
+          await execClear();
+        }
       } catch (err) {
         ns.notify.toast(err.message, "error");
       }
     });
 
-    document.getElementById("clin-defer-cycle-btn")?.addEventListener("click", (e) => {
-      const cycleId = e.target.dataset.cid;
+    const deferCycleBtn = document.getElementById("clin-defer-cycle-btn");
+    const openDeferModal = () => {
+      const cycleId = deferCycleBtn.dataset.cid;
       const backdrop = document.getElementById("modal-backdrop");
       const card = document.getElementById("modal-card");
       card.innerHTML = `
@@ -746,7 +755,18 @@ window.LanApp = window.LanApp || {};
           ns.notify.toast(err.message, "error");
         }
       };
-    });
+    };
+    if (deferCycleBtn) {
+      if (ns.craft?.bindHoldConfirm) {
+        ns.craft.bindHoldConfirm(deferCycleBtn, {
+          durationMs: 650,
+          hintText: "Hold briefly to defer treatment cycle",
+          onConfirm: openDeferModal,
+        });
+      } else {
+        deferCycleBtn.addEventListener("click", openDeferModal);
+      }
+    }
 
     hudEl.querySelectorAll(".clin-ack-alert").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -858,9 +878,11 @@ window.LanApp = window.LanApp || {};
       }
     });
 
-    document.getElementById("clin-order-form")?.addEventListener("submit", async (e) => {
+    const orderForm = document.getElementById("clin-order-form");
+    orderForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      try {
+      const submitBtn = orderForm.querySelector('button[type="submit"]');
+      const runOrder = async () => {
         await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/orders`, {
           order_type: document.getElementById("co-type").value,
           priority: document.getElementById("co-priority").value,
@@ -870,6 +892,13 @@ window.LanApp = window.LanApp || {};
         });
         ns.notify.toast("Clinical order issued", "success");
         loadWorkspace(selectedCircleId);
+      };
+      try {
+        if (ns.craft?.withButtonProgress && submitBtn) {
+          await ns.craft.withButtonProgress(submitBtn, runOrder, { loadingLabel: "Issuing…", doneLabel: "Issued" });
+        } else {
+          await runOrder();
+        }
       } catch (err) {
         ns.notify.toast(err.message, "error");
       }
@@ -903,8 +932,9 @@ window.LanApp = window.LanApp || {};
       }
     });
 
-    document.getElementById("clin-soap-ai-draft")?.addEventListener("click", async () => {
-      try {
+    const aiDraftBtn = document.getElementById("clin-soap-ai-draft");
+    aiDraftBtn?.addEventListener("click", async () => {
+      const runDraft = async () => {
         const draft = await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/soap-draft`, {});
         document.getElementById("soap-s").value = draft.subjective;
         document.getElementById("soap-o").value = draft.objective;
@@ -915,14 +945,23 @@ window.LanApp = window.LanApp || {};
           b.textContent = draft.verification_banner;
           b.classList.remove("hidden");
         }
+      };
+      try {
+        if (ns.craft?.withButtonProgress) {
+          await ns.craft.withButtonProgress(aiDraftBtn, runDraft, { loadingLabel: "Drafting…", doneLabel: "Drafted" });
+        } else {
+          await runDraft();
+        }
       } catch (err) {
         ns.notify.toast(err.message, "error");
       }
     });
 
-    document.getElementById("clin-soap-form")?.addEventListener("submit", async (e) => {
+    const soapForm = document.getElementById("clin-soap-form");
+    soapForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
-      try {
+      const saveSoapBtn = soapForm.querySelector('button[type="submit"]');
+      const runSoap = async () => {
         await ns.api.post(`/api/clinician/patients/${p.care_circle_id}/notes`, {
           subjective: document.getElementById("soap-s").value.trim(),
           objective: document.getElementById("soap-o").value.trim(),
@@ -931,13 +970,20 @@ window.LanApp = window.LanApp || {};
         });
         ns.notify.toast("Private SOAP note saved", "success");
         loadWorkspace(selectedCircleId);
+      };
+      try {
+        if (ns.craft?.withButtonProgress && saveSoapBtn) {
+          await ns.craft.withButtonProgress(saveSoapBtn, runSoap, { loadingLabel: "Saving…", doneLabel: "Saved" });
+        } else {
+          await runSoap();
+        }
       } catch (err) {
         ns.notify.toast(err.message, "error");
       }
     });
 
     hudEl.querySelectorAll(".clin-del-note").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      const doDeleteNote = async () => {
         try {
           await ns.api.del(`/api/clinician/notes/${btn.dataset.id}`);
           ns.notify.toast("SOAP note deleted", "info");
@@ -945,7 +991,16 @@ window.LanApp = window.LanApp || {};
         } catch (err) {
           ns.notify.toast(err.message, "error");
         }
-      });
+      };
+      if (ns.craft?.bindHoldConfirm) {
+        ns.craft.bindHoldConfirm(btn, {
+          durationMs: 750,
+          hintText: "Hold briefly to delete SOAP note",
+          onConfirm: doDeleteNote,
+        });
+      } else {
+        btn.addEventListener("click", doDeleteNote);
+      }
     });
   }
 

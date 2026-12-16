@@ -179,6 +179,7 @@ window.LanApp = window.LanApp || {};
     const top = Math.min(window.innerHeight - 140, rect.bottom + 6);
     pop.style.left = `${left}px`;
     pop.style.top = `${top}px`;
+    ns.craft?.applyOriginPop(pop, anchorBtn);
     copyPopoverEl = pop;
 
     pop.querySelector('[data-act="ask"]').addEventListener("click", () => {

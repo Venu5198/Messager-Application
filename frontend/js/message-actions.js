@@ -265,6 +265,7 @@ window.LanApp = window.LanApp || {};
     const y = Math.min(anchorY, window.innerHeight - rect.height - 12);
     menu.style.left = `${Math.max(8, x)}px`;
     menu.style.top = `${Math.max(8, y)}px`;
+    ns.craft?.applyOriginPop(menu, { x: anchorX, y: anchorY });
   }
 
   document.addEventListener("click", (e) => {

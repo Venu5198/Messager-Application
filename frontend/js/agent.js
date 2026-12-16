@@ -307,11 +307,7 @@ window.LanApp = window.LanApp || {};
     async function sendPrompt(text) {
       const input = document.getElementById("agent-input");
       const btn = document.getElementById("agent-send-btn");
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = "Thinking...";
-      }
-      try {
+      const execAsk = async () => {
         const res = await ns.api.post("/api/agent/chat", {
           message: text,
           session_id: activeSessionId,
@@ -324,10 +320,24 @@ window.LanApp = window.LanApp || {};
         latestDraft = res.suggested_draft || null;
         if (input) input.value = "";
         renderTurns();
+      };
+      try {
+        if (ns.craft?.withButtonProgress && btn) {
+          await ns.craft.withButtonProgress(btn, execAsk, {
+            loadingLabel: "Thinking…",
+            doneLabel: "Ready",
+          });
+        } else {
+          if (btn) {
+            btn.disabled = true;
+            btn.textContent = "Thinking...";
+          }
+          await execAsk();
+        }
       } catch (err) {
         ns.notify.toast(err.message, "error");
       } finally {
-        if (btn) {
+        if (!ns.craft?.withButtonProgress && btn) {
           btn.disabled = false;
           btn.textContent = "Ask";
         }
@@ -534,7 +544,7 @@ window.LanApp = window.LanApp || {};
           <input id="ag-personality" class="input" value="${ns.api.escapeHtml(profile.settings.personality)}" required />
           <label style="font-size:0.8rem;font-weight:600;">Timezone</label>
           <input id="ag-tz" class="input" value="${ns.api.escapeHtml(profile.settings.timezone)}" required />
-          <div class="toggle-row"><span>Memory enabled</span><input id="ag-mem-enabled" type="checkbox" ${profile.settings.memory_enabled ? "checked" : ""} /></div>
+          <div class="toggle-row"><span>Memory enabled</span><input id="ag-mem-enabled" class="craft-switch" type="checkbox" ${profile.settings.memory_enabled ? "checked" : ""} /></div>
           <button type="submit" class="btn btn-primary">Save Settings</button>
         </form>
         <div style="border-top:1px solid var(--border);padding-top:10px;">
@@ -578,7 +588,7 @@ window.LanApp = window.LanApp || {};
       Object.entries(permLabels).forEach(([key, label]) => {
         const row = document.createElement("label");
         row.className = "toggle-row";
-        row.innerHTML = `<span>${label}</span><input type="checkbox" ${perms[key] ? "checked" : ""} />`;
+        row.innerHTML = `<span>${label}</span><input type="checkbox" class="craft-switch" ${perms[key] ? "checked" : ""} />`;
         row.querySelector("input").addEventListener("change", async (e) => {
           try {
             await ns.api.patch("/api/agent/permissions", { [key]: e.target.checked });
