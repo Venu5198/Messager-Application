@@ -26,6 +26,7 @@ window.LanApp = window.LanApp || {};
   let speechRec = null;
   let vaultFilter = "all";
   let vaultQuery = "";
+  let selectedReportIds = new Set();
 
   function activeCircle() {
     return circles.find((c) => c.id === activeCircleId) || circles[0] || null;
@@ -264,8 +265,18 @@ window.LanApp = window.LanApp || {};
           </div>
         </div>
         <div class="onboard-progress-row">
-          <div class="onboard-progress-track" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
-            <div class="onboard-progress-fill" style="width:${pct}%;"></div>
+          <div class="craft-stepper" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Care Circle setup progress">
+            ${steps
+              .map((s, idx) => {
+                const isCurr = !s.done && steps.slice(0, idx).every((x) => x.done);
+                const node = `<span class="craft-step-node ${s.done ? "done" : isCurr ? "current" : ""}" title="${ns.api.escapeHtml(s.title)}">${s.done ? "✓" : idx + 1}</span>`;
+                const line =
+                  idx < steps.length - 1
+                    ? `<span class="craft-step-line ${s.done ? "done" : ""}"><span class="craft-step-line-fill"></span></span>`
+                    : "";
+                return node + line;
+              })
+              .join("")}
           </div>
           <span style="font-size:0.76rem;font-weight:700;color:var(--text-secondary);white-space:nowrap;">${doneCount} of ${steps.length} done</span>
         </div>
@@ -371,7 +382,8 @@ window.LanApp = window.LanApp || {};
       });
     };
     if (isInitialLoad && ns.craft?.renderSkeletonHud) {
-      ns.craft.renderSkeletonHud(hudEl, activeSpace === "clinician" ? "clinician" : "patient");
+      const skVar = activeSpace === "admin" ? "admin" : activeSpace === "clinician" ? "clinician" : "patient";
+      ns.craft.renderSkeletonHud(hudEl, skVar);
     }
     if (activeSpace === "admin" && ns.admin) {
       await ns.admin.loadWorkspace(activeCircleId);
@@ -590,6 +602,7 @@ window.LanApp = window.LanApp || {};
     hudEl.querySelectorAll(".fam-claim-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         try {
+          ns.craft?.spawnParticleBurst?.(btn);
           await ns.api.post(`/api/help-requests/${btn.dataset.id}/claim`, {});
           ns.notify.toast("Task claimed — thank you!", "success");
           refreshHud();
@@ -930,7 +943,11 @@ window.LanApp = window.LanApp || {};
                 : `
             <form id="daily-checkin-form" style="display:flex;flex-direction:column;gap:10px;">
               <div class="vitals-grid">
-                <div><label for="dc-temp" style="font-size:0.74rem;color:var(--text-muted);">Temp (°C)</label><input id="dc-temp" class="input" type="number" step="0.1" min="33" max="43" placeholder="36.8" /></div>
+                <div>
+                  <label for="dc-temp" style="font-size:0.74rem;color:var(--text-muted);">Temp (°C)</label>
+                  <input id="dc-temp" class="input" type="number" step="0.1" min="33" max="43" placeholder="36.8" />
+                  <div id="dc-temp-feedback" class="craft-input-feedback hidden"></div>
+                </div>
                 <div><label for="dc-sleep" style="font-size:0.74rem;color:var(--text-muted);">Sleep (hrs)</label><input id="dc-sleep" class="input" type="number" step="0.5" min="0" max="24" placeholder="7.5" /></div>
                 <div><label for="dc-water" style="font-size:0.74rem;color:var(--text-muted);">Fluids (ml)</label><input id="dc-water" class="input" type="number" min="0" max="3000" value="250" /></div>
               </div>
@@ -1083,10 +1100,12 @@ window.LanApp = window.LanApp || {};
       .map((r) => {
         const canDeleteRep = p.isPatient || p.isClinician || (p.me && r.uploaded_by_id === p.me.id);
         const dateStr = r.report_date ? new Date(r.report_date).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+        const isSel = selectedReportIds.has(r.id);
         return `
-          <div class="report-card">
+          <div class="report-card ${isSel ? "craft-multi-selected" : ""}" data-report-id="${r.id}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <input type="checkbox" class="report-select-chk" data-rep-id="${r.id}" ${isSel ? "checked" : ""} title="Select to compare reports with OncoGuide AI" aria-label="Select ${esc(r.title)} to compare" />
                 <strong>${esc(r.title)}</strong>
                 <span class="role-pill">${esc(r.category)}</span>
                 ${dateStr ? `<span style="font-size:0.75rem;color:var(--text-muted);">${esc(dateStr)}</span>` : ""}
@@ -1180,17 +1199,45 @@ window.LanApp = window.LanApp || {};
         }
       });
     });
+    listRoot.querySelectorAll(".report-select-chk").forEach((chk) => {
+      chk.addEventListener("change", () => {
+        const rid = chk.dataset.repId;
+        if (chk.checked) selectedReportIds.add(rid);
+        else selectedReportIds.delete(rid);
+        chk.closest(".report-card")?.classList.toggle("craft-multi-selected", chk.checked);
+        syncVaultStackBar(circle);
+      });
+    });
     listRoot.querySelectorAll(".report-del-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      const doDelete = async () => {
         try {
           await ns.api.del(`/api/reports/${btn.dataset.id}`);
+          selectedReportIds.delete(btn.dataset.id);
           ns.notify.toast("Report removed from vault", "info");
           refreshHud();
         } catch (err) {
           ns.notify.toast(err.message, "error");
         }
-      });
+      };
+      if (ns.craft?.bindHoldConfirm) {
+        ns.craft.bindHoldConfirm(btn, { durationMs: 750, hintText: "Hold briefly to delete report", onConfirm: doDelete });
+      } else {
+        btn.addEventListener("click", doDelete);
+      }
     });
+  }
+
+  function syncVaultStackBar(circle) {
+    const bar = document.getElementById("vault-stack-bar");
+    const cntEl = document.getElementById("vault-stack-count");
+    if (!bar || !cntEl) return;
+    const validIds = new Set((hudState.reports || []).map((r) => r.id));
+    selectedReportIds.forEach((id) => {
+      if (!validIds.has(id)) selectedReportIds.delete(id);
+    });
+    const n = selectedReportIds.size;
+    cntEl.textContent = `${n} report${n === 1 ? "" : "s"} stacked`;
+    bar.classList.toggle("hidden", n === 0);
   }
 
   function renderVaultHud(circle) {
@@ -1320,6 +1367,13 @@ window.LanApp = window.LanApp || {};
             ${snapshotHtml}
             <div id="vault-reports-list" style="display:flex;flex-direction:column;gap:12px;">
               ${reportsHtml}
+            </div>
+            <div id="vault-stack-bar" class="craft-stack-bar hidden" role="region" aria-label="Selected reports comparison bar">
+              <strong id="vault-stack-count" style="font-size:0.84rem;">0 reports stacked</strong>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="vault-stack-ai-btn" class="btn btn-primary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">✨ Compare in OncoGuide AI</button>
+                <button type="button" id="vault-stack-clear-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Clear</button>
+              </div>
             </div>
           </article>
 
@@ -1462,7 +1516,9 @@ window.LanApp = window.LanApp || {};
       btn.addEventListener("click", () => {
         const ob = getOnboardState(circle);
         ob.manual = ob.manual || {};
-        ob.manual[btn.dataset.obCheck] = !ob.manual[btn.dataset.obCheck];
+        const nextVal = !ob.manual[btn.dataset.obCheck];
+        ob.manual[btn.dataset.obCheck] = nextVal;
+        if (nextVal) ns.craft?.spawnParticleBurst?.(btn);
         saveOnboardState(circle, ob);
         renderTodayHud(circle);
       });
@@ -1565,7 +1621,7 @@ window.LanApp = window.LanApp || {};
     });
 
     document.querySelectorAll(".appt-del-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
+      const delAppt = async () => {
         try {
           await ns.api.del(`/api/appointments/${btn.dataset.id}`);
           ns.notify.toast("Appointment removed", "info");
@@ -1573,11 +1629,17 @@ window.LanApp = window.LanApp || {};
         } catch (err) {
           ns.notify.toast(err.message, "error");
         }
-      });
+      };
+      if (ns.craft?.bindHoldConfirm) {
+        ns.craft.bindHoldConfirm(btn, { durationMs: 750, hintText: "Hold briefly to delete appointment", onConfirm: delAppt });
+      } else {
+        btn.addEventListener("click", delAppt);
+      }
     });
 
     document.querySelectorAll(".quick-water-hud").forEach((btn) => {
       btn.addEventListener("click", () => {
+        ns.craft?.spawnParticleBurst?.(btn);
         const ml = parseInt(btn.dataset.ml, 10) || 250;
         if (ns.notify?.toastWithUndo) {
           ns.notify.toastWithUndo(`Adding +${ml} ml hydration…`, async () => {
@@ -1589,6 +1651,34 @@ window.LanApp = window.LanApp || {};
         }
       });
     });
+
+    const tempInputEl = document.getElementById("dc-temp");
+    const tempFeedbackEl = document.getElementById("dc-temp-feedback");
+    if (tempInputEl && tempFeedbackEl) {
+      const updateTempFeedback = () => {
+        const raw = parseFloat(tempInputEl.value);
+        if (!tempInputEl.value || Number.isNaN(raw)) {
+          tempFeedbackEl.classList.add("hidden");
+          tempFeedbackEl.textContent = "";
+          return;
+        }
+        tempFeedbackEl.classList.remove("hidden", "ok", "warn", "urgent");
+        if (raw >= 38.0) {
+          tempFeedbackEl.classList.add("urgent");
+          tempFeedbackEl.textContent = "Fever alert threshold (>= 38.0°C) — clinic SOS ready";
+        } else if (raw >= 37.5) {
+          tempFeedbackEl.classList.add("warn");
+          tempFeedbackEl.textContent = "Mild warmth — recheck in 1 hr";
+        } else if (raw < 35.0) {
+          tempFeedbackEl.classList.add("warn");
+          tempFeedbackEl.textContent = "Low reading — recheck thermometer";
+        } else {
+          tempFeedbackEl.classList.add("ok");
+          tempFeedbackEl.textContent = "Normal temperature range";
+        }
+      };
+      tempInputEl.addEventListener("input", updateTempFeedback);
+    }
 
     [
       ["dc-energy", "dc-energy-v"],
@@ -1652,6 +1742,7 @@ window.LanApp = window.LanApp || {};
     document.querySelectorAll(".med-log-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         try {
+          if (btn.dataset.status === "taken") ns.craft?.spawnParticleBurst?.(btn);
           await ns.api.post(`/api/medications/${btn.dataset.id}/log`, { status: btn.dataset.status });
           ns.notify.toast(`Medication marked ${btn.dataset.status}`, "success");
           refreshHud();
@@ -1739,10 +1830,44 @@ window.LanApp = window.LanApp || {};
         if (listEl) {
           listEl.innerHTML = renderReportCardsHtml(filterVaultReports(hudState.reports || []), circle);
           bindReportCardActions(circle);
+    syncVaultStackBar(circle);
+    document.getElementById("vault-stack-clear-btn")?.addEventListener("click", () => {
+      selectedReportIds.clear();
+      document.querySelectorAll(".report-select-chk").forEach((c) => {
+        c.checked = false;
+        c.closest(".report-card")?.classList.remove("craft-multi-selected");
+      });
+      syncVaultStackBar(circle);
+    });
+    document.getElementById("vault-stack-ai-btn")?.addEventListener("click", () => {
+      const picked = (hudState.reports || []).filter((r) => selectedReportIds.has(r.id));
+      if (!picked.length || !ns.agent?.openWithPrompt) return;
+      const digest = picked
+        .map((r) => `Report "${r.title}" (${r.category}): ${(r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.unit} [${b.flag}]`).join(", ") || r.ai_plain_summary || ""}`)
+        .join("\n");
+      ns.agent.openWithPrompt(`Compare and explain these ${picked.length} health reports together in clear, calm terms and list key questions for the oncologist:\n${digest}`);
+    });
         }
       });
     }
     bindReportCardActions(circle);
+    syncVaultStackBar(circle);
+    document.getElementById("vault-stack-clear-btn")?.addEventListener("click", () => {
+      selectedReportIds.clear();
+      document.querySelectorAll(".report-select-chk").forEach((c) => {
+        c.checked = false;
+        c.closest(".report-card")?.classList.remove("craft-multi-selected");
+      });
+      syncVaultStackBar(circle);
+    });
+    document.getElementById("vault-stack-ai-btn")?.addEventListener("click", () => {
+      const picked = (hudState.reports || []).filter((r) => selectedReportIds.has(r.id));
+      if (!picked.length || !ns.agent?.openWithPrompt) return;
+      const digest = picked
+        .map((r) => `Report "${r.title}" (${r.category}): ${(r.biomarkers || []).map((b) => `${b.name} ${b.value} ${b.unit} [${b.flag}]`).join(", ") || r.ai_plain_summary || ""}`)
+        .join("\n");
+      ns.agent.openWithPrompt(`Compare and explain these ${picked.length} health reports together in clear, calm terms and list key questions for the oncologist:\n${digest}`);
+    });
 
     // Hydrate authorized photo thumbnails in Vault & ER
     const photoImgs = document.querySelectorAll("#vault-photo-grid img[data-photo-url]");
@@ -2690,6 +2815,7 @@ window.LanApp = window.LanApp || {};
 
   function bindStaticControls() {
     bindSpotlightCards();
+    ns.craft?.bindElasticScroll?.(document.getElementById("medical-hud-view"));
     requestAnimationFrame(updatePillGlider);
     setTimeout(updatePillGlider, 120);
     window.addEventListener("resize", () => requestAnimationFrame(updatePillGlider));
@@ -2712,12 +2838,16 @@ window.LanApp = window.LanApp || {};
       if (easyBtn) easyBtn.classList.add("btn-primary");
     }
     easyBtn?.addEventListener("click", () => {
-      const on = document.body.classList.toggle("easy-read-mode");
-      localStorage.setItem("oncocircle_easy_read", on ? "true" : "false");
-      easyBtn.classList.toggle("btn-primary", on);
-      requestAnimationFrame(updatePillGlider);
-      ns.api.patch("/api/users/me", { easy_read_mode: on }).catch(() => {});
-      ns.notify.toast(on ? "Easy-Read Comfort Text (A+) enabled" : "Default text size restored", "info");
+      const apply = () => {
+        const on = document.body.classList.toggle("easy-read-mode");
+        localStorage.setItem("oncocircle_easy_read", on ? "true" : "false");
+        easyBtn.classList.toggle("btn-primary", on);
+        requestAnimationFrame(updatePillGlider);
+        ns.api.patch("/api/users/me", { easy_read_mode: on }).catch(() => {});
+        ns.notify.toast(on ? "Easy-Read Comfort Text (A+) enabled" : "Default text size restored", "info");
+      };
+      if (ns.craft?.animateModeSwitch) ns.craft.animateModeSwitch(apply);
+      else apply();
     });
 
     document.getElementById("chat-copy-ai-btn")?.addEventListener("click", () => {
@@ -2775,12 +2905,16 @@ window.LanApp = window.LanApp || {};
       if (neuroBtn) neuroBtn.classList.add("btn-primary");
     }
     neuroBtn?.addEventListener("click", () => {
-      const on = document.body.classList.toggle("neuropathy-mode");
-      localStorage.setItem("oncocircle_neuropathy", on ? "true" : "false");
-      neuroBtn.classList.toggle("btn-primary", on);
-      requestAnimationFrame(updatePillGlider);
-      ns.api.patch("/api/users/me", { neuropathy_mode: on }).catch(() => {});
-      ns.notify.toast(on ? "Big-Tap Neuropathy Mode enabled" : "Standard sizing restored", "info");
+      const apply = () => {
+        const on = document.body.classList.toggle("neuropathy-mode");
+        localStorage.setItem("oncocircle_neuropathy", on ? "true" : "false");
+        neuroBtn.classList.toggle("btn-primary", on);
+        requestAnimationFrame(updatePillGlider);
+        ns.api.patch("/api/users/me", { neuropathy_mode: on }).catch(() => {});
+        ns.notify.toast(on ? "Big-Tap Neuropathy Mode enabled" : "Standard sizing restored", "info");
+      };
+      if (ns.craft?.animateModeSwitch) ns.craft.animateModeSwitch(apply);
+      else apply();
     });
 
     document.getElementById("ql-water-btn")?.addEventListener("click", () => {

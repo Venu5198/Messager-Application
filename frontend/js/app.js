@@ -401,10 +401,22 @@
 
     document.getElementById("send-btn").addEventListener("click", () => chat.sendCurrentMessage());
     const msgInput = document.getElementById("message-input");
+    const msgFeedback = document.getElementById("msg-live-feedback");
     msgInput.addEventListener("input", () => {
       msgInput.style.height = "auto";
       msgInput.style.height = `${Math.min(msgInput.scrollHeight, 120)}px`;
       chat.handleTypingInput();
+      if (msgFeedback) {
+        const val = msgInput.value || "";
+        const urgentRe = /\b(fever|chills|100\.[4-9]|10[1-9]|38\.\d|39\.\d|chest pain|shortness of breath|trouble breathing|heavy bleeding)\b/i;
+        if (urgentRe.test(val)) {
+          msgFeedback.textContent = "Urgent symptom phrase detected — automated Care Team safety alert checks on send";
+          msgFeedback.classList.remove("hidden");
+        } else {
+          msgFeedback.classList.add("hidden");
+          msgFeedback.textContent = "";
+        }
+      }
     });
     msgInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) {

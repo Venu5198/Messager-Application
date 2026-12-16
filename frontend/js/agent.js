@@ -182,6 +182,8 @@ window.LanApp = window.LanApp || {};
       </form>
     `;
 
+    const turnsBindEl = document.getElementById("agent-turns");
+    if (turnsBindEl) ns.craft?.bindElasticScroll?.(turnsBindEl);
     const sel = document.getElementById("agent-session-select");
     sessions.forEach((s) => {
       const opt = document.createElement("option");

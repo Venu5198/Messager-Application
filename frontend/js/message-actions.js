@@ -53,7 +53,16 @@ window.LanApp = window.LanApp || {};
       };
       document.getElementById("confirm-close").onclick = () => finish(false);
       document.getElementById("confirm-cancel").onclick = () => finish(false);
-      document.getElementById("confirm-ok").onclick = () => finish(true);
+      const okBtn = document.getElementById("confirm-ok");
+      if (danger && ns.craft?.bindHoldConfirm) {
+        ns.craft.bindHoldConfirm(okBtn, {
+          durationMs: 700,
+          hintText: `Hold briefly to ${confirmLabel}`,
+          onConfirm: () => finish(true),
+        });
+      } else {
+        okBtn.onclick = () => finish(true);
+      }
     });
   }
 

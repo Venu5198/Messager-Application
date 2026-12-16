@@ -12,6 +12,24 @@
     return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
+  // 01. Animated Mode / Reading-Density Switch (View Transition API + smooth token morph fallback)
+  function animateModeSwitch(mutatorFn) {
+    if (typeof mutatorFn !== "function") return;
+    if (isReducedMotion()) {
+      mutatorFn();
+      return;
+    }
+    if (typeof document.startViewTransition === "function") {
+      try {
+        document.startViewTransition(() => mutatorFn());
+        return;
+      } catch (_) {}
+    }
+    document.body.classList.add("craft-mode-morph");
+    mutatorFn();
+    setTimeout(() => document.body.classList.remove("craft-mode-morph"), 300);
+  }
+
   // 1. Tab Pill Glide: leading edge stretches first, trailing edge catches up
   function animateTabGlider(navEl, gliderEl, activeBtn) {
     if (!navEl || !gliderEl || !activeBtn || !activeBtn.offsetWidth) return;
@@ -269,22 +287,51 @@
   // 6. Skeleton Handoff: blurred-shimmer reveal replacing empty load flash
   function renderSkeletonHud(container, variant = "patient") {
     if (!container) return;
+    if (variant === "admin") {
+      container.innerHTML = `
+        <div class="hud-container craft-skeleton-shell" aria-busy="true" aria-label="Loading hospital intake desk">
+          <div class="admin-kpi-grid">
+            <div class="hud-card admin-kpi-card craft-sk-block"><div class="craft-sk-line w60"></div><div class="craft-sk-line w40"></div></div>
+            <div class="hud-card admin-kpi-card craft-sk-block"><div class="craft-sk-line w60"></div><div class="craft-sk-line w40"></div></div>
+            <div class="hud-card admin-kpi-card craft-sk-block"><div class="craft-sk-line w60"></div><div class="craft-sk-line w40"></div></div>
+            <div class="hud-card admin-kpi-card craft-sk-block"><div class="craft-sk-line w60"></div><div class="craft-sk-line w40"></div></div>
+          </div>
+          <div class="admin-desk">
+            <aside class="clin-roster craft-sk-block"><div class="craft-sk-line w60"></div><div class="craft-sk-pill"></div><div class="craft-sk-pill"></div><div class="craft-sk-pill"></div></aside>
+            <main class="clin-main"><div class="hud-card craft-sk-block" style="min-height:240px;"><div class="craft-sk-line w50"></div><div class="craft-sk-box"></div></div></main>
+          </div>
+        </div>
+      `;
+      return;
+    }
     if (variant === "clinician") {
       container.innerHTML = `
-        <div class="clin-desk craft-skeleton-shell" aria-busy="true" aria-label="Loading clinician desk">
-          <aside class="clin-roster craft-sk-block">
-            <div class="craft-sk-line w60"></div>
-            <div class="craft-sk-pill"></div>
-            <div class="craft-sk-pill"></div>
-            <div class="craft-sk-pill"></div>
+        <div class="clin-shell craft-skeleton-shell" aria-busy="true" aria-label="Loading clinician desk">
+          <aside class="clin-col clin-roster-col">
+            <div class="hud-card craft-sk-block">
+              <div class="craft-sk-line w60"></div>
+              <div class="craft-sk-pill"></div>
+              <div class="craft-sk-pill"></div>
+              <div class="craft-sk-pill"></div>
+            </div>
           </aside>
-          <main class="clin-main">
-            <div class="hud-card craft-sk-block"><div class="craft-sk-line w50"></div><div class="craft-sk-line w90"></div></div>
-            <div class="hud-card craft-sk-block" style="min-height:280px;"><div class="craft-sk-line w40"></div><div class="craft-sk-box"></div></div>
-          </main>
-          <aside class="clin-notes">
-            <div class="hud-card craft-sk-block" style="min-height:220px;"><div class="craft-sk-line w60"></div><div class="craft-sk-box"></div></div>
-          </aside>
+          <section class="clin-main-grid">
+            <div class="hud-card clin-span-12 craft-sk-block"><div class="craft-sk-line w50"></div><div class="craft-sk-line w90"></div></div>
+            <div class="hud-card clin-span-7 craft-sk-block" style="min-height:300px;"><div class="craft-sk-line w40"></div><div class="craft-sk-box"></div></div>
+            <div class="hud-card clin-span-5 craft-sk-block" style="min-height:300px;"><div class="craft-sk-line w60"></div><div class="craft-sk-box"></div></div>
+          </section>
+        </div>
+      `;
+      return;
+    }
+    if (variant === "family") {
+      container.innerHTML = `
+        <div class="hud-container craft-skeleton-shell" aria-busy="true" aria-label="Loading family support">
+          <div class="hud-card craft-sk-block"><div class="craft-sk-line w50"></div><div class="craft-sk-line w80"></div></div>
+          <div class="hud-bento-grid">
+            <div class="hud-card bento-span-7 craft-sk-block"><div class="craft-sk-line w60"></div><div class="craft-sk-box"></div></div>
+            <div class="hud-card bento-span-5 craft-sk-block"><div class="craft-sk-line w50"></div><div class="craft-sk-box"></div></div>
+          </div>
         </div>
       `;
       return;
@@ -339,8 +386,228 @@
     });
   }
 
-  // Auto-attach Origin-Aware bloom onto #modal-card when #modal-backdrop opens
+  // 05. Elastic Overscroll (GPU rubber-band at scroll boundaries, zero layout shift)
+  function bindElasticScroll(el) {
+    if (!el || el.dataset.craftElastic === "1") return;
+    el.dataset.craftElastic = "1";
+    el.classList.add("craft-elastic-target");
+    let snapTimer = null;
+    let currentOffset = 0;
+
+    const bounceBack = () => {
+      if (snapTimer) clearTimeout(snapTimer);
+      snapTimer = setTimeout(() => {
+        currentOffset = 0;
+        el.style.transform = "";
+      }, 95);
+    };
+
+    el.addEventListener(
+      "wheel",
+      (ev) => {
+        if (isReducedMotion() || Math.abs(ev.deltaY) < 4) return;
+        const atTop = el.scrollTop <= 1 && ev.deltaY < 0;
+        const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2 && ev.deltaY > 0;
+        if (!atTop && !atBottom) return;
+        const impulse = atTop ? Math.min(12, Math.abs(ev.deltaY) * 0.14) : -Math.min(12, Math.abs(ev.deltaY) * 0.14);
+        currentOffset = Math.max(-12, Math.min(12, impulse));
+        el.style.transform = `translate3d(0, ${currentOffset.toFixed(1)}px, 0)`;
+        bounceBack();
+      },
+      { passive: true }
+    );
+  }
+
+  // 06. Swipe-to-Action (Horizontal swipe gesture on Care Room messages -> Reply)
+  function bindSwipeToAction(rowEl, options = {}) {
+    if (!rowEl || rowEl.dataset.craftSwipeBound === "1") return;
+    rowEl.dataset.craftSwipeBound = "1";
+    const onTrigger = options.onTrigger;
+    if (typeof onTrigger !== "function") return;
+
+    const bubble = rowEl.querySelector(".message-bubble");
+    if (!bubble) return;
+    const hint = document.createElement("span");
+    hint.className = "craft-swipe-hint";
+    hint.textContent = options.label || "↩ Reply";
+    rowEl.appendChild(hint);
+
+    let startX = 0;
+    let startY = 0;
+    let dragging = false;
+    let dx = 0;
+
+    rowEl.addEventListener("pointerdown", (ev) => {
+      if (isReducedMotion() || (ev.button !== undefined && ev.button !== 0)) return;
+      if (ev.target && ev.target.closest && ev.target.closest("button, a, input, textarea, select")) return;
+      startX = ev.clientX;
+      startY = ev.clientY;
+      dx = 0;
+      dragging = true;
+    });
+
+    rowEl.addEventListener("pointermove", (ev) => {
+      if (!dragging) return;
+      const moveX = ev.clientX - startX;
+      const moveY = ev.clientY - startY;
+      if (Math.abs(moveY) > Math.abs(moveX) && Math.abs(moveX) < 14) {
+        dragging = false;
+        return;
+      }
+      if (moveX <= 6) {
+        dx = 0;
+        bubble.style.transform = "";
+        hint.style.opacity = "0";
+        rowEl.classList.remove("is-swiping", "swipe-armed");
+        return;
+      }
+      dx = Math.min(72, moveX * 0.65);
+      rowEl.classList.add("is-swiping");
+      rowEl.classList.toggle("swipe-armed", dx >= 48);
+      bubble.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0)`;
+      hint.style.opacity = Math.min(1, dx / 44).toFixed(2);
+      hint.style.transform = `translateY(-50%) scale(${(0.78 + Math.min(0.28, dx / 180)).toFixed(2)})`;
+    });
+
+    const endSwipe = () => {
+      if (!dragging) return;
+      dragging = false;
+      const armed = dx >= 48;
+      rowEl.classList.remove("is-swiping", "swipe-armed");
+      bubble.style.transition = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+      bubble.style.transform = "";
+      hint.style.opacity = "0";
+      setTimeout(() => {
+        bubble.style.transition = "";
+      }, 250);
+      if (armed) onTrigger();
+      dx = 0;
+    };
+
+    rowEl.addEventListener("pointerup", endSwipe);
+    rowEl.addEventListener("pointercancel", endSwipe);
+  }
+
+  // 08. Selection-Aware Floating Toolbar (Copy | Ask OncoGuide AI | Listen)
+  let selectionBarEl = null;
+  function initSelectionToolbar() {
+    if (typeof document === "undefined" || document.body?.dataset?.craftSelInit === "1") return;
+    if (document.body) document.body.dataset.craftSelInit = "1";
+
+    const hideBar = () => {
+      if (selectionBarEl) selectionBarEl.classList.add("hidden");
+    };
+
+    const ensureBar = () => {
+      if (selectionBarEl) return selectionBarEl;
+      selectionBarEl = document.createElement("div");
+      selectionBarEl.id = "craft-selection-toolbar";
+      selectionBarEl.className = "craft-selection-bar hidden";
+      selectionBarEl.setAttribute("role", "toolbar");
+      selectionBarEl.setAttribute("aria-label", "Selected text actions");
+      selectionBarEl.innerHTML = `
+        <button type="button" class="craft-sel-btn" data-act="copy">📋 Copy</button>
+        <button type="button" class="craft-sel-btn" data-act="ai">✨ Ask OncoGuide AI</button>
+        <button type="button" class="craft-sel-btn" data-act="speak">🔊 Listen</button>
+      `;
+      selectionBarEl.addEventListener("mousedown", (e) => e.preventDefault());
+      selectionBarEl.addEventListener("click", (e) => {
+        const btn = e.target.closest(".craft-sel-btn");
+        if (!btn) return;
+        const text = selectionBarEl.dataset.selectedText || "";
+        const act = btn.dataset.act;
+        if (!text) return;
+        if (act === "copy") {
+          ns.notify?.copyText?.(text);
+          hideBar();
+          window.getSelection?.()?.removeAllRanges?.();
+        } else if (act === "ai") {
+          hideBar();
+          window.getSelection?.()?.removeAllRanges?.();
+          if (ns.agent?.openWithPrompt) {
+            const conv = ns.chat?.getActiveConversation?.();
+            ns.agent.openWithPrompt(`Please explain this clinical phrase in plain, calm language: "${text.slice(0, 420)}"`, conv?.id || null);
+          } else {
+            ns.notify?.toast?.("OncoGuide AI is available on patient/clinician views", "info");
+          }
+        } else if (act === "speak") {
+          ns.notify?.speakText?.(text, btn);
+        }
+      });
+      document.body.appendChild(selectionBarEl);
+      return selectionBarEl;
+    };
+
+    const updateFromSelection = () => {
+      const sel = window.getSelection?.();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) {
+        hideBar();
+        return;
+      }
+      const text = sel.toString().trim();
+      if (text.length < 6) {
+        hideBar();
+        return;
+      }
+      const anchorNode = sel.anchorNode?.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+      const inClinicalSurface = anchorNode && anchorNode.closest && anchorNode.closest(".message-text, .report-card, .agent-turn, .clin-soap-card, .bm3d-focus-card");
+      if (!inClinicalSurface) {
+        hideBar();
+        return;
+      }
+      const rect = sel.getRangeAt(0).getBoundingClientRect();
+      if (!rect || (!rect.width && !rect.height)) {
+        hideBar();
+        return;
+      }
+      const bar = ensureBar();
+      bar.dataset.selectedText = text;
+      bar.classList.remove("hidden");
+      const barW = bar.offsetWidth || 250;
+      const left = Math.max(10, Math.min(window.innerWidth - barW - 10, rect.left + rect.width / 2 - barW / 2));
+      const top = Math.max(10, rect.top - 42);
+      bar.style.left = `${left.toFixed(0)}px`;
+      bar.style.top = `${top.toFixed(0)}px`;
+    };
+
+    document.addEventListener("mouseup", () => setTimeout(updateFromSelection, 20));
+    document.addEventListener("keyup", () => setTimeout(updateFromSelection, 30));
+    document.addEventListener("selectionchange", () => {
+      const sel = window.getSelection?.();
+      if (!sel || sel.isCollapsed) hideBar();
+    });
+  }
+
+  // 09. Particle Burst Feedback (Positive clinical milestones)
+  function spawnParticleBurst(anchorEl) {
+    if (!anchorEl || isReducedMotion()) return;
+    requestAnimationFrame(() => {
+      const rect = anchorEl.getBoundingClientRect();
+      if (!rect.width && !rect.height) return;
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const colors = ["#0d9488", "#10b981", "#38bdf8", "#f59e0b", "#14b8a6"];
+      const count = 8;
+      for (let i = 0; i < count; i++) {
+        const dot = document.createElement("span");
+        dot.className = "craft-burst-dot";
+        dot.setAttribute("aria-hidden", "true");
+        const angle = (Math.PI * 2 * i) / count + (i % 2 ? 0.18 : -0.14);
+        const dist = 22 + (i % 3) * 8;
+        dot.style.left = `${cx - 3}px`;
+        dot.style.top = `${cy - 3}px`;
+        dot.style.background = colors[i % colors.length];
+        dot.style.setProperty("--tx", `${(Math.cos(angle) * dist).toFixed(1)}px`);
+        dot.style.setProperty("--ty", `${(Math.sin(angle) * dist - 6).toFixed(1)}px`);
+        document.body.appendChild(dot);
+        setTimeout(() => dot.remove(), 560);
+      }
+    });
+  }
+
+  // Auto-attach Origin-Aware bloom onto #modal-card when #modal-backdrop opens + selection toolbar
   function initModalOriginObserver() {
+    initSelectionToolbar();
     let lastAnchor = null;
     document.addEventListener(
       "pointerdown",
@@ -381,6 +648,7 @@
 
   ns.craft = {
     isReducedMotion,
+    animateModeSwitch,
     animateTabGlider,
     bindHoldConfirm,
     withButtonProgress,
@@ -389,5 +657,9 @@
     renderSkeletonHud,
     markSkeletonHandoff,
     spawnCalmHeart,
+    bindElasticScroll,
+    bindSwipeToAction,
+    initSelectionToolbar,
+    spawnParticleBurst,
   };
 })(window.LanApp = window.LanApp || {});

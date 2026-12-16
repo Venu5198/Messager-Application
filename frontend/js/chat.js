@@ -656,6 +656,13 @@ window.LanApp = window.LanApp || {};
         reactionSnapshot.delete(msg.id);
       }
 
+      if (!msg.deleted_at && ns.craft?.bindSwipeToAction) {
+        ns.craft.bindSwipeToAction(row, {
+          label: "↩ Reply",
+          onTrigger: () => setReplyTarget(msg),
+        });
+      }
+
       listEl.appendChild(row);
     });
     pendingReactionBurst = null;
@@ -663,6 +670,7 @@ window.LanApp = window.LanApp || {};
     if (scrollToBottom) {
       const scrollEl = document.getElementById("messages-scroll");
       scrollEl.scrollTop = scrollEl.scrollHeight;
+      ns.craft?.bindElasticScroll?.(scrollEl);
     }
   }
 
@@ -799,6 +807,7 @@ window.LanApp = window.LanApp || {};
         const updated = await ns.api.patch(`/api/messages/${editTarget.id}`, { content });
         upsertMessageLocally(updated);
         input.value = "";
+        document.getElementById("msg-live-feedback")?.classList.add("hidden");
         setEditTarget(null);
       } catch (err) {
         ns.notify.toast(err.message, "error");
@@ -822,6 +831,7 @@ window.LanApp = window.LanApp || {};
       });
       input.value = "";
       input.style.height = "auto";
+      document.getElementById("msg-live-feedback")?.classList.add("hidden");
       setReplyTarget(null);
       ns.attachments.clearPending();
       upsertMessageLocally(msg);
