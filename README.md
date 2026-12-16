@@ -4,19 +4,19 @@
 
 Built with **FastAPI**, **MongoDB + Beanie ODM (`AsyncMongoClient`)**, **WebSockets**, **Three.js (local sculpted 3D anatomy)**, **WebRTC**, **Docker Compose**, and a zero-build **Clinical White Vanilla JS** interface — running securely over your local computer, LAN Wi-Fi (`:8000` HTTP / `:8443` HTTPS), or Cloudflare tunnel without mandatory cloud messaging dependencies.
 
-[▶ Watch Full HD Demo Video](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_full_demo.mp4) · [Visual Tour](#visual-feature-tour) · [Who Uses OncoCircle](#who-it-is-designed-for) · [Architecture & Workflows](#high-level-architecture-hla--low-level-workflows-lla) · [5-Minute Setup](#setup--running-locally) · [Complete Guide](COMPLETE_APPLICATION_GUIDE.md)
+[▶ Watch Live Video Preview & Full HD Demo](#full-start-to-end-application-demo-video) · [Visual Tour](#visual-feature-tour) · [Who Uses OncoCircle](#who-it-is-designed-for) · [Architecture & Workflows](#high-level-architecture-hla--low-level-workflows-lla) · [5-Minute Setup](#setup--running-locally) · [Complete Guide](COMPLETE_APPLICATION_GUIDE.md)
 
 ---
 
 ## Full Start-to-End Application Demo Video
 
-> **Click the animated preview below (or the link underneath) to watch the complete, uninterrupted HD walkthrough from first launch to Clinician Desk & Mobile Neuropathy Mode.**
+> **The live-motion walkthrough below auto-plays the entire application flow from start to end directly inside GitHub.** Click it (or the links underneath) to open the smooth **H.264 HD Video (`4.15 MB`)** or the unedited **Full Recording (`21.3 MiB`)**.
 
 <div align="center">
 
-[![OncoCircle AI — Watch Full Start-to-End Demo Video](docs/screenshots/oncocircle_demo_preview.gif)](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_full_demo.mp4)
+[![OncoCircle AI — Live Start-to-End Walkthrough](docs/screenshots/oncocircle_demo_preview.gif)](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_inline_demo.mp4)
 
-**[▶ Watch / Download Full HD Demo Video (`oncocircle_full_demo.mp4` · 22.3 MB)](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_full_demo.mp4)** · **[Release Page (`v2.2.0-demo`)](https://github.com/Venu5198/OncoCircle-AI/releases/tag/v2.2.0-demo)**
+**[▶ Watch Streamable H.264 Demo (`4.15 MB` · 3m20s)](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_inline_demo.mp4)** · **[Raw Full Capture (`21.3 MiB`)](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_full_demo.mp4)** · **[Release `v2.2.0-demo`](https://github.com/Venu5198/OncoCircle-AI/releases/tag/v2.2.0-demo)**
 
 </div>
 
@@ -77,7 +77,7 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 
 | Clinician Command Desk, 3D CTCAE & AI SOAP Draft | Responsive Mobile (`375×812`) & Big-Tap Mode |
 | :---: | :---: |
-| ![Clinician Command Desk](docs/screenshots/v3_07_clinician_desk.png) | ![Mobile Big-Tap Mode](docs/screenshots/v3_08_mobile_big_tap.png) |
+| <img src="docs/screenshots/v3_07_clinician_desk.png" alt="Clinician Command Desk" width="520" /> | <img src="docs/screenshots/v3_08_mobile_big_tap.png" alt="Mobile Big-Tap Mode" width="165" /> |
 
 ---
 
@@ -130,28 +130,28 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 
 ```mermaid
 flowchart LR
-    subgraph Clients["Client Devices (LAN / Wi-Fi / Mobile)"]
-        D["Desktop Browser\n(Today HUD & 3D Map, Care Rooms,\nVault & ER, OncoGuide AI, Clinician Desk)"]
-        M["Mobile Chrome / Tablet\n(Sticky Bottom Nav, Big Tap >= 48px,\nDictate, WebRTC P2P)"]
+    subgraph Clients["Clients (LAN / Mobile)"]
+        D["Desktop UI\n(HUD, 3D Map, Rooms,\nVault, AI, Doctor Desk)"]
+        M["Mobile / Tablet\n(Big Tap >= 48px,\nDictate, WebRTC)"]
     end
 
-    subgraph Edge["Local Network Edge"]
-        NGINX["Nginx HTTPS/WSS Proxy\n(:8443 TLS / cloudflared)"]
-        HTTP["Direct LAN HTTP/WS\n(:8000)"]
+    subgraph Edge["Network Edge"]
+        NGINX["Nginx HTTPS\n(:8443 / cloudflared)"]
+        HTTP["LAN HTTP\n(:8000)"]
     end
 
-    subgraph Backend["FastAPI Modular Monolith (--workers 1)"]
-        API["REST API Layer\n(auth, chat, care_circles, activities,\nreports, sos, clinician, agent)"]
-        WS["WebSocketManager (/ws)\n(In-memory presence, receipts, alerts, WebRTC)"]
-        SVC["Domain Services\n(Triage, Clinician, PainPin, CareCircle,\nActivity, Report, Help, Comfort, Audit)"]
-        AI["OncoGuide AI Module\n(Orchestrator, MemoryManager,\nToolRegistry - 15 tools, ModelRouter)"]
-        WORKERS["Async Background Loops\n(Expiration, Scheduled msgs, Reminders)"]
+    subgraph Backend["FastAPI Monolith (1 Worker)"]
+        API["REST API\n(Auth, Chat, Oncology,\nReports, SOS, Agent)"]
+        WS["WebSocketManager\n(/ws Live Alerts & Calls)"]
+        SVC["Domain Services\n(Triage, Clinician, 3D Pins,\nActivity, Vault, Audit)"]
+        AI["OncoGuide AI\n(15 Tools + ModelRouter)"]
+        WORKERS["Async Loops\n(Reminders & Expiry)"]
     end
 
-    subgraph Persistence["Local Persistence & Inference"]
-        MONGO[("MongoDB 7 (32 Collections)\nMessaging + Oncology + Agent + phi_audit_logs")]
-        DISK[("Local Filesystem (./storage)\nattachments, voice, avatars, reports")]
-        LLM["ModelRouter Inference\n(Grok / Groq / Ollama or Deterministic Rules)"]
+    subgraph Store["Local Persistence"]
+        MONGO[("MongoDB 7\n32 Collections")]
+        DISK[("./storage\nEncrypted Files")]
+        LLM["LLM / Rules\n(Grok / Groq / Ollama)"]
     end
 
     D --> NGINX
@@ -180,29 +180,29 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     actor Sender as Patient / Caregiver
-    participant UI as Care Rooms JS
-    participant API as POST /api/conversations/{id}/messages
+    participant UI as Care Rooms
+    participant API as Messages API
     participant MsgSvc as MessageService
     participant Triage as TriageService
     participant DB as MongoDB
-    participant WS as WebSocketManager
-    actor Team as Linked Caregiver & Oncologist
+    participant WS as WebSocket
+    actor Team as Care Team
 
-    Sender->>UI: Send message (optional Caregiver Proxy toggle)
-    UI->>API: HTTP POST + Bearer token
-    API->>MsgSvc: Validate membership & caregiver link
-    MsgSvc->>DB: Insert Message (persisted before broadcast)
+    Sender->>UI: Send msg (+ optional Proxy toggle)
+    UI->>API: POST message + Bearer token
+    API->>MsgSvc: Verify membership & consent
+    MsgSvc->>DB: Save Message first
     MsgSvc->>WS: Broadcast "message.created"
-    WS-->>Team: Real-time message bubble (with Proxy badge if proxied)
+    WS-->>Team: Live bubble (+ Proxy badge)
 
-    alt Room linked to CareCircle (clinical or family)
-        MsgSvc->>Triage: inspect_chat_red_flags(circle_id, sender, text)
-        Triage->>Triage: Check fever >= 38.0C/100.4F, chest pain, breathing, bleeding
-        opt Red-flag symptom matched
-            Triage->>DB: Insert TriageAlert (severity="red", status="open")
-            Triage->>WS: Broadcast "triage.alert" to Patient, Caregivers & Clinicians
-            WS-->>UI: Drop down Emergency SOS Banner
-            WS-->>Team: Emergency SOS Banner + Chime + P2P Video Consult option
+    alt Room linked to CareCircle
+        MsgSvc->>Triage: inspect_chat_red_flags()
+        Triage->>Triage: Check fever >= 38C, chest pain, breathing
+        opt Red-flag matched
+            Triage->>DB: Insert TriageAlert (red)
+            Triage->>WS: Broadcast "triage.alert"
+            WS-->>UI: Emergency SOS Banner
+            WS-->>Team: SOS Banner + Chime + P2P Video
         end
     end
 ```
@@ -212,16 +212,13 @@ sequenceDiagram
 ### Low-Level Workflow 2 (LLA): 3D Symptom Pinning, Cancer Auto-Focus & Dual AI Localization
 
 ```mermaid
-flowchart TD
-    A["Open Today HUD (Patient) or Clinician Desk (Doctor)"] --> B["Load sculpted local /static/models/human_body.glb"]
-    B --> C["Read patient.cancer_type -> CANCER_ANATOMY_MAP\nAuto-frame camera, pulse target organ, set X-Ray depth"]
-    C --> D["User rotates model or adjusts Layer Slider\n(Skin 0% <-> X-Ray 55% <-> Deep 100%)"]
-    D --> E["Tap/Click 3D Surface -> THREE.Raycaster\nhit.point + hit.face.normal -> Anatomical Zone ID"]
-    E --> F["Select Severity (1-10), Sensation & Duration\nPOST /api/care-circles/{id}/pain-pins"]
-    F --> G["PainPinService evaluates High-Risk Red-Flag Zones\n(chest/port inflammation, calf DVT swelling, severe dyspnea pain)"]
-    G --> H{"Output View Generated"}
-    H -->|"Patient View"| I["Plain-English reassurance + comfort steps\n(No-Diagnosis guardrail)"]
-    H -->|"Clinician View"| J["Anatomical site, CTCAE Grade estimate,\nregimen correlation & red-flag alert if triggered"]
+flowchart LR
+    A["Patient / Doctor Opens 3D Map"] --> B["Load local human_body.glb\n& Apply CANCER_ANATOMY_MAP"]
+    B --> C["Auto-frame Organ & X-Ray Slider\n(Skin 0% <-> X-Ray <-> Deep)"]
+    C --> D["Tap 3D Mesh Surface\nRaycaster -> Zone ID"]
+    D --> E["Save Pin + Severity/Sensation\nCheck Red-Flag Zones"]
+    E -->|"Patient"| F["Plain-English Comfort Tips\n(No-Diagnosis Guardrail)"]
+    E -->|"Doctor"| G["Anatomical Site, CTCAE Grade\n& Red-Flag Triage Alert"]
 ```
 
 ---
@@ -230,26 +227,23 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    actor Patient as Patient / Authorized Caregiver
-    participant Vault as Vault & ER UI
-    participant API as POST /api/care-circles/{id}/reports
-    participant Circle as CareCircleService
-    participant Audit as AuditService
-    participant Report as ReportService
-    participant Disk as ./storage/reports (UUID)
+    actor Patient as Patient / Caregiver
+    participant Vault as Vault & ER
+    participant API as Reports API
+    participant Circle as CareCircle
+    participant Audit as AuditLog
+    participant Parser as ReportService
+    participant Disk as ./storage
     participant DB as MongoDB
 
-    Patient->>Vault: Upload CBC / CMP / Pathology file (+ optional Photo Notes)
-    Vault->>API: FormData (title, category, file, notes)
-    API->>Circle: require_access(scope="reports", audit_action="upload_report")
-    Circle->>Circle: Verify role + patient consent toggles
-    Circle->>Audit: Insert PhiAuditLog (actor_id, role, action, ip_address)
-    Report->>Report: Validate MIME & size -> UUID filename
-    Report->>Disk: Write bytes outside static webroot
-    Report->>Report: Extract text (pypdf / UTF-8) + deterministic BIOMARKER_RULES
-    Report->>Report: Generate plain-English summary + Smart Questions + No-Diagnosis note
-    Report->>DB: Store MedicalReport
-    Report-->>Vault: Update 10-Sec Clinical Snapshot & Report Card
+    Patient->>Vault: Upload PDF/Image + Photo Notes
+    Vault->>API: FormData upload
+    API->>Circle: Check role & consent
+    Circle->>Audit: Log PhiAuditLog entry
+    Parser->>Disk: Store UUID file outside webroot
+    Parser->>Parser: Extract text + BIOMARKER_RULES
+    Parser->>DB: Save MedicalReport + summary
+    Parser-->>Vault: Update 10-Sec Snapshot & Questions
 ```
 
 ---
@@ -259,29 +253,26 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     actor User
-    participant AI_UI as OncoGuide AI Drawer
-    participant API as POST /api/agent/chat
-    participant Orch as Agent Orchestrator
-    participant Mem as MemoryManager
-    participant Reg as ToolRegistry (15 Tools)
-    participant Perm as PermissionEngine
+    participant UI as OncoGuide AI
+    participant API as Agent API
+    participant Orch as Orchestrator
+    participant Tools as 15 Tools
+    participant Perm as Permissions
     participant DB as MongoDB
 
-    User->>AI_UI: Ask clinical/messaging question or request action
-    AI_UI->>API: Prompt + optional conversation_id
-    API->>Orch: Scope strictly to authenticated user
-    Orch->>Mem: Recall user-scoped memories (agent_memories)
-    Orch->>Reg: Execute LLM tool calls or deterministic rules
+    User->>UI: Ask clinical or chat question
+    UI->>API: Prompt + session context
+    API->>Orch: Load user-scoped agent_memories
+    Orch->>Tools: Route via LLM or safe fallback
 
-    alt Read-Only Tools (get_symptom_trends, explain_medical_reports, prepare_doctor_visit_brief...)
-        Reg->>DB: Verify CareCircle / Conversation authorization
-        Reg-->>Orch: Return structured data with prompt-injection fencing
-    else Protected Write Tool (send_message without auto-send permission)
-        Reg->>Perm: Check AgentPermission.send_messages
-        Perm-->>Reg: Hold for human approval (AgentExecution status="pending_approval")
-        AI_UI-->>User: Show Approve & Send / Reject card
-        User->>API: POST /api/agent/executions/{id}/approve
-        API->>Reg: Deliver verified message & mark completed
+    alt Read-Only Clinical / Search Tool
+        Tools->>DB: Query authorized CareCircle/chat
+        Tools-->>Orch: Return structured fenced summary
+    else External Write (send_message)
+        Tools->>Perm: Require explicit approval
+        Perm-->>UI: Show Approve & Send card
+        User->>API: POST approve execution
+        API->>Tools: Send verified message & audit
     end
 ```
 
