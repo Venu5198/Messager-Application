@@ -235,9 +235,19 @@ class ClinicianService:
                     if b.value < 75.0:
                         hold_flags.append(f"Low Platelets {b.value} x10^9/L (< 75 threshold)")
                 elif b.flag in ("critical", "high", "low"):
-                    reasons.append(f"{b.name}: {b.value} {b.unit} ({b.flag})")
+                    prefix = "Renal Check: " if b.name == "Creatinine" else ""
+                    reasons.append(f"{prefix}{b.name}: {b.value} {b.unit} ({b.flag})")
+            from backend.app.services.medical.report_service import ReportService
+
+            rep_text = getattr(latest_rep, "extracted_text", None) or getattr(latest_rep, "extracted_text_preview", "") or ""
+            _, img_flags, _ = ReportService.extract_radiology_insights(
+                f"{rep_text} {latest_rep.ai_plain_summary or ''}"
+            )
+            for fl in img_flags:
+                if fl not in reasons:
+                    reasons.append(fl)
             if latest_rep.reviewed_at is None:
-                reasons.append(f"Latest lab '{latest_rep.title}' awaits doctor review")
+                reasons.append(f"Latest lab/scan '{latest_rep.title}' awaits doctor review")
         else:
             reasons.append("No recent CBC/CMP lab report uploaded yet")
 
@@ -771,19 +781,39 @@ class ClinicianService:
             )
         if p.active_regimen:
             obj_parts.append(f"Regimen {p.active_regimen} Day {p.cycle_day or 1}/{p.cycle_length_days or 21}")
-        if detail.recent_reports and detail.recent_reports[0].biomarkers:
-            top_labs = ", ".join(f"{b.name} {b.value}" for b in detail.recent_reports[0].biomarkers[:4])
-            obj_parts.append(f"Latest Labs: {top_labs}")
+        if detail.recent_reports:
+            latest_rep = detail.recent_reports[0]
+            lab_parts = [f"{b.name} {b.value} {b.unit}" for b in latest_rep.biomarkers[:5]]
+            if lab_parts:
+                obj_parts.append(f"Latest Labs ({latest_rep.title}): {', '.join(lab_parts)}")
+            from backend.app.services.medical.report_service import ReportService
+
+            rep_text = getattr(latest_rep, "extracted_text", None) or getattr(latest_rep, "extracted_text_preview", "") or ""
+            _, img_flags, _ = ReportService.extract_radiology_insights(
+                f"{rep_text} {latest_rep.ai_plain_summary or ''}"
+            )
+            if img_flags:
+                obj_parts.append(f"Imaging: {'; '.join(img_flags)}")
+        if detail.pain_pins:
+            pin_bits = [f"{pp.mesh_label} ({pp.severity}/10, G{pp.ctcae_grade})" for pp in detail.pain_pins[:4]]
+            subj += f" 3D Symptom Pins: {', '.join(pin_bits)}."
+            obj_parts.append(f"3D Localization: {'; '.join(pp.clinician_clinical_note[:110] for pp in detail.pain_pins[:2])}")
         obj = "; ".join(obj_parts) or "Awaiting recent vitals and laboratory uploads."
         assess = (
             f"{p.cancer_type or 'Oncology'} ({p.stage or 'stage unspecified'}) — Urgency {p.urgency_tier.upper()}. "
             f"Clearance status: {detail.clearance.advisory_status if detail.clearance else 'No active cycle'}."
         )
-        plan = (
-            "Continue routine symptom surveillance and hydration target."
-            if p.urgency_tier == "green"
-            else "Review flagged alerts/labs, confirm symptom stability, and verify next infusion clearance prior to dosing."
-        )
+        if detail.clearance and detail.clearance.advisory_reasons:
+            assess += f" Factors: {'; '.join(detail.clearance.advisory_reasons[:3])}."
+        active_orders = [o for o in (detail.orders or []) if o.status in ("ordered", "in_progress")][:3]
+        if active_orders:
+            plan = "Active orders & modifications: " + "; ".join(f"{o.title}" for o in active_orders) + ". Confirm next infusion clearance prior to dosing."
+        else:
+            plan = (
+                "Continue routine symptom surveillance and hydration target."
+                if p.urgency_tier == "green"
+                else "Review flagged alerts/labs, confirm symptom stability, and verify next infusion clearance prior to dosing."
+            )
 
         if self.model_router.is_llm_configured():
             prompt = (

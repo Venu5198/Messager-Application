@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-ComfortTopic = Literal["nausea", "fatigue", "pain", "mouth_sores", "neuropathy", "dehydration", "appetite", "general"]
+ComfortTopic = Literal["nausea", "fatigue", "pain", "mouth_sores", "radiation_throat", "neuropathy", "dehydration", "appetite", "general"]
 
 _VERIFIED_TIPS: dict[str, dict[str, object]] = {
     "nausea": {
@@ -30,6 +30,15 @@ _VERIFIED_TIPS: dict[str, dict[str, object]] = {
             "Choose soft, cool or room-temperature foods (yogurt, smoothies, mashed potatoes) and avoid spicy or acidic items.",
         ],
         "warning": "Alert your nurse if painful mouth ulcers prevent drinking fluids or cause bleeding.",
+    },
+    "radiation_throat": {
+        "title": "Radiation Throat & Esophagus Irritation Relief",
+        "tips": [
+            "Sip cool or room-temperature water, honey-warm herbal tea (if permitted), or soothing electrolyte drinks gently throughout the day.",
+            "Choose soft, moist foods (oatmeal, yogurt, mashed potatoes, dal soup) and avoid hot, spicy, crunchy, or acidic foods.",
+            "Use a prescribed soothing throat rinse before meals and run a clean cool-mist humidifier at night if dry cough irritates your throat.",
+        ],
+        "warning": "Call your oncology clinic promptly if swallowing liquids becomes painful, you develop a fever >= 38.0°C, or a dry cough worsens with shortness of breath.",
     },
     "neuropathy": {
         "title": "Neuropathy Safety & Hand/Foot Comfort",

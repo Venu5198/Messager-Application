@@ -54,10 +54,10 @@ MESH_CLINICAL_MAP: dict[str, dict[str, str]] = {
         "doc_diff": "Assess implanted venous access site for local infection, catheter-related DVT, extravasation, or mechanical irritation.",
     },
     "chest_port_right": {
-        "label": "Right Chest / Upper Thoracic Site",
-        "region_doc": "Right infraclavicular / upper anterior chest wall",
-        "patient_tip": "Rest the shoulder gently and watch closely for warmth, swelling, or breathing discomfort.",
-        "doc_diff": "Evaluate venous access site (if right-sided), chest wall tenderness, or pleuritic differential.",
+        "label": "Right Upper Chest / Port Site",
+        "region_doc": "Right infraclavicular / implanted port pocket & upper anterior chest wall",
+        "patient_tip": "Rest the upper chest gently, avoid tight straps, and ask your oncology nurse or care team to inspect any warmth, tightness, or redness around the port site.",
+        "doc_diff": "Possible Port-Site Phlebitis / Radiation Dermatitis, catheter pocket infection, or venous thrombosis differential.",
     },
     "ruq_abdomen": {
         "label": "Right Upper Abdomen (Under Right Ribs)",
@@ -134,14 +134,14 @@ MESH_CLINICAL_MAP: dict[str, dict[str, str]] = {
     "foot_left_distal": {
         "label": "Left Foot & Toes",
         "region_doc": "Left distal stocking distribution (pedal/plantar digits)",
-        "patient_tip": "Wear cushioned footwear, check feet visually for blisters, and take care on stairs if toes feel numb.",
-        "doc_diff": "Consistent with distal stocking peripheral neuropathy or plantar erythrodysesthesia; evaluate fall risk & dose modification.",
+        "patient_tip": "Wear cushioned footwear, check feet visually for blisters, and take care on stairs if toes feel numb or tingly from neuropathy.",
+        "doc_diff": "CTCAE Peripheral Sensory Neuropathy (stocking distribution) or plantar erythrodysesthesia; correlate with cumulative Paclitaxel/taxane or platinum dose and evaluate for dose modification.",
     },
     "foot_right_distal": {
         "label": "Right Foot & Toes",
         "region_doc": "Right distal stocking distribution (pedal/plantar digits)",
-        "patient_tip": "Choose soft supportive socks/shoes and let your nurse know if balance feels unsteady.",
-        "doc_diff": "Consistent with distal stocking peripheral neuropathy or plantar erythema; assess CTCAE grade and ADL gait safety.",
+        "patient_tip": "Choose soft supportive socks/shoes and let your oncology nurse know if tingling or balance changes affect walking.",
+        "doc_diff": "CTCAE Peripheral Sensory Neuropathy (stocking distribution) or plantar erythema; correlate with cumulative Paclitaxel/taxane or platinum dose and assess ADL gait safety.",
     },
 }
 
@@ -200,7 +200,7 @@ class PainPinService:
             red_reason = f"Unilateral {zone_label} warmth/swelling ({severity}/10) — urgent DVT screening advised"
         elif mesh_zone in ("chest_port_left", "chest_port_right") and sensation == "swelling_hot":
             triage_level = "red"
-            red_reason = f"Catheter/port site warmth/swelling at {zone_label} ({severity}/10) — evaluate for port infection or thrombosis"
+            red_reason = f"Possible Port-Site Phlebitis / Radiation Dermatitis at {zone_label} ({severity}/10) — prompt nursing/port evaluation advised"
         elif severity >= 9 or (ctcae_grade >= 3 and duration == "getting_worse"):
             triage_level = "red"
             red_reason = f"Severe/worsening localized symptom at {zone_label} ({severity}/10, CTCAE Grade {ctcae_grade})"
@@ -210,7 +210,7 @@ class PainPinService:
 
         sev_word = "mild" if severity <= 3 else ("moderate" if severity <= 6 else "strong")
         urgent_line = (
-            " Please contact your oncology clinic or emergency line promptly because symptoms in this area should be checked right away."
+            " Please ask your oncology nurse or care team to inspect this area promptly rather than waiting for your next scheduled visit."
             if triage_level == "red"
             else ""
         )
@@ -222,7 +222,7 @@ class PainPinService:
         regimen_txt = f" Active regimen: {regimen_name}." if regimen_name else ""
         clinician_note = (
             f"{info['region_doc']} ({sens_lbl}, severity {severity}/10, {dur_lbl}). "
-            f"Estimated CTCAE Grade {ctcae_grade} localization considerations: {info['doc_diff']}{regimen_txt} "
+            f"Estimated CTCAE Grade {ctcae_grade} — {info['doc_diff']}{regimen_txt} "
             "[Localization support only — not an independent diagnosis.]"
         )
         return ctcae_grade, triage_level, red_reason, patient_summary, clinician_note

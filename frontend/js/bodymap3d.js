@@ -10,7 +10,7 @@ window.LanApp = window.LanApp || {};
     { zone: "head_neck", label: "Head & Neck / Oral", pos: [0, 0.80, 0.08] },
     { zone: "chest_central", label: "Central Chest / Sternum", pos: [0, 0.53, 0.12] },
     { zone: "chest_port_left", label: "Left Chest / Port Site", pos: [0.10, 0.56, 0.11] },
-    { zone: "chest_port_right", label: "Right Chest / Thoracic Site", pos: [-0.10, 0.56, 0.11] },
+    { zone: "chest_port_right", label: "Right Upper Chest / Port Site", pos: [-0.10, 0.56, 0.11] },
     { zone: "ruq_abdomen", label: "Right Upper Abdomen (Under Ribs)", pos: [-0.08, 0.33, 0.12] },
     { zone: "luq_abdomen", label: "Left Upper Abdomen (Stomach)", pos: [0.08, 0.33, 0.12] },
     { zone: "pelvis_lower_abdomen", label: "Lower Abdomen / Pelvis", pos: [0, 0.10, 0.12] },

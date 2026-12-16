@@ -495,6 +495,10 @@ window.LanApp = window.LanApp || {};
                 <span class="badge-pill">${d.orders.filter((o) => o.status === "ordered" || o.status === "in_progress").length} active</span>
               </summary>
               <div class="clin-acc-body">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+                <button type="button" id="clin-quick-reduce-btn" class="flag-chip" title="Fill -20% chemotherapy dose reduction + renal/imaging checks">⚡ -20% Dose Reduction + Renal/CXR</button>
+                <button type="button" id="clin-quick-protocol-btn" class="flag-chip" title="Send One-Tap Clinical Protocol guidance to Clinical Room">🩺 Protocol: Cough &amp; Port Check</button>
+              </div>
             <form id="clin-order-form" style="display:flex;flex-direction:column;gap:6px;">
               <div class="clin-order-top-grid">
                 <select id="co-type" class="input" aria-label="Order type">
@@ -872,6 +876,39 @@ window.LanApp = window.LanApp || {};
         const box = document.getElementById("clin-calc-result");
         if (box) {
           box.innerHTML = `<div style="margin-top:6px;padding:7px 9px;border-radius:9px;background:#f0fdfa;border:1px solid #99f6e4;color:#0f766e;"><strong>BSA:</strong> ${out.bsa_m2} m² · <strong>CrCl:</strong> ${out.crcl_ml_min} mL/min <div style="font-size:0.69rem;color:var(--text-muted);">${esc(out.units_locked)}</div></div>`;
+        }
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
+
+    document.getElementById("clin-quick-reduce-btn")?.addEventListener("click", () => {
+      document.getElementById("co-type").value = "medication";
+      document.getElementById("co-priority").value = "urgent";
+      document.getElementById("co-title").value = "Reduce Paclitaxel Dose 20% + Renal Panel & Chest X-Ray";
+      document.getElementById("co-inst").value = "Reduce Paclitaxel by 20% for CTCAE G2 peripheral sensory neuropathy; obtain pre-infusion Renal Panel (Creatinine check) and repeat Chest X-Ray.";
+      document.getElementById("co-notify").checked = true;
+      document.getElementById("co-title").focus();
+    });
+
+    document.getElementById("clin-quick-protocol-btn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("clin-quick-protocol-btn");
+      const convId = p.clinical_conversation_id;
+      const runProtocol = async () => {
+        if (!convId) {
+          throw new Error("Clinical Room conversation not linked yet");
+        }
+        await ns.api.post(`/api/conversations/${convId}/messages`, {
+          content: "Start prescribed cough suppressant & soothing throat rinse; clinic nurse will check your port site tomorrow at 10 AM.",
+          message_type: "text",
+        });
+        ns.notify.toast("Clinical protocol sent to Clinical Room", "success");
+      };
+      try {
+        if (ns.craft?.withButtonProgress && btn) {
+          await ns.craft.withButtonProgress(btn, runProtocol, { loadingLabel: "Sending…", doneLabel: "Sent" });
+        } else {
+          await runProtocol();
         }
       } catch (err) {
         ns.notify.toast(err.message, "error");

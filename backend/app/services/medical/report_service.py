@@ -38,8 +38,9 @@ BIOMARKER_RULES = [
     ("Hemoglobin", r"\b(?:hemoglobin|hgb|hb)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "g/dL", "12.0 - 16.5", 12.0, 16.5, 7.5),
     ("Platelets", r"\b(?:platelets|plt)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "x10^9/L", "150 - 450", 150.0, 450.0, 30.0),
     ("Creatinine", r"\b(?:creatinine|cr)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "mg/dL", "0.6 - 1.3", 0.6, 1.3, 3.0),
-    ("AST", r"\b(?:ast|sgot)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "U/L", "10 - 40", 10.0, 40.0, 200.0),
-    ("ALT", r"\b(?:alt|sgpt)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "U/L", "7 - 56", 7.0, 56.0, 200.0),
+    ("AST", r"\b(?:ast|sgot)(?:\s*/\s*alt)?\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "U/L", "10 - 40", 10.0, 40.0, 200.0),
+    ("ALT", r"\b(?:alt|sgpt)\s*[:=\-]?\s*(?:\d+(?:\.\d+)?\s*/\s*)?(\d+(?:\.\d+)?)", "U/L", "7 - 56", 7.0, 56.0, 200.0),
+    ("SpO2", r"\b(?:spo2|o2\s*sat|oxygen\s*saturation)[^0-9\n]{0,20}(\d{2,3})\s*%?", "%", "95 - 100", 95.0, 100.0, 90.0),
     ("Bilirubin", r"\b(?:bilirubin|total bilirubin|tbil)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "mg/dL", "0.1 - 1.2", 0.1, 1.2, 3.0),
     ("CEA", r"\b(?:cea)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "ng/mL", "0.0 - 3.0", 0.0, 3.0, 20.0),
     ("CA-125", r"\b(?:ca[\s\-]?125)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "U/mL", "0 - 35", 0.0, 35.0, 200.0),
@@ -177,6 +178,12 @@ class ReportService:
             if val > 1.3:
                 return 1
             return 0
+        if name == "SpO2":
+            if val < 90.0:
+                return 3
+            if val < 95.0:
+                return 1
+            return 0
         if name == "Bilirubin":
             if val > 3.6:
                 return 3
@@ -224,6 +231,38 @@ class ReportService:
                 })
         return warnings
 
+    @staticmethod
+    def extract_radiology_insights(text: str) -> tuple[list[str], list[str], list[str]]:
+        """Extract calm patient-friendly imaging explanations, clinician alerts, and questions."""
+        low = (text or "").lower()
+        patient_notes: list[str] = []
+        clinician_flags: list[str] = []
+        extra_questions: list[str] = []
+
+        if "partial interval regression" in low or ("decreased from" in low and "mass" in low) or "shrink" in low:
+            patient_notes.append(
+                "Good news on scan response: 'partial interval regression' means the treated area has shrunk compared with the earlier scan."
+            )
+        if "ground-glass" in low or "radiation pneumonitis" in low or "pneumonitis" in low:
+            patient_notes.append(
+                "Mild patchy lung inflammation ('ground-glass opacities' / early radiation pneumonitis) was noted — this can happen during chest radiation and is important for your care team to monitor."
+            )
+            clinician_flags.append("Pulmonary Check: Early radiation pneumonitis / ground-glass opacities noted on chest imaging")
+            extra_questions.append(
+                "My scan mentions patchy lung inflammation (early radiation pneumonitis) — what breathing or cough signs should I report right away?"
+            )
+        if "port tip" in low or "soft-tissue edema" in low or "subclavian" in low:
+            patient_notes.append(
+                "Your port catheter tip is positioned properly, with mild surrounding tissue swelling ('soft-tissue edema') that a nurse can inspect gently."
+            )
+            if "edema" in low:
+                clinician_flags.append("Port Check: Mild soft-tissue edema noted around chest port pocket")
+        if "no large pleural effusion" in low or "no pericardial" in low:
+            patient_notes.append(
+                "Reassuringly, no large fluid buildup was seen around the lungs or heart."
+            )
+        return patient_notes, clinician_flags, extra_questions
+
     async def generate_plain_summary(
         self, title: str, category: str, text: str, biomarkers: list[BiomarkerItem]
     ) -> tuple[str, list[str]]:
@@ -232,6 +271,12 @@ class ReportService:
             "Do any flagged counts require preventive precautions against infection or fatigue?",
             "Should any supportive medications or dietary hydration habits be adjusted based on this report?",
         ]
+        rad_patient_notes, _, rad_questions = self.extract_radiology_insights(text)
+        for q in reversed(rad_questions):
+            if q not in questions:
+                questions.insert(0, q)
+        if any(b.name == "Creatinine" and b.flag in ("high", "critical") for b in biomarkers):
+            questions.insert(0, "My kidney lab (Creatinine) is mildly elevated — do we need extra hydration or a chemotherapy dose adjustment?")
         if any(b.name == "ANC" and b.flag in ("low", "critical") for b in biomarkers):
             questions.insert(0, "My neutrophil count (ANC) appears low — what fever or infection precautions should I follow right now?")
 
@@ -250,8 +295,8 @@ class ReportService:
                 "You are OncoGuide AI explaining a cancer patient's report in calm, empathetic, plain language.\n"
                 "STRICT CLINICAL RULES:\n"
                 "1. NEVER diagnose cancer progression or prescribe/change medication doses.\n"
-                "2. Highlight key values clearly and explain what each lab marker measures in simple terms.\n"
-                "3. Keep the summary concise (3-5 short sentences).\n\n"
+                "2. Translate medical phrasing (such as 'partial interval regression' -> tumor shrinkage, 'ground-glass opacities' -> mild lung inflammation) into reassuring everyday language.\n"
+                "3. Keep the summary concise (3-5 short sentences) and note to review findings with the oncology team.\n\n"
                 f"Report Title: {title}\nCategory: {category}\n"
                 f"Extracted Biomarkers:\n{biomarker_lines or 'None automatically parsed'}\n\n"
                 f"Excerpt:\n{text[:3000]}"
@@ -262,9 +307,14 @@ class ReportService:
             if reply.content and not reply.content.startswith("LLM request failed"):
                 return reply.content.strip(), questions
 
+        summary_sections: list[str] = []
+        if rad_patient_notes:
+            summary_sections.extend(rad_patient_notes)
         if biomarkers:
             parts = [f"{b.name} is {b.value} {b.unit} ({b.flag}, ref {b.ref_range})" for b in biomarkers]
-            summary = f"Summary of '{title}' ({category.upper()}): " + "; ".join(parts) + ". Review flagged items with your oncologist."
+            summary_sections.append("Lab values: " + "; ".join(parts) + ".")
+        if summary_sections:
+            summary = " ".join(summary_sections) + " Informational support only — confirm all findings with your oncology team."
         else:
             snippet = " ".join(text.split())[:260]
             summary = f"Extracted preview from '{title}': {snippet}"

@@ -31,6 +31,9 @@ TOOL_POLICY_MAP: dict[str, ToolPolicyRule] = {
     "get_medication_schedule": ToolPolicyRule("read_messages"),
     "explain_medical_reports": ToolPolicyRule("access_attachments"),
     "prepare_doctor_visit_brief": ToolPolicyRule("read_messages"),
+    "get_comfort_tips": ToolPolicyRule("read_messages"),
+    "log_hydration": ToolPolicyRule("manage_care_logs", can_require_approval=True),
+    "update_status": ToolPolicyRule("send_messages", can_require_approval=True),
 }
 
 

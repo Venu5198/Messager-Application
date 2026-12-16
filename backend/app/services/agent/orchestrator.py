@@ -435,6 +435,40 @@ class AIOrchestrator:
                 "I'll notify you right here when it's due — let me know if you want to add another time!"
             ), executions, None
 
+        wants_hydration = bool(re.search(r"\b(log|add|record)\b.{0,24}\b(\d{2,4})\s*ml\b", lower))
+        wants_comfort = any(k in lower for k in ("comfort tip", "radiation throat", "throat irritation", "mouth sore", "soothing"))
+        wants_status = "status update" in lower or "status banner" in lower or "status that " in lower
+        if wants_hydration or wants_comfort or wants_status:
+            sections: list[str] = []
+            if wants_comfort:
+                topic = "radiation_throat" if any(k in lower for k in ("throat", "radiation", "swallow", "cough")) else "general"
+                tip_data, ex_tip = await self.tool_registry.execute_tool(
+                    user=user, agent=agent, perm=perm, session_id=session.id, tool_name="get_comfort_tips", raw_args={"topic": topic}
+                )
+                executions.append(ex_tip)
+                tip_bullets = "\n".join(f"- {t}" for t in (tip_data.get("tips") or []))
+                sections.append(f"**{tip_data.get('title', 'Comfort Guidance')}:**\n{tip_bullets}\n_{tip_data.get('warning', '')}_")
+
+            if wants_hydration:
+                m_ml = re.search(r"(\d{2,4})\s*ml\b", lower)
+                water_ml = min(max(int(m_ml.group(1)), 50), 3000) if m_ml else 250
+                _, ex_hyd = await self.tool_registry.execute_tool(
+                    user=user, agent=agent, perm=perm, session_id=session.id, tool_name="log_hydration", raw_args={"water_ml": water_ml}
+                )
+                executions.append(ex_hyd)
+                sections.append(f"- **Hydration Log ({water_ml} ml):** Queued for your confirmation below before updating the Today ring.")
+
+            if wants_status:
+                m_st = re.search(r"status(?:\s+update)?(?:\s+banner)?(?:\s+that|\s*:\s*|\s+to)\s+(.+)$", prompt_text, flags=re.I)
+                status_text = (m_st.group(1) if m_st else "Resting comfortably — texts welcome").strip().strip("\"' .") + "."
+                _, ex_st = await self.tool_registry.execute_tool(
+                    user=user, agent=agent, perm=perm, session_id=session.id, tool_name="update_status", raw_args={"status_broadcast": status_text}
+                )
+                executions.append(ex_st)
+                sections.append(f"- **Status Banner Update (\"{status_text}\"):** Queued for your confirmation below before pinning to Care Rooms.")
+
+            return "\n\n".join(sections), executions, None
+
         if any(k in lower for k in ("missed", "forgot", "medication", "medicine", "pill", "dose", "ondansetron", "chemo", "cycle")):
             data, ex = await self.tool_registry.execute_tool(
                 user=user, agent=agent, perm=perm, session_id=session.id, tool_name="get_medication_schedule", raw_args={}

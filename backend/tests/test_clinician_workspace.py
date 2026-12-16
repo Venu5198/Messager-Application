@@ -442,5 +442,142 @@ def test_human_body_glb_served_locally(client: TestClient) -> None:
     assert len(res.content) > 500_000
 
 
+def test_thoracic_lung_scenario_end_to_end(client: TestClient) -> None:
+    pat = _reg(client, "rajesh_lung", "Rajesh Kumar", "patient")
+    cg = _reg(client, "priya_cg", "Priya Kumar", "caregiver", "Spouse")
+    doc = _reg(client, "mehta_onc", "Dr. Mehta", "clinician", "Thoracic Oncology")
+    p_hdr = auth_headers(pat["access_token"])
+    c_hdr = auth_headers(cg["access_token"])
+    d_hdr = auth_headers(doc["access_token"])
+
+    circle = client.get("/api/care-circles/me", headers=p_hdr).json()[0]
+    cid = circle["id"]
+    client.patch(
+        f"/api/care-circles/{cid}",
+        json={
+            "cancer_type": "Stage IIIA Non-Small Cell Lung Cancer",
+            "stage": "Stage IIIA",
+            "diagnosis_summary": "Right Upper Lobe NSCLC · Concurrent Chemoradiation",
+        },
+        headers=p_hdr,
+    )
+    client.post(f"/api/care-circles/{cid}/members", json={"user_id": cg["user"]["id"], "circle_role": "caregiver"}, headers=p_hdr)
+    client.post(f"/api/care-circles/{cid}/members", json={"user_id": doc["user"]["id"], "circle_role": "clinician"}, headers=p_hdr)
+    cyc_res = client.post(
+        f"/api/care-circles/{cid}/cycles",
+        json={"modality": "chemotherapy", "regimen_name": "Paclitaxel + Carboplatin", "cycle_number": 3, "total_cycles": 6},
+        headers=p_hdr,
+    )
+    assert cyc_res.status_code == 201, cyc_res.text
+
+    sample_ct = (
+        "REGIONAL CANCER CENTRE - RADIOLOGY & PATHOLOGY REPORT\n"
+        "IMAGING FINDINGS (HRCT CHEST):\n"
+        "- Partial interval regression of primary right upper lobe mass (decreased from 4.2 cm to 2.8 cm).\n"
+        "- New patchy ground-glass opacities in the right mid-zone consistent with early Grade 2 radiation pneumonitis.\n"
+        "- Right subclavian chemo port tip well-positioned in the superior vena cava; mild surrounding soft-tissue edema noted.\n"
+        "PATHOLOGY / BIOCHEMISTRY:\n"
+        "- Serum Creatinine: 1.45 mg/dL\n"
+        "- AST / ALT: 48 / 52 U/L\n"
+        "- SpO2 at rest: 94% on room air\n"
+    )
+    rep = client.post(
+        f"/api/care-circles/{cid}/reports",
+        data={"title": "Thoracic_CT_Scan_Report", "category": "imaging"},
+        files={"file": ("Thoracic_CT_Scan_Report.txt", sample_ct.encode("utf-8"), "text/plain")},
+        headers=p_hdr,
+    )
+    assert rep.status_code == 201, rep.text
+    rj = rep.json()
+    bnames = {b["name"]: b for b in rj["biomarkers"]}
+    assert bnames["Creatinine"]["value"] == 1.45 and bnames["Creatinine"]["flag"] == "high"
+    assert bnames["AST"]["value"] == 48.0 and bnames["ALT"]["value"] == 52.0
+    assert bnames["SpO2"]["value"] == 94.0 and bnames["SpO2"]["flag"] == "low"
+    assert "shrunk" in rj["ai_plain_summary"].lower() or "regression" in rj["ai_plain_summary"].lower()
+
+    ws = client.get(f"/api/clinician/patients/{cid}/workspace", headers=d_hdr).json()
+    assert ws["clearance"]["advisory_status"] == "Review Needed"
+    joined_reasons = " | ".join(ws["clearance"]["advisory_reasons"]).lower()
+    assert "pneumonitis" in joined_reasons and "creatinine" in joined_reasons
+
+    pin_port = client.post(
+        f"/api/care-circles/{cid}/pain-pins",
+        json={
+            "mesh_zone": "chest_port_right",
+            "mesh_label": "Right Upper Chest / Port Site",
+            "coordinates": {"x": -0.1, "y": 0.56, "z": 0.11},
+            "severity": 6,
+            "sensation": "swelling_hot",
+            "duration": "getting_worse",
+        },
+        headers=p_hdr,
+    )
+    assert pin_port.status_code == 201
+    assert "phlebitis" in pin_port.json()["clinician_clinical_note"].lower()
+
+    pin_foot = client.post(
+        f"/api/care-circles/{cid}/pain-pins",
+        json={
+            "mesh_zone": "foot_left_distal",
+            "mesh_label": "Left Foot & Toes",
+            "coordinates": {"x": 0.1, "y": -0.94, "z": 0.09},
+            "severity": 5,
+            "sensation": "tingling_numb",
+            "duration": "few_days",
+        },
+        headers=p_hdr,
+    )
+    assert pin_foot.status_code == 201
+    assert pin_foot.json()["ctcae_grade"] == 2
+    assert "paclitaxel" in pin_foot.json()["clinician_clinical_note"].lower()
+
+    # Step 3: Caregiver multi-action OncoGuide AI approval gates (comfort + hydration + status)
+    ag_res = client.post(
+        "/api/agent/chat",
+        json={
+            "message": "Log 500ml of water, check comfort tips for radiation throat irritation, and add a status update that Rajesh is resting."
+        },
+        headers=c_hdr,
+    )
+    assert ag_res.status_code == 200, ag_res.text
+    ag_body = ag_res.json()
+    assert "throat" in ag_body["reply"].lower()
+    pending_tools = {pa["tool_name"]: pa["id"] for pa in ag_body["pending_approvals"]}
+    assert "log_hydration" in pending_tools and "update_status" in pending_tools
+
+    assert client.post(f"/api/agent/executions/{pending_tools['log_hydration']}/approve", json={}, headers=c_hdr).status_code == 200
+    assert client.post(f"/api/agent/executions/{pending_tools['update_status']}/approve", json={}, headers=c_hdr).status_code == 200
+    act_sum = client.get(f"/api/care-circles/{cid}/activities/summary", headers=p_hdr).json()
+    assert act_sum["water_ml_today"] >= 500
+    circle_now = client.get("/api/care-circles/me", headers=p_hdr).json()[0]
+    assert "resting" in (circle_now["status_broadcast"] or "").lower()
+
+    # Step 4: Clinician order (-20% dose reduction) + SOAP draft + Visit Summary & ER Card
+    ord_res = client.post(
+        f"/api/clinician/patients/{cid}/orders",
+        json={
+            "order_type": "medication",
+            "priority": "urgent",
+            "title": "Reduce Paclitaxel Dose 20% + Renal Panel & Chest X-Ray",
+            "instructions": "Grade 2 peripheral sensory neuropathy + elevated Creatinine 1.45",
+            "notify_clinical_room": True,
+        },
+        headers=d_hdr,
+    )
+    assert ord_res.status_code == 201
+
+    soap = client.post(f"/api/clinician/patients/{cid}/soap-draft", json={}, headers=d_hdr).json()
+    assert "pneumonitis" in soap["objective"].lower() or "creatinine" in soap["objective"].lower()
+    assert "reduce paclitaxel dose 20%" in soap["plan"].lower()
+
+    visit = client.get(f"/api/care-circles/{cid}/visit-summary?days=28", headers=p_hdr).json()
+    assert "Reduce Paclitaxel Dose 20%" in visit["printable_markdown"]
+    assert "Right Upper Chest / Port Site" in visit["printable_markdown"]
+
+    er_card = client.get(f"/api/care-circles/{cid}/er-card", headers=p_hdr).json()
+    assert "Reduce Paclitaxel Dose 20%" in er_card["precaution_note"]
+
+
+
 
 

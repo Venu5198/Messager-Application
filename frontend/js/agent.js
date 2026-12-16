@@ -250,11 +250,24 @@ window.LanApp = window.LanApp || {};
       pendingApprovals.forEach((ex) => {
         const card = document.createElement("div");
         card.className = "agent-approval-card";
+        const args = ex.tool_args || {};
+        let previewText = "";
+        let actionLabel = "Approve & Execute";
+        if (ex.tool_name === "log_hydration") {
+          previewText = `💧 Log +${args.water_ml || 250} ml hydration to Today & Activity`;
+          actionLabel = "Approve Hydration";
+        } else if (ex.tool_name === "update_status") {
+          previewText = `📌 Pin Status Banner: "${args.status_broadcast || ""}"`;
+          actionLabel = "Approve Status";
+        } else {
+          previewText = `✉️ Message: "${args.content || ""}"`;
+          actionLabel = "Approve & Send";
+        }
         card.innerHTML = `
           <div><strong>Approval required:</strong> ${ns.api.escapeHtml(ex.tool_name)}</div>
-          <div style="margin:4px 0;color:var(--text-secondary);">Message: "${ns.api.escapeHtml(ex.tool_args.content || "")}"</div>
+          <div style="margin:4px 0;color:var(--text-secondary);">${ns.api.escapeHtml(previewText)}</div>
           <div style="display:flex;gap:6px;margin-top:6px;">
-            <button type="button" class="btn btn-primary approve-btn" style="min-height:30px;padding:4px 10px;">Approve &amp; Send</button>
+            <button type="button" class="btn btn-primary approve-btn" style="min-height:30px;padding:4px 10px;">${actionLabel}</button>
             <button type="button" class="btn btn-secondary reject-btn" style="min-height:30px;padding:4px 10px;">Reject</button>
           </div>
         `;
@@ -263,6 +276,7 @@ window.LanApp = window.LanApp || {};
             await ns.api.post(`/api/agent/executions/${ex.id}/approve`, {});
             pendingApprovals = pendingApprovals.filter((p) => p.id !== ex.id);
             ns.notify.toast("Action approved and executed", "success");
+            if (ns.medical?.refreshHud) ns.medical.refreshHud();
             renderTurns();
           } catch (err) {
             ns.notify.toast(err.message, "error");

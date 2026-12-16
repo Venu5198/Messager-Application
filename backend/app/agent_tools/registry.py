@@ -11,11 +11,17 @@ from pydantic import BaseModel, ValidationError
 
 from backend.app.agent_tools.medical_tools import (
     CircleToolArgs,
+    ComfortTipsArgs,
+    LogHydrationArgs,
     SymptomTrendsArgs,
+    UpdateStatusArgs,
     tool_explain_medical_reports,
+    tool_get_comfort_tips,
     tool_get_medication_schedule,
     tool_get_symptom_trends,
+    tool_log_hydration,
     tool_prepare_doctor_visit_brief,
+    tool_update_status,
 )
 from backend.app.agent_tools.tools import (
     CreateReminderArgs,
@@ -160,6 +166,24 @@ class ToolRegistry:
                     description="Compile a concise pre-visit summary combining treatment cycles, symptoms, medication adherence, and recent lab reports.",
                     args_model=CircleToolArgs,
                     handler=tool_prepare_doctor_visit_brief,
+                ),
+                RegisteredTool(
+                    name="get_comfort_tips",
+                    description="Retrieve verified non-medical comfort tips (e.g. radiation_throat, nausea, neuropathy, fatigue, dehydration, mouth_sores, pain).",
+                    args_model=ComfortTipsArgs,
+                    handler=tool_get_comfort_tips,
+                ),
+                RegisteredTool(
+                    name="log_hydration",
+                    description="Log patient fluid intake (water_ml) into Today & Activity. Always requires user/caregiver approval.",
+                    args_model=LogHydrationArgs,
+                    handler=tool_log_hydration,
+                ),
+                RegisteredTool(
+                    name="update_status",
+                    description="Update the Care Circle Status Broadcast banner (e.g. resting status). Always requires user/caregiver approval.",
+                    args_model=UpdateStatusArgs,
+                    handler=tool_update_status,
                 ),
             )
         }

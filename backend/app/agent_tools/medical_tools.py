@@ -10,7 +10,10 @@ from backend.app.models.medical.symptom_log import SymptomLog
 from backend.app.models.medical.treatment_cycle import TreatmentCycle
 from backend.app.models.medical.triage_alert import TriageAlert
 from backend.app.models.user import User
+from backend.app.schemas.medical import ActivityLogCreate, StatusBroadcastRequest
+from backend.app.services.medical.activity_service import ActivityService
 from backend.app.services.medical.care_circle_service import CareCircleService
+from backend.app.services.medical.comfort_service import ComfortService
 from backend.app.services.medical.report_service import NON_DIAGNOSTIC_DISCLAIMER
 from backend.app.utils import utc_now
 
@@ -21,6 +24,18 @@ class CircleToolArgs(BaseModel):
 
 class SymptomTrendsArgs(CircleToolArgs):
     limit: int = Field(default=7, ge=1, le=30)
+
+
+class ComfortTipsArgs(CircleToolArgs):
+    topic: str = Field(default="general", max_length=60)
+
+
+class LogHydrationArgs(CircleToolArgs):
+    water_ml: int = Field(..., ge=50, le=3000)
+
+
+class UpdateStatusArgs(CircleToolArgs):
+    status_broadcast: str = Field(..., min_length=2, max_length=240)
 
 
 async def _resolve_circle(user: User, care_circle_id: Optional[str], scope: str = "general"):
@@ -184,4 +199,60 @@ async def tool_prepare_doctor_visit_brief(user: User, args: CircleToolArgs) -> t
             "disclaimer": NON_DIAGNOSTIC_DISCLAIMER,
         },
         "Compiled pre-visit oncology brief",
+    )
+
+
+async def tool_get_comfort_tips(user: User, args: ComfortTipsArgs) -> tuple[dict[str, Any], str]:
+    raw = (args.topic or "general").lower()
+    if any(k in raw for k in ("throat", "swallow", "esophag", "cough", "radiation")):
+        topic = "radiation_throat"
+    elif "nausea" in raw or "vomit" in raw:
+        topic = "nausea"
+    elif "neuro" in raw or "tingl" in raw or "numb" in raw:
+        topic = "neuropathy"
+    elif "mouth" in raw or "sore" in raw:
+        topic = "mouth_sores"
+    elif "fatigue" in raw or "tired" in raw:
+        topic = "fatigue"
+    elif "pain" in raw:
+        topic = "pain"
+    elif "hydrat" in raw or "water" in raw:
+        topic = "dehydration"
+    else:
+        topic = args.topic
+    tips = ComfortService.get_tips(topic)
+    return tips, f"Loaded supportive comfort guidance ({tips['title']})"
+
+
+async def tool_log_hydration(user: User, args: LogHydrationArgs) -> tuple[dict[str, Any], str]:
+    circle = await _resolve_circle(user, args.care_circle_id, scope="general")
+    if circle is None:
+        return {"error": "No accessible CareCircle found"}, "Failed to log hydration"
+    entry = await ActivityService().log_activity(
+        user,
+        str(circle.id),
+        ActivityLogCreate(
+            water_ml=args.water_ml,
+            on_behalf_of_patient=user.id != circle.patient_id,
+            notes="Logged via OncoGuide AI approval gate",
+        ),
+    )
+    return (
+        {"care_circle_id": str(circle.id), "water_ml": entry.water_ml, "status": "logged"},
+        f"Logged {entry.water_ml} ml hydration",
+    )
+
+
+async def tool_update_status(user: User, args: UpdateStatusArgs) -> tuple[dict[str, Any], str]:
+    circle = await _resolve_circle(user, args.care_circle_id, scope="general")
+    if circle is None:
+        return {"error": "No accessible CareCircle found"}, "Failed to update status"
+    updated = await CareCircleService().update_status_broadcast(
+        user,
+        str(circle.id),
+        StatusBroadcastRequest(status_broadcast=args.status_broadcast),
+    )
+    return (
+        {"care_circle_id": updated.id, "status_broadcast": updated.status_broadcast},
+        f"Updated Status Banner: {updated.status_broadcast}",
     )

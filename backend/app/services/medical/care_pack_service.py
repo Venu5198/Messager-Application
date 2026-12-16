@@ -6,6 +6,7 @@ from typing import Any, Optional
 from fastapi import HTTPException, status
 
 from backend.app.models.medical.activity_log import ActivityLog
+from backend.app.models.medical.clinical_note import ClinicalOrder, PainPin
 from backend.app.models.medical.medical_report import MedicalReport
 from backend.app.models.medical.medication import Medication, MedicationLog
 from backend.app.models.medical.symptom_log import SymptomLog
@@ -147,6 +148,21 @@ class CarePackService:
             Medication.care_circle_id == circle.id,
             Medication.active == True,  # noqa: E712
         ).to_list()
+        open_alerts = await TriageAlert.find(
+            TriageAlert.care_circle_id == circle.id,
+            TriageAlert.status != "resolved",
+        ).sort("-created_at").limit(4).to_list()
+        recent_orders = await ClinicalOrder.find(
+            ClinicalOrder.care_circle_id == circle.id,
+            ClinicalOrder.status != "cancelled",
+        ).sort("-created_at").limit(4).to_list()
+
+        extra_notes = [f"Active Alert [{a.severity.upper()}]: {a.title}" for a in open_alerts]
+        extra_notes.extend([f"Clinical Order: {o.title}" for o in recent_orders])
+        precaution = (
+            "ONCOLOGY EMERGENCY NOTE: Evaluate promptly for febrile neutropenia if temperature >= 38.0°C (100.4°F)."
+            + (" | " + " ; ".join(extra_notes[:4]) if extra_notes else "")
+        )
 
         return ErEmergencyCardOut(
             care_circle_id=str(circle.id),
@@ -170,9 +186,7 @@ class CarePackService:
             oncologists=[
                 f"{u.display_name}" + (f" ({u.specialty})" if u.specialty else "") for u in clinicians
             ],
-            precaution_note=(
-                "ONCOLOGY EMERGENCY NOTE: Evaluate promptly for febrile neutropenia if temperature >= 38.0°C (100.4°F)."
-            ),
+            precaution_note=precaution,
             generated_at=utc_now(),
         )
 
@@ -210,6 +224,13 @@ class CarePackService:
             MedicalReport.care_circle_id == circle.id,
             MedicalReport.report_date >= since,
         ).sort("-report_date").limit(5).to_list()
+        orders = await ClinicalOrder.find(
+            ClinicalOrder.care_circle_id == circle.id,
+            ClinicalOrder.status != "cancelled",
+        ).sort("-created_at").limit(6).to_list()
+        pins = await PainPin.find(
+            PainPin.care_circle_id == circle.id,
+        ).sort("-created_at").limit(6).to_list()
 
         n_sym = len(syms)
         avg_pain = round(sum(s.pain_score for s in syms) / n_sym, 1) if n_sym else 0.0
@@ -265,6 +286,9 @@ class CarePackService:
         cycles = await TreatmentCycle.find(TreatmentCycle.care_circle_id == circle.id).to_list()
         phase = ActivityService.compute_cycle_phase(cycles)
 
+        order_lines = [f"- [{o.priority.upper()}] {o.title}" + (f" ({o.instructions})" if o.instructions else "") for o in orders]
+        pin_lines = [f"- {pp.mesh_label}: {pp.severity}/10 (CTCAE G{pp.ctcae_grade})" for pp in pins]
+
         md_lines = [
             f"# Oncology Visit Summary ({window_days} Days)",
             f"**Patient:** {patient.display_name if patient else 'Patient'} | **Diagnosis:** {circle.cancer_type or 'Not set'}",
@@ -272,6 +296,9 @@ class CarePackService:
             f"**Symptoms ({n_sym} check-ins):** Avg Pain {avg_pain}/10 · Nausea {avg_nausea}/10 · Fatigue {avg_fatigue}/10 · Neuropathy {avg_neuro}/10",
             f"**Triage Alerts:** {sum(1 for a in alerts if a.severity == 'red')} RED · {sum(1 for a in alerts if a.severity == 'amber')} AMBER | **Peak Temp:** {f'{max_temp:.1f}°C' if max_temp else 'None logged'}",
             f"**Medications ({len(meds)} active):** {adherence_pct}% logged adherence | **Avg Daily Hydration:** {avg_water_ml} ml",
+            *(["", "## Active Clinical Orders & Dose Adjustments", *order_lines] if order_lines else []),
+            *(["", "## 3D Symptom Body Map Pins", *pin_lines] if pin_lines else []),
+            *(["", "## Flagged Lab & Scan Markers", *[f"- {fl}" for fl in flagged_labs[:8]]] if flagged_labs else []),
             "",
             "## Suggested Questions for Your Oncologist",
             *[f"- {q}" for q in smart_questions[:5]],

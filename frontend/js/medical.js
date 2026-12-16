@@ -1146,7 +1146,9 @@ window.LanApp = window.LanApp || {};
               <div class="metric-chip"><span class="metric-chip-label">Med Adherence</span><span class="metric-chip-val">${vs.medication_adherence_pct}%</span></div>
               <div class="metric-chip"><span class="metric-chip-label">Avg Daily Fluids</span><span class="metric-chip-val">${vs.avg_daily_water_ml} ml · Peak ${vs.max_temp_c ? vs.max_temp_c + "°C" : "—"}</span></div>
             </div>
-            <div style="font-size:0.82rem;font-weight:700;margin-top:4px;">Smart Questions for Next Appointment</div>
+            ${(vs.flagged_biomarkers || []).length ? `<div style="font-size:0.78rem;color:var(--text-secondary);margin-top:6px;"><strong>Flagged Labs:</strong> ${vs.flagged_biomarkers.map((f) => esc(f)).join(" · ")}</div>` : ""}
+            <details style="margin-top:6px;font-size:0.78rem;"><summary style="cursor:pointer;font-weight:700;color:var(--teal-700);">View Printable Visit Brief (Orders, 3D Pins &amp; Labs)</summary><pre style="white-space:pre-wrap;font-family:inherit;background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:10px;margin-top:6px;color:var(--text-primary);">${esc(vs.printable_markdown || "")}</pre></details>
+            <div style="font-size:0.82rem;font-weight:700;margin-top:6px;">Smart Questions for Next Appointment</div>
             <ul style="margin:0;padding-left:18px;font-size:0.8rem;color:var(--text-secondary);">
               ${vs.suggested_questions.map((q) => `<li>${esc(q)}</li>`).join("")}
             </ul>
