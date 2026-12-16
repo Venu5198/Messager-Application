@@ -27,6 +27,11 @@ class TreatmentCycle(Document):
     location: Optional[str] = Field(default=None, max_length=120)
     notes: Optional[str] = Field(default=None, max_length=1000)
     status: Literal["active", "completed", "paused"] = "active"
+    clearance_status: Literal["pending", "cleared", "deferred"] = "pending"
+    cleared_by_id: Optional[PydanticObjectId] = None
+    cleared_by_name: Optional[str] = Field(default=None, max_length=100)
+    cleared_at: Optional[datetime] = None
+    defer_reason: Optional[str] = Field(default=None, max_length=400)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 

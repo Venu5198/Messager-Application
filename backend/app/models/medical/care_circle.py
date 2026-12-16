@@ -1,7 +1,7 @@
 """CareCircle document linking a cancer patient with caregivers and oncology clinicians."""
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 import pymongo
 from beanie import Document, PydanticObjectId
@@ -35,10 +35,15 @@ class CareCircle(Document):
     allergies: list[str] = Field(default_factory=list)
     emergency_contact_name: Optional[str] = Field(default=None, max_length=80)
     emergency_contact_phone: Optional[str] = Field(default=None, max_length=40)
+    height_cm: Optional[float] = Field(default=None, ge=50.0, le=260.0)
+    age_years: Optional[int] = Field(default=None, ge=1, le=125)
+    biological_sex: Optional[Literal["male", "female"]] = None
     status_broadcast: Optional[str] = Field(default=None, max_length=240)
     status_updated_at: Optional[datetime] = None
     share_for_peer_buddy: bool = True
     consent_settings: ConsentSettings = Field(default_factory=ConsentSettings)
+    onboarding_dismissed: bool = False
+    onboarding_completed_keys: list[str] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
 

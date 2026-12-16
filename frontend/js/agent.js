@@ -65,23 +65,35 @@ window.LanApp = window.LanApp || {};
     return out.join("\n").replace(/(<\/table>)\n/g, "$1").replace(/(<\/div>)\n/g, "$1");
   }
 
-  function openPanel(convId = null, initialPrompt = null) {
+  function openPanel(convId = null, initialPrompt = null, autoSend = false) {
     const activeConv = ns.chat.getActiveConversation();
     contextConvId = convId || (activeConv ? activeConv.id : null);
 
     const panel = document.getElementById("side-panel");
     document.getElementById("side-panel-title").textContent = "OncoGuide AI Assistant";
+    const expandBtn = document.getElementById("side-panel-expand");
+    if (expandBtn) {
+      expandBtn.classList.remove("hidden");
+      if (!expandBtn.dataset.bound) {
+        expandBtn.dataset.bound = "1";
+        expandBtn.addEventListener("click", () => {
+          const wide = panel.classList.toggle("expanded");
+          expandBtn.textContent = wide ? "⤡" : "⤢";
+        });
+      }
+    }
     panel.classList.remove("hidden");
-    renderPanel(initialPrompt);
+    renderPanel(initialPrompt, autoSend);
   }
 
-  function openWithPrompt(promptText, convId = null) {
+  function openWithPrompt(promptText, convId = null, autoSend = true) {
     activeTab = "chat";
-    openPanel(convId, promptText);
+    openPanel(convId, promptText, autoSend);
   }
 
-  async function renderPanel(initialPrompt = null) {
+  async function renderPanel(initialPrompt = null, autoSend = false) {
     const body = document.getElementById("side-panel-body");
+    body.classList.toggle("agent-chat-active", activeTab === "chat");
     body.innerHTML = `
       <div class="agent-tabs" role="tablist">
         <button type="button" class="agent-tab ${activeTab === "chat" ? "active" : ""}" data-atab="chat">Chat</button>
@@ -89,7 +101,7 @@ window.LanApp = window.LanApp || {};
         <button type="button" class="agent-tab ${activeTab === "tasks" ? "active" : ""}" data-atab="tasks">Tasks</button>
         <button type="button" class="agent-tab ${activeTab === "settings" ? "active" : ""}" data-atab="settings">Settings</button>
       </div>
-      <div id="agent-tab-body" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;"></div>
+      <div id="agent-tab-body" style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;"></div>
     `;
 
     body.querySelectorAll(".agent-tab").forEach((btn) => {
@@ -100,13 +112,13 @@ window.LanApp = window.LanApp || {};
     });
 
     const tabBody = document.getElementById("agent-tab-body");
-    if (activeTab === "chat") await renderChatTab(tabBody, initialPrompt);
+    if (activeTab === "chat") await renderChatTab(tabBody, initialPrompt, autoSend);
     else if (activeTab === "memories") await renderMemoriesTab(tabBody);
     else if (activeTab === "tasks") await renderTasksTab(tabBody);
     else if (activeTab === "settings") await renderSettingsTab(tabBody);
   }
 
-  async function renderChatTab(container, initialPrompt) {
+  async function renderChatTab(container, initialPrompt, autoSend = false) {
     let sessions = [];
     let profile = null;
     let execs = [];
@@ -128,25 +140,33 @@ window.LanApp = window.LanApp || {};
     }
 
     container.innerHTML = `
-      <div style="display:flex;gap:6px;align-items:center;">
-        <select id="agent-session-select" class="input" style="padding:6px 8px;font-size:0.82rem;">
-          <option value="">+ New Assistant Session</option>
+      <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+        <select id="agent-session-select" class="input" style="padding:6px 8px;font-size:0.8rem;">
+          <option value="">+ New Care Conversation</option>
         </select>
-        <span class="badge-pill" style="white-space:nowrap;" title="Active provider">${ns.api.escapeHtml(profile.llm_configured ? profile.settings.model : "Tools mode")}</span>
+        <span class="badge-pill" style="white-space:nowrap;" title="Active assistant engine">${ns.api.escapeHtml(profile.llm_configured ? profile.settings.model : "Care Assistant")}</span>
       </div>
       <div class="agent-chips">
-        <button type="button" class="agent-chip" data-prompt="Check my recent symptom trends and triage status">Symptoms</button>
-        <button type="button" class="agent-chip" data-prompt="What are my medications and active treatment cycle?">Meds &amp; Cycle</button>
+        <button type="button" class="agent-chip" data-prompt="I missed taking my medicine dose — what should I watch out for?">Missed Med?</button>
+        <button type="button" class="agent-chip" data-prompt="Check my recent symptoms and care progress today like a doctor">Health Check</button>
+        <button type="button" class="agent-chip" data-prompt="Review my medications, active chemo cycle, and hydration today">Meds &amp; Cycle</button>
         <button type="button" class="agent-chip" data-prompt="Prepare my oncology doctor visit brief">Visit Brief</button>
+        <button type="button" class="agent-chip" data-prompt="Remind me daily at 8 PM to log my evening medications">Set Reminder</button>
         <button type="button" class="agent-chip" data-prompt="Summarize my unread messages">Unread</button>
-        <button type="button" class="agent-chip" data-prompt="What are my pending tasks?">Tasks</button>
         ${contextConvId ? `<button type="button" class="agent-chip" data-prompt="Summarize this conversation">Summarize chat</button>` : ""}
         ${contextConvId ? `<button type="button" class="agent-chip" data-prompt="Draft a polite reply for this conversation">Draft reply</button>` : ""}
       </div>
-      <div id="agent-turns" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:180px;padding:4px 0;"></div>
-      <div id="agent-extra"></div>
-      <form id="agent-chat-form" style="display:flex;gap:6px;">
-        <input id="agent-input" class="input" placeholder="Ask ${ns.api.escapeHtml(profile.name)}..." required />
+      <div id="agent-turns" style="flex:1 1 auto;overflow-y:auto;display:flex;flex-direction:column;gap:10px;min-height:220px;padding:4px 2px;"></div>
+      <div id="agent-extra" style="flex-shrink:0;"></div>
+      <div id="agent-ghost-bar" class="ghost-hint-bar" style="padding:4px 0;border-top:none;background:transparent;flex-shrink:0;">
+        <span class="ghost-hint-kicker">Quick ask:</span>
+        <button type="button" id="agent-ghost-fill" class="ghost-hint-pill">
+          <span id="agent-ghost-text">I missed taking my morning medicine — what should I do?</span>
+          <span class="ghost-tab-tag">Tap to fill</span>
+        </button>
+      </div>
+      <form id="agent-chat-form" style="display:flex;gap:6px;flex-shrink:0;">
+        <input id="agent-input" class="input" placeholder="Ask OncoGuide AI..." required />
         <button type="submit" id="agent-send-btn" class="btn btn-primary">Ask</button>
       </form>
     `;
@@ -175,23 +195,55 @@ window.LanApp = window.LanApp || {};
     function renderTurns() {
       const turnsEl = document.getElementById("agent-turns");
       const extraEl = document.getElementById("agent-extra");
+      const ghostBar = document.getElementById("agent-ghost-bar");
       if (!turnsEl) return;
+      if (ghostBar) ghostBar.classList.toggle("hidden", currentTurns.length > 0);
 
       if (currentTurns.length === 0) {
-        turnsEl.innerHTML = `<div class="muted-state">Ask your personal assistant to summarize chats, search messages, draft replies, save preferences, or set reminders.</div>`;
+        turnsEl.innerHTML = `<div class="muted-state" style="padding:20px 10px;">Ask OncoGuide AI anything about your medicines, side effects, lab numbers, or daily care — or tap a quick topic above.</div>`;
       } else {
         turnsEl.innerHTML = "";
-        currentTurns.forEach((t) => {
+        let lastAssistantEl = null;
+        currentTurns.forEach((t, idx) => {
           const div = document.createElement("div");
           div.className = `agent-turn ${t.role}`;
           if (t.role === "assistant") {
-            div.innerHTML = formatAgentText(t.content);
+            const contentDiv = document.createElement("div");
+            contentDiv.innerHTML = formatAgentText(t.content);
+            const actionsRow = document.createElement("div");
+            actionsRow.style.cssText = "display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;";
+            const listenBtn = document.createElement("button");
+            listenBtn.type = "button";
+            listenBtn.className = "listen-btn";
+            listenBtn.textContent = "🔊 Listen";
+            listenBtn.addEventListener("click", () => ns.notify.speakText(t.content, listenBtn));
+
+            const copyAiBtn = document.createElement("button");
+            copyAiBtn.type = "button";
+            copyAiBtn.id = `agent-copy-ai-${idx}`;
+            copyAiBtn.className = "copy-ai-btn";
+            copyAiBtn.textContent = "✨ Ask AI ▾";
+            copyAiBtn.addEventListener("click", () =>
+              ns.notify.openCopyForAiMenu(copyAiBtn, {
+                markdown: t.content,
+                prompt: `Explain this guidance even more simply and give me calm step-by-step actions I can take today:\n\n${t.content}`,
+                convId: contextConvId,
+              })
+            );
+            actionsRow.append(listenBtn, copyAiBtn);
+            div.append(contentDiv, actionsRow);
+            lastAssistantEl = div;
           } else {
             div.textContent = t.content;
           }
           turnsEl.appendChild(div);
         });
-        turnsEl.scrollTop = turnsEl.scrollHeight;
+        if (lastAssistantEl) {
+          const needTopAlign = lastAssistantEl.offsetHeight > Math.max(120, turnsEl.clientHeight - 24);
+          turnsEl.scrollTop = needTopAlign ? Math.max(0, lastAssistantEl.offsetTop - 8) : turnsEl.scrollHeight;
+        } else {
+          turnsEl.scrollTop = turnsEl.scrollHeight;
+        }
       }
 
       extraEl.innerHTML = "";
@@ -255,9 +307,7 @@ window.LanApp = window.LanApp || {};
     async function sendPrompt(text) {
       const input = document.getElementById("agent-input");
       const btn = document.getElementById("agent-send-btn");
-      btn.disabled = true;
-      btn.textContent = "...";
-      try {
+      const execAsk = async () => {
         const res = await ns.api.post("/api/agent/chat", {
           message: text,
           session_id: activeSessionId,
@@ -270,11 +320,27 @@ window.LanApp = window.LanApp || {};
         latestDraft = res.suggested_draft || null;
         if (input) input.value = "";
         renderTurns();
+      };
+      try {
+        if (ns.craft?.withButtonProgress && btn) {
+          await ns.craft.withButtonProgress(btn, execAsk, {
+            loadingLabel: "Thinking…",
+            doneLabel: "Ready",
+          });
+        } else {
+          if (btn) {
+            btn.disabled = true;
+            btn.textContent = "Thinking...";
+          }
+          await execAsk();
+        }
       } catch (err) {
         ns.notify.toast(err.message, "error");
       } finally {
-        btn.disabled = false;
-        btn.textContent = "Ask";
+        if (!ns.craft?.withButtonProgress && btn) {
+          btn.disabled = false;
+          btn.textContent = "Ask";
+        }
       }
     }
 
@@ -288,10 +354,45 @@ window.LanApp = window.LanApp || {};
       if (val) sendPrompt(val);
     });
 
+    const agentHints = [
+      "I missed taking my morning medicine — what should I do?",
+      "Check my hydration, cycle day, and recent check-ins today",
+      "Set a daily reminder at 8 PM so I don't miss my pills",
+      "Why is my white blood cell count important during chemo?",
+    ];
+    let agentHintIdx = 0;
+    const ghostFillBtn = document.getElementById("agent-ghost-fill");
+    const ghostTextEl = document.getElementById("agent-ghost-text");
+    if (ghostFillBtn && ghostTextEl) {
+      let paused = false;
+      ghostFillBtn.addEventListener("mouseenter", () => (paused = true));
+      ghostFillBtn.addEventListener("mouseleave", () => (paused = false));
+      ghostFillBtn.addEventListener("click", () => {
+        const inp = document.getElementById("agent-input");
+        if (inp) {
+          inp.value = ghostTextEl.textContent || "";
+          inp.focus();
+        }
+      });
+      const timer = setInterval(() => {
+        if (!document.body.contains(ghostTextEl)) {
+          clearInterval(timer);
+          return;
+        }
+        if (paused || document.activeElement?.id === "agent-input") return;
+        agentHintIdx = (agentHintIdx + 1) % agentHints.length;
+        ghostTextEl.textContent = agentHints[agentHintIdx];
+      }, 4800);
+    }
+
     renderTurns();
     if (initialPrompt) {
-      document.getElementById("agent-input").value = initialPrompt;
-      document.getElementById("agent-input").focus();
+      if (autoSend) {
+        sendPrompt(initialPrompt);
+      } else {
+        document.getElementById("agent-input").value = initialPrompt;
+        document.getElementById("agent-input").focus();
+      }
     }
   }
 
@@ -328,8 +429,12 @@ window.LanApp = window.LanApp || {};
             <button type="button" class="icon-btn del-mem" title="Delete memory">🗑</button>
           `;
           row.querySelector(".del-mem").addEventListener("click", async () => {
-            await ns.api.del(`/api/agent/memories/${m.id}`);
-            renderMemoriesTab(container);
+            try {
+              await ns.api.del(`/api/agent/memories/${m.id}`);
+              renderMemoriesTab(container);
+            } catch (err) {
+              ns.notify.toast(err.message || "Failed to delete memory", "error");
+            }
           });
           list.appendChild(row);
         });
@@ -337,11 +442,15 @@ window.LanApp = window.LanApp || {};
 
       document.getElementById("add-memory-form").addEventListener("submit", async (e) => {
         e.preventDefault();
-        await ns.api.post("/api/agent/memories", {
-          memory_type: document.getElementById("mem-type").value,
-          content: document.getElementById("mem-content").value,
-        });
-        renderMemoriesTab(container);
+        try {
+          await ns.api.post("/api/agent/memories", {
+            memory_type: document.getElementById("mem-type").value,
+            content: document.getElementById("mem-content").value,
+          });
+          renderMemoriesTab(container);
+        } catch (err) {
+          ns.notify.toast(err.message || "Failed to save memory", "error");
+        }
       });
     } catch (err) {
       container.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
@@ -381,8 +490,12 @@ window.LanApp = window.LanApp || {};
           const doneBtn = row.querySelector(".done-task");
           if (doneBtn) {
             doneBtn.addEventListener("click", async () => {
-              await ns.api.patch(`/api/agent/tasks/${t.id}`, { status: "completed" });
-              renderTasksTab(container);
+              try {
+                await ns.api.patch(`/api/agent/tasks/${t.id}`, { status: "completed" });
+                renderTasksTab(container);
+              } catch (err) {
+                ns.notify.toast(err.message || "Failed to complete task", "error");
+              }
             });
           }
           list.appendChild(row);
@@ -392,12 +505,21 @@ window.LanApp = window.LanApp || {};
       document.getElementById("add-task-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const rawWhen = document.getElementById("task-when").value;
-        await ns.api.post("/api/agent/tasks", {
-          task_type: "reminder",
-          description: document.getElementById("task-desc").value,
-          scheduled_at: rawWhen ? new Date(rawWhen).toISOString() : null,
-        });
-        renderTasksTab(container);
+        const parsedWhen = rawWhen ? new Date(rawWhen) : null;
+        if (parsedWhen && Number.isNaN(parsedWhen.getTime())) {
+          ns.notify.toast("Invalid reminder date/time", "error");
+          return;
+        }
+        try {
+          await ns.api.post("/api/agent/tasks", {
+            task_type: "reminder",
+            description: document.getElementById("task-desc").value,
+            scheduled_at: parsedWhen ? parsedWhen.toISOString() : null,
+          });
+          renderTasksTab(container);
+        } catch (err) {
+          ns.notify.toast(err.message || "Failed to create task", "error");
+        }
       });
     } catch (err) {
       container.innerHTML = `<div class="error-banner">${ns.api.escapeHtml(err.message)}</div>`;
@@ -422,7 +544,7 @@ window.LanApp = window.LanApp || {};
           <input id="ag-personality" class="input" value="${ns.api.escapeHtml(profile.settings.personality)}" required />
           <label style="font-size:0.8rem;font-weight:600;">Timezone</label>
           <input id="ag-tz" class="input" value="${ns.api.escapeHtml(profile.settings.timezone)}" required />
-          <div class="toggle-row"><span>Memory enabled</span><input id="ag-mem-enabled" type="checkbox" ${profile.settings.memory_enabled ? "checked" : ""} /></div>
+          <div class="toggle-row"><span>Memory enabled</span><input id="ag-mem-enabled" class="craft-switch" type="checkbox" ${profile.settings.memory_enabled ? "checked" : ""} /></div>
           <button type="submit" class="btn btn-primary">Save Settings</button>
         </form>
         <div style="border-top:1px solid var(--border);padding-top:10px;">
@@ -439,14 +561,18 @@ window.LanApp = window.LanApp || {};
 
       document.getElementById("agent-settings-form").addEventListener("submit", async (e) => {
         e.preventDefault();
-        await ns.api.patch("/api/agent/settings", {
-          name: document.getElementById("ag-name").value,
-          model: document.getElementById("ag-model").value,
-          personality: document.getElementById("ag-personality").value,
-          timezone: document.getElementById("ag-tz").value,
-          memory_enabled: document.getElementById("ag-mem-enabled").checked,
-        });
-        ns.notify.toast("Assistant settings saved", "success");
+        try {
+          await ns.api.patch("/api/agent/settings", {
+            name: document.getElementById("ag-name").value,
+            model: document.getElementById("ag-model").value,
+            personality: document.getElementById("ag-personality").value,
+            timezone: document.getElementById("ag-tz").value,
+            memory_enabled: document.getElementById("ag-mem-enabled").checked,
+          });
+          ns.notify.toast("Assistant settings saved", "success");
+        } catch (err) {
+          ns.notify.toast(err.message || "Failed to save settings", "error");
+        }
       });
 
       const permLabels = {
@@ -462,10 +588,15 @@ window.LanApp = window.LanApp || {};
       Object.entries(permLabels).forEach(([key, label]) => {
         const row = document.createElement("label");
         row.className = "toggle-row";
-        row.innerHTML = `<span>${label}</span><input type="checkbox" ${perms[key] ? "checked" : ""} />`;
+        row.innerHTML = `<span>${label}</span><input type="checkbox" class="craft-switch" ${perms[key] ? "checked" : ""} />`;
         row.querySelector("input").addEventListener("change", async (e) => {
-          await ns.api.patch("/api/agent/permissions", { [key]: e.target.checked });
-          ns.notify.toast("Permission updated", "success");
+          try {
+            await ns.api.patch("/api/agent/permissions", { [key]: e.target.checked });
+            ns.notify.toast("Permission updated", "success");
+          } catch (err) {
+            e.target.checked = !e.target.checked;
+            ns.notify.toast(err.message || "Failed to update permission", "error");
+          }
         });
         permBox.appendChild(row);
       });

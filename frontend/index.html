@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OncoCircle AI — Cancer Care &amp; Clinical Messenger</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/themes.css?v=20261213_5" />
-  <link rel="stylesheet" href="/css/style.css?v=20261213_5" />
-  <link rel="stylesheet" href="/css/medical.css?v=20261213_5" />
-  <link rel="stylesheet" href="/css/responsive.css?v=20261213_5" />
+  <link rel="stylesheet" href="/css/fonts.css?v=20261216_27" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261216_27" />
+  <link rel="stylesheet" href="/css/style.css?v=20261216_27" />
+  <link rel="stylesheet" href="/css/medical.css?v=20261216_27" />
+  <link rel="stylesheet" href="/css/responsive.css?v=20261216_27" />
 </head>
 <body>
   <div id="app-shell" class="app-shell hud-mode">
@@ -25,6 +26,7 @@
             <span class="user-pill-meta">
               <span id="my-display-name" class="user-pill-name">Loading...</span>
               <span class="connection-status">
+                <span id="my-role-tag" style="font-weight:700;text-transform:capitalize;color:var(--accent);"></span>
                 <span id="ws-dot" class="status-dot"></span>
                 <span id="ws-label">Connecting</span>
               </span>
@@ -32,7 +34,12 @@
           </button>
         </div>
 
-        <nav class="nav-segmented" aria-label="Workspace mode">
+        <nav class="nav-segmented" id="nav-segmented" aria-label="Workspace mode">
+          <span id="nav-pill-glider" class="nav-pill-glider" aria-hidden="true"></span>
+          <button type="button" id="mode-clinician-btn" class="mode-btn hidden">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12h6"/><path d="M12 9v6"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg>
+            Clinician Desk
+          </button>
           <button type="button" id="mode-hud-btn" class="mode-btn active">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
             Today &amp; Activity
@@ -52,11 +59,11 @@
         </nav>
 
         <div class="nav-actions">
+          <button type="button" id="easy-read-toggle-btn" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.77rem;" title="Easy-Read Larger Text &amp; Spacing">A+</button>
           <button type="button" id="neuropathy-toggle-btn" class="btn btn-secondary" style="min-height:34px;padding:4px 10px;font-size:0.77rem;" title="Low-Fatigue / Neuropathy Big Tap Mode">Big Tap</button>
           <button type="button" id="starred-btn" class="icon-btn" title="Starred messages" aria-label="Starred messages">★</button>
           <button type="button" id="global-search-btn" class="icon-btn" title="Search messages" aria-label="Search messages">🔍</button>
           <button type="button" id="new-chat-btn" class="icon-btn" title="New conversation" aria-label="New conversation">＋</button>
-          <button type="button" id="theme-btn" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme">🌙</button>
           <button type="button" id="sos-trigger-btn" class="sos-btn" title="Emergency Oncology SOS">SOS</button>
         </div>
       </header>
@@ -113,6 +120,7 @@
             </div>
           </div>
           <div class="chat-header-actions">
+            <button type="button" id="chat-copy-ai-btn" class="btn btn-secondary copy-ai-btn" style="min-height:32px;padding:4px 10px;font-size:0.77rem;" title="Ask OncoGuide AI or copy care summary">✨ Ask AI ▾</button>
             <button type="button" id="chat-help-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;" title="Family Help Request Board">Help Board</button>
             <button type="button" id="call-audio-btn" class="icon-btn hidden" title="Voice call (Encrypted P2P)" aria-label="Voice call">📞</button>
             <button type="button" id="call-video-btn" class="icon-btn hidden" title="Video call (Encrypted P2P)" aria-label="Video call">📹</button>
@@ -162,10 +170,21 @@
           <button type="button" id="ql-water-btn" class="quick-pill">+250ml Water</button>
           <button type="button" id="ql-med-btn" class="quick-pill">+ Took Med</button>
           <button type="button" id="ql-pain-btn" class="quick-pill">+ Pain 1-10</button>
-          <button type="button" id="ql-dictate-btn" class="quick-pill" title="Hands-free Voice-to-Text dictation">Dictate</button>
+          <button type="button" id="ql-dictate-btn" class="quick-pill voice-pill-btn" title="Hands-free Voice-to-Text dictation">
+            <span class="voice-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="voice-pill-label">Dictate</span>
+          </button>
           <label id="ql-proxy-wrap" class="quick-pill hidden" style="cursor:pointer;">
-            <input id="ql-proxy-toggle" type="checkbox" style="margin-right:5px;" /> Post on behalf of patient
+            <input id="ql-proxy-toggle" class="craft-switch" type="checkbox" style="margin-right:7px;" /> Post on behalf of patient
           </label>
+        </div>
+
+        <div id="chat-ghost-hint" class="ghost-hint-bar" aria-label="Tap to fill a suggested update">
+          <span class="ghost-hint-kicker">Quick phrase:</span>
+          <button type="button" id="chat-ghost-fill-btn" class="ghost-hint-pill" title="Tap to fill message box">
+            <span id="chat-ghost-text">I took my morning meds and drank 500ml water.</span>
+            <span class="ghost-tab-tag">Tap to use</span>
+          </button>
         </div>
 
         <footer class="composer">
@@ -199,7 +218,10 @@
     <aside id="side-panel" class="side-panel hidden" aria-label="Details panel">
       <header class="side-panel-header">
         <h3 id="side-panel-title" style="margin:0;font-size:1rem;">Details</h3>
-        <button type="button" id="side-panel-close" class="icon-btn" aria-label="Close panel">✕</button>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button type="button" id="side-panel-expand" class="icon-btn" title="Expand or compact panel width" aria-label="Toggle wide panel">⤢</button>
+          <button type="button" id="side-panel-close" class="icon-btn" aria-label="Close panel">✕</button>
+        </div>
       </header>
       <div id="side-panel-body" class="side-panel-body"></div>
     </aside>
@@ -240,17 +262,21 @@
     </div>
   </div>
 
-  <script src="/js/api.js?v=20261213_5"></script>
-  <script src="/js/notifications.js?v=20261213_5"></script>
-  <script src="/js/websocket.js?v=20261213_5"></script>
-  <script src="/js/attachments.js?v=20261213_5"></script>
-  <script src="/js/voice.js?v=20261213_5"></script>
-  <script src="/js/emoji-picker.js?v=20261213_5"></script>
-  <script src="/js/webrtc.js?v=20261213_5"></script>
-  <script src="/js/message-actions.js?v=20261213_5"></script>
-  <script src="/js/chat.js?v=20261213_5"></script>
-  <script src="/js/agent.js?v=20261213_5"></script>
-  <script src="/js/medical.js?v=20261213_5"></script>
-  <script src="/js/app.js?v=20261213_5"></script>
+  <script src="/js/api.js?v=20261216_27"></script>
+  <script src="/js/craft.js?v=20261216_27"></script>
+  <script src="/js/notifications.js?v=20261216_27"></script>
+  <script src="/js/websocket.js?v=20261216_27"></script>
+  <script src="/js/attachments.js?v=20261216_27"></script>
+  <script src="/js/voice.js?v=20261216_27"></script>
+  <script src="/js/emoji-picker.js?v=20261216_27"></script>
+  <script src="/js/webrtc.js?v=20261216_27"></script>
+  <script src="/js/message-actions.js?v=20261216_27"></script>
+  <script src="/js/chat.js?v=20261216_27"></script>
+  <script src="/js/agent.js?v=20261216_27"></script>
+  <script src="/js/vendor/three-bundle.min.js?v=20261216_27"></script>
+  <script src="/js/bodymap3d.js?v=20261216_27"></script>
+  <script src="/js/clinician.js?v=20261216_27"></script>
+  <script src="/js/medical.js?v=20261216_27"></script>
+  <script src="/js/app.js?v=20261216_27"></script>
 </body>
 </html>

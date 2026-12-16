@@ -1,66 +1,117 @@
+@media (max-width: 1180px) and (min-width: 769px) {
+  .top-floating-nav {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .nav-segmented {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 @media (max-width: 900px) {
-  .side-panel {
+  .side-panel,
+  .side-panel.expanded {
     position: fixed;
     top: 0;
     right: 0;
     bottom: 0;
     width: 100%;
-    max-width: 390px;
+    max-width: 480px;
     z-index: 1050;
     box-shadow: var(--shadow-lg);
+  }
+  #side-panel-expand {
+    display: none;
   }
 }
 
 @media (max-width: 768px) {
   .top-nav-wrap {
-    padding: 8px 10px;
+    padding: 6px 10px;
   }
 
   .top-floating-nav {
     flex-wrap: wrap;
-    padding: 6px 8px;
-    gap: 8px;
+    padding: 5px 8px;
+    gap: 6px;
+    backdrop-filter: none;
+    overflow: visible;
+    background: var(--bg-surface);
+  }
+
+  .nav-actions {
+    flex-wrap: wrap;
   }
 
   .nav-logo-text {
     display: none;
   }
 
-  .nav-segmented {
-    order: 3;
-    width: 100%;
-    justify-content: space-between;
-    overflow-x: auto;
-  }
-
-  .nav-segmented .mode-btn {
-    flex: 1;
-    justify-content: center;
-    padding: 6px 6px;
-    font-size: 0.72rem;
-    gap: 4px;
-  }
-
-  .nav-segmented .mode-btn svg {
+  .nav-pill-glider {
     display: none;
   }
 
-  body.neuropathy-mode .nav-segmented {
-    flex-wrap: wrap;
-    border-radius: 16px;
+  .nav-segmented {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 95;
+    width: 100%;
+    border-radius: 16px 16px 0 0;
+    border-bottom: none;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    background: var(--bg-surface);
+    box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.08);
+    justify-content: space-around;
+    overflow-x: visible;
+    gap: 2px;
+  }
+
+  .nav-segmented .mode-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 44px;
+    padding: 4px 2px;
+    font-size: 0.59rem;
+    letter-spacing: -0.02em;
+    gap: 2px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .nav-segmented .mode-btn.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    box-shadow: none;
+  }
+
+  .nav-segmented .mode-btn svg {
+    display: block;
+    width: 15px;
+    height: 15px;
   }
 
   body.neuropathy-mode .nav-segmented .mode-btn {
-    flex: 1 1 45%;
-    min-height: 44px;
-    padding: 8px 6px;
-    font-size: 0.82rem;
+    min-height: 48px;
+    padding: 4px 2px;
+    font-size: 0.7rem;
+  }
+
+  .medical-hud-view {
+    padding: 12px 12px calc(80px + env(safe-area-inset-bottom));
   }
 
   .sidebar {
     width: 100% !important;
     max-width: none !important;
     min-width: 0 !important;
+    padding-bottom: calc(62px + env(safe-area-inset-bottom));
     border-right: none;
     transform: translate3d(0, 0, 0);
     transition: transform 380ms var(--spring-ios), opacity 320ms var(--spring-ios);
@@ -78,8 +129,9 @@
 
   .chat-pane {
     position: absolute;
-    inset: 0;
+    inset: 0 0 calc(58px + env(safe-area-inset-bottom)) 0;
     width: 100%;
+    height: auto !important;
     z-index: 50;
     transform: translate3d(100%, 0, 0);
     transition: transform 380ms var(--spring-ios);
@@ -99,10 +151,33 @@
   .chat-header {
     padding: 8px 10px;
     gap: 6px;
+    flex-wrap: wrap;
+    min-height: auto;
+  }
+
+  .chat-header-left {
+    flex: 1 1 200px;
+    min-width: 0;
   }
 
   .chat-header-actions {
-    gap: 2px;
+    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  @media (max-width: 540px) {
+    .chat-header-left {
+      flex: 1 1 100%;
+    }
+
+    .chat-header-actions {
+      width: 100%;
+      justify-content: flex-start;
+      overflow-x: auto;
+      flex-wrap: nowrap;
+      padding-top: 2px;
+    }
   }
 
   .chat-header-actions .icon-btn {

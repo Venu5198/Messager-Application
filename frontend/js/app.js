@@ -153,8 +153,8 @@
       </div>
       <form id="profile-form">
         <div class="form-group">
-          <label>Username</label>
-          <input class="input" value="@${api.escapeHtml(me.username)}" disabled />
+          <label>Username &amp; Role</label>
+          <input class="input" value="@${api.escapeHtml(me.username)} · ${api.escapeHtml((me.role || "patient").toUpperCase())}${me.specialty ? ` (${api.escapeHtml(me.specialty)})` : ""}" disabled />
         </div>
         <div class="form-group">
           <label for="prof-display-name">Display Name</label>
@@ -231,8 +231,12 @@
       const revBtn = row.querySelector(".revoke-btn");
       if (revBtn) {
         revBtn.addEventListener("click", async () => {
-          await api.del(`/api/auth/sessions/${s.id}`);
-          openProfileModal();
+          try {
+            await api.del(`/api/auth/sessions/${s.id}`);
+            openProfileModal();
+          } catch (err) {
+            notify.toast(err.message || "Failed to revoke session", "error");
+          }
         });
       }
       sList.appendChild(row);
@@ -274,7 +278,7 @@
         const me = await api.get("/api/auth/me", { skipAuthRedirect: true });
         chat.setCurrentUser(me);
       } catch (_) {
-        window.location.href = "/login";
+        window.location.href = "/welcome";
         return;
       }
     }
@@ -282,8 +286,24 @@
     try {
       const me = chat.getCurrentUser() || (await api.get("/api/auth/me"));
       chat.setCurrentUser(me);
+      if (typeof me.easy_read_mode === "boolean") {
+        document.body.classList.toggle("easy-read-mode", me.easy_read_mode);
+        localStorage.setItem("oncocircle_easy_read", me.easy_read_mode ? "true" : "false");
+        document.getElementById("easy-read-toggle-btn")?.classList.toggle("btn-primary", me.easy_read_mode);
+      }
+      if (typeof me.neuropathy_mode === "boolean") {
+        document.body.classList.toggle("neuropathy-mode", me.neuropathy_mode);
+        localStorage.setItem("oncocircle_neuropathy", me.neuropathy_mode ? "true" : "false");
+        document.getElementById("neuropathy-toggle-btn")?.classList.toggle("btn-primary", me.neuropathy_mode);
+      }
       api.applyWallpaper(me.chat_wallpaper);
       document.getElementById("my-display-name").textContent = me.display_name;
+      const roleTag = document.getElementById("my-role-tag");
+      if (roleTag) roleTag.textContent = `${me.role || "patient"} ·`;
+      const peerBtn = document.getElementById("peer-buddy-btn");
+      if (peerBtn) peerBtn.classList.toggle("hidden", me.role !== "patient");
+      const clinBtn = document.getElementById("mode-clinician-btn");
+      if (clinBtn) clinBtn.classList.toggle("hidden", me.role !== "clinician");
       api.renderAvatar(document.getElementById("my-avatar"), me.display_name, me.avatar);
 
       const [users, convs] = await Promise.all([api.get("/api/users"), api.get("/api/conversations")]);
@@ -296,14 +316,17 @@
       ws.connect();
       if (window.LanApp.medical) {
         window.LanApp.medical.bindStaticControls();
-        await window.LanApp.medical.refreshHud();
+        if (me.role === "clinician") {
+          window.LanApp.medical.setMode("clinician");
+        } else {
+          await window.LanApp.medical.refreshHud();
+        }
       }
     } catch (err) {
       notify.toast(err.message, "error");
     }
 
     // Bind static UI controls
-    document.getElementById("theme-btn").addEventListener("click", () => api.toggleTheme());
     document.getElementById("profile-btn").addEventListener("click", openProfileModal);
     document.getElementById("agent-btn").addEventListener("click", () => window.LanApp.agent.openPanel());
     document.getElementById("chat-ai-assist-btn").addEventListener("click", () => {
@@ -345,9 +368,12 @@
 
     document.getElementById("side-panel-close").addEventListener("click", () => chat.closeSidePanel());
     document.getElementById("cancel-reply-btn").addEventListener("click", () => {
+      const wasEditing = document.getElementById("reply-banner-title")?.textContent === "Editing message";
       chat.setReplyTarget(null);
       chat.setEditTarget(null);
-      document.getElementById("message-input").value = "";
+      if (wasEditing) {
+        document.getElementById("message-input").value = "";
+      }
     });
 
     document.getElementById("send-btn").addEventListener("click", () => chat.sendCurrentMessage());

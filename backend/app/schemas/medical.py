@@ -23,6 +23,9 @@ class CareCircleCreateRequest(BaseModel):
     allergies: list[str] = Field(default_factory=list)
     emergency_contact_name: Optional[str] = Field(default=None, max_length=80)
     emergency_contact_phone: Optional[str] = Field(default=None, max_length=40)
+    height_cm: Optional[float] = Field(default=None, ge=50.0, le=260.0)
+    age_years: Optional[int] = Field(default=None, ge=1, le=125)
+    biological_sex: Optional[Literal["male", "female"]] = None
 
 
 class CareCircleUpdateRequest(BaseModel):
@@ -32,6 +35,9 @@ class CareCircleUpdateRequest(BaseModel):
     allergies: Optional[list[str]] = None
     emergency_contact_name: Optional[str] = Field(default=None, max_length=80)
     emergency_contact_phone: Optional[str] = Field(default=None, max_length=40)
+    height_cm: Optional[float] = Field(default=None, ge=50.0, le=260.0)
+    age_years: Optional[int] = Field(default=None, ge=1, le=125)
+    biological_sex: Optional[Literal["male", "female"]] = None
 
 
 class CareCircleMemberRequest(BaseModel):
@@ -44,6 +50,11 @@ class ConsentUpdateRequest(BaseModel):
     caregiver_symptoms: Optional[bool] = None
     caregiver_meds: Optional[bool] = None
     clinician_ai_briefs: Optional[bool] = None
+
+
+class OnboardingUpdateRequest(BaseModel):
+    onboarding_dismissed: Optional[bool] = None
+    onboarding_completed_keys: Optional[list[str]] = None
 
 
 class CareCircleOut(BaseModel):
@@ -61,10 +72,15 @@ class CareCircleOut(BaseModel):
     allergies: list[str] = Field(default_factory=list)
     emergency_contact_name: Optional[str] = None
     emergency_contact_phone: Optional[str] = None
+    height_cm: Optional[float] = None
+    age_years: Optional[int] = None
+    biological_sex: Optional[str] = None
     status_broadcast: Optional[str] = None
     status_updated_at: Optional[datetime] = None
     share_for_peer_buddy: bool = True
     consent_settings: ConsentSettingsSchema
+    onboarding_dismissed: bool = False
+    onboarding_completed_keys: list[str] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -81,6 +97,13 @@ class PhiAuditLogOut(BaseModel):
     created_at: datetime
 
 
+class BodyMapEntrySchema(BaseModel):
+    region_code: str = Field(..., min_length=1, max_length=40)
+    region_label: str = Field(..., min_length=1, max_length=80)
+    symptom_type: Literal["pain", "neuropathy", "rash", "swelling"] = "pain"
+    severity: int = Field(default=5, ge=1, le=10)
+
+
 class SymptomLogCreateRequest(BaseModel):
     care_circle_id: str
     temperature_c: Optional[float] = Field(default=None, ge=33.0, le=43.0)
@@ -95,6 +118,10 @@ class SymptomLogCreateRequest(BaseModel):
     mood_score: int = Field(default=5, ge=0, le=10)
     hydration_ml: Optional[int] = Field(default=None, ge=0, le=10000)
     red_flags: list[str] = Field(default_factory=list)
+    stools_per_day: Optional[int] = Field(default=None, ge=0, le=40)
+    oral_intake: Optional[Literal["normal", "reduced", "liquids_only", "unable"]] = None
+    adl_impact: Optional[Literal["none", "mild_iadl", "self_care_limited", "urgent"]] = None
+    body_map_entries: list[BodyMapEntrySchema] = Field(default_factory=list)
     notes: Optional[str] = Field(default=None, max_length=2000)
     voice_attachment_id: Optional[str] = None
 
@@ -118,6 +145,11 @@ class SymptomLogOut(BaseModel):
     mood_score: int
     hydration_ml: Optional[int] = None
     red_flags: list[str]
+    stools_per_day: Optional[int] = None
+    oral_intake: Optional[str] = None
+    adl_impact: Optional[str] = None
+    body_map_entries: list[BodyMapEntrySchema] = Field(default_factory=list)
+    ctcae_grades: dict[str, int] = Field(default_factory=dict)
     notes: Optional[str] = None
     triage_level: Literal["green", "amber", "red"]
     triage_reasons: list[str]
@@ -141,6 +173,10 @@ class TriageAlertOut(BaseModel):
     resolved_by: Optional[str] = None
     resolved_at: Optional[datetime] = None
     resolution_note: Optional[str] = None
+    pinned_for_oncologist: bool = False
+    handoff_note: Optional[str] = None
+    handoff_by_name: Optional[str] = None
+    handoff_at: Optional[datetime] = None
     created_at: datetime
 
 
@@ -190,6 +226,10 @@ class TreatmentCycleOut(BaseModel):
     location: Optional[str] = None
     notes: Optional[str] = None
     status: str
+    clearance_status: str = "pending"
+    cleared_by_name: Optional[str] = None
+    cleared_at: Optional[datetime] = None
+    defer_reason: Optional[str] = None
 
 
 class MedicationCreateRequest(BaseModel):
@@ -238,12 +278,14 @@ class BiomarkerOut(BaseModel):
     unit: str = ""
     ref_range: str = ""
     flag: str = "normal"
+    ctcae_grade: Optional[int] = None
 
 
 class MedicalReportOut(BaseModel):
     id: str
     care_circle_id: str
     patient_id: str
+    uploaded_by_id: str = ""
     title: str
     category: str
     report_date: datetime
@@ -254,8 +296,16 @@ class MedicalReportOut(BaseModel):
     biomarkers: list[BiomarkerOut] = Field(default_factory=list)
     ai_plain_summary: Optional[str] = None
     doctor_questions: list[str] = Field(default_factory=list)
+    reviewed_by_id: Optional[str] = None
+    reviewed_by_name: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+    clinician_note: Optional[str] = None
     disclaimer: str
     created_at: datetime
+
+
+class ReportReviewRequest(BaseModel):
+    clinician_note: Optional[str] = Field(default=None, max_length=1000)
 
 
 class StatusBroadcastRequest(BaseModel):
@@ -372,6 +422,10 @@ class DailyCheckinRequest(BaseModel):
     water_ml: int = Field(default=250, ge=0, le=3000)
     sleep_hours: Optional[float] = Field(default=None, ge=0.0, le=24.0)
     red_flags: list[str] = Field(default_factory=list)
+    stools_per_day: Optional[int] = Field(default=None, ge=0, le=40)
+    oral_intake: Optional[Literal["normal", "reduced", "liquids_only", "unable"]] = None
+    adl_impact: Optional[Literal["none", "mild_iadl", "self_care_limited", "urgent"]] = None
+    body_map_entries: list[BodyMapEntrySchema] = Field(default_factory=list)
     notes: Optional[str] = Field(default=None, max_length=1000)
 
 
@@ -388,6 +442,9 @@ class ErEmergencyCardOut(BaseModel):
     active_medications: list[str] = Field(default_factory=list)
     emergency_contact_name: Optional[str] = None
     emergency_contact_phone: Optional[str] = None
+    height_cm: Optional[float] = None
+    age_years: Optional[int] = None
+    biological_sex: Optional[str] = None
     oncologists: list[str] = Field(default_factory=list)
     precaution_note: str
     generated_at: datetime
@@ -414,6 +471,36 @@ class VisitSummaryOut(BaseModel):
     printable_markdown: str
     disclaimer: str
     generated_at: datetime
+
+
+class AppointmentCreateRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=140)
+    appointment_type: Literal["chemo_infusion", "oncologist_visit", "lab_draw", "imaging_scan", "radiation", "other"] = "oncologist_visit"
+    scheduled_at: datetime
+    location: Optional[str] = Field(default=None, max_length=140)
+    doctor_name: Optional[str] = Field(default=None, max_length=100)
+    prep_notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class AppointmentUpdateRequest(BaseModel):
+    status: Optional[Literal["scheduled", "completed", "cancelled"]] = None
+    scheduled_at: Optional[datetime] = None
+    location: Optional[str] = Field(default=None, max_length=140)
+    prep_notes: Optional[str] = Field(default=None, max_length=500)
+
+
+class AppointmentOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    title: str
+    appointment_type: str
+    scheduled_at: datetime
+    location: Optional[str] = None
+    doctor_name: Optional[str] = None
+    prep_notes: Optional[str] = None
+    status: str
+    created_at: datetime
 
 
 class RtcConfigOut(BaseModel):

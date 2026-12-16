@@ -5,10 +5,19 @@ from typing import Literal, Optional
 
 import pymongo
 from beanie import Document, PydanticObjectId
-from pydantic import Field
+from pydantic import BaseModel, Field
 from pymongo import IndexModel
 
 from backend.app.utils import utc_now
+
+
+class BodyMapEntry(BaseModel):
+    """Single clickable body-region symptom entry."""
+
+    region_code: str = Field(..., min_length=1, max_length=40)
+    region_label: str = Field(..., min_length=1, max_length=80)
+    symptom_type: Literal["pain", "neuropathy", "rash", "swelling"] = "pain"
+    severity: int = Field(default=5, ge=1, le=10)
 
 
 class SymptomLog(Document):
@@ -30,6 +39,11 @@ class SymptomLog(Document):
     mood_score: int = Field(default=5, ge=0, le=10)
     hydration_ml: Optional[int] = Field(default=None, ge=0, le=10000)
     red_flags: list[str] = Field(default_factory=list)
+    stools_per_day: Optional[int] = Field(default=None, ge=0, le=40)
+    oral_intake: Optional[Literal["normal", "reduced", "liquids_only", "unable"]] = None
+    adl_impact: Optional[Literal["none", "mild_iadl", "self_care_limited", "urgent"]] = None
+    body_map_entries: list[BodyMapEntry] = Field(default_factory=list)
+    ctcae_grades: dict[str, int] = Field(default_factory=dict)
     notes: Optional[str] = Field(default=None, max_length=2000)
     voice_attachment_id: Optional[PydanticObjectId] = None
     triage_level: Literal["green", "amber", "red"] = "green"

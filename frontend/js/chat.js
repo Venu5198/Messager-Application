@@ -75,6 +75,19 @@ window.LanApp = window.LanApp || {};
     if (conv.id === activeConversationId) renderChatHeader();
   }
 
+  function removeConversation(convId) {
+    const idx = conversations.findIndex((c) => c.id === convId);
+    if (idx >= 0) conversations.splice(idx, 1);
+    if (activeConversationId === convId) {
+      activeConversationId = null;
+      document.getElementById("chat-active")?.classList.add("hidden");
+      document.getElementById("empty-chat")?.classList.remove("hidden");
+      document.getElementById("app-shell")?.classList.remove("mobile-chat-open");
+    }
+    renderConversationList();
+    updateDocumentTitleUnread();
+  }
+
   function renderConversationList() {
     const listEl = document.getElementById("conversation-list");
     const filterText = (document.getElementById("sidebar-filter")?.value || "").trim().toLowerCase();
@@ -385,7 +398,11 @@ window.LanApp = window.LanApp || {};
   }
 
   function spawnReactionBurst(anchorEl, emoji) {
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (ns.craft?.isReducedMotion?.() || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    if (["❤️", "❤", "♥", "💖", "💗", "🩺"].includes(emoji) && ns.craft?.spawnCalmHeart) {
+      ns.craft.spawnCalmHeart(anchorEl);
+      return;
+    }
     requestAnimationFrame(() => {
       const rect = anchorEl.getBoundingClientRect();
       if (!rect.width) return;
@@ -1290,7 +1307,15 @@ window.LanApp = window.LanApp || {};
     });
 
     ns.ws.on("conversation.updated", (conv) => {
+      if (currentUser && Array.isArray(conv.members) && !conv.members.some((m) => m.user.id === currentUser.id)) {
+        removeConversation(conv.id);
+        return;
+      }
       upsertConversation(conv);
+    });
+
+    ns.ws.on("conversation.removed", (data) => {
+      if (data?.conversation_id) removeConversation(data.conversation_id);
     });
 
     ns.ws.on("user.online", (data) => updatePresence(data.user_id, true, data.last_seen));

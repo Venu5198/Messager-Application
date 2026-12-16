@@ -5,12 +5,13 @@ from typing import Any, Literal, Optional
 from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 
-from backend.app.models.medical.symptom_log import SymptomLog
+from backend.app.models.medical.symptom_log import BodyMapEntry, SymptomLog
 from backend.app.models.medical.triage_alert import TriageAlert
 from backend.app.models.user import User
 from backend.app.repositories.user_repository import UserRepository
 from backend.app.schemas.medical import (
     AlertResolveRequest,
+    BodyMapEntrySchema,
     SosTriggerRequest,
     SymptomLogCreateRequest,
     SymptomLogOut,
@@ -40,12 +41,73 @@ class TriageService:
         self.user_repo = UserRepository()
 
     @staticmethod
+    def evaluate_ctcae(payload: SymptomLogCreateRequest) -> dict[str, int]:
+        """Deterministic NCI CTCAE v5 toxicity grading (0-4) incorporating ADL/functional impact."""
+        grades: dict[str, int] = {}
+
+        if payload.temperature_c is not None:
+            if payload.temperature_c > 40.0:
+                grades["fever"] = 3
+            elif payload.temperature_c >= 39.1:
+                grades["fever"] = 2
+            elif payload.temperature_c >= 38.0:
+                grades["fever"] = 1
+
+        if payload.pain_score > 0:
+            if (
+                payload.pain_score >= 8
+                or (payload.pain_score >= 4 and payload.adl_impact in ("self_care_limited", "urgent"))
+            ):
+                grades["pain"] = 3
+            elif payload.pain_score >= 4 or payload.adl_impact == "mild_iadl":
+                grades["pain"] = 2
+            else:
+                grades["pain"] = 1
+
+        if payload.nausea_score > 0 or payload.oral_intake in ("reduced", "liquids_only", "unable"):
+            if payload.oral_intake == "unable" or payload.nausea_score >= 9:
+                grades["nausea_oral_intake"] = 3
+            elif payload.oral_intake in ("reduced", "liquids_only") or payload.nausea_score >= 5:
+                grades["nausea_oral_intake"] = 2
+            else:
+                grades["nausea_oral_intake"] = 1
+
+        if payload.stools_per_day is not None and payload.stools_per_day > 0:
+            if payload.stools_per_day >= 7:
+                grades["diarrhea"] = 3
+            elif payload.stools_per_day >= 4:
+                grades["diarrhea"] = 2
+            else:
+                grades["diarrhea"] = 1
+
+        if payload.neuropathy_score > 0:
+            if (
+                payload.neuropathy_score >= 8
+                or (payload.neuropathy_score >= 4 and payload.adl_impact in ("self_care_limited", "urgent"))
+            ):
+                grades["neuropathy"] = 3
+            elif payload.neuropathy_score >= 4 or payload.adl_impact == "mild_iadl":
+                grades["neuropathy"] = 2
+            else:
+                grades["neuropathy"] = 1
+
+        if payload.adl_impact == "urgent":
+            grades["functional_adl"] = 3
+        elif payload.adl_impact == "self_care_limited":
+            grades["functional_adl"] = 3
+        elif payload.adl_impact == "mild_iadl":
+            grades["functional_adl"] = 2
+
+        return grades
+
+    @staticmethod
     def evaluate_triage(
         payload: SymptomLogCreateRequest,
     ) -> tuple[Literal["green", "amber", "red"], list[str], Optional[str]]:
-        """Deterministic clinical triage rules executed prior to any LLM interaction."""
+        """Deterministic clinical triage & CTCAE v5 rules executed prior to any LLM interaction."""
         red_reasons: list[str] = []
         amber_reasons: list[str] = []
+        ctcae_grades = TriageService.evaluate_ctcae(payload)
 
         if payload.temperature_c is not None:
             if payload.temperature_c >= 38.0:
@@ -74,6 +136,10 @@ class TriageService:
             amber_reasons.append(f"Escalating peripheral neuropathy ({payload.neuropathy_score}/10)")
         if payload.hydration_ml is not None and payload.hydration_ml < 500:
             amber_reasons.append(f"Low hydration intake ({payload.hydration_ml} ml)")
+
+        for domain, grade in ctcae_grades.items():
+            if grade >= 3:
+                red_reasons.append(f"CTCAE Grade {grade} {domain.replace('_', ' ')} — Hold / Modify Dose evaluation advised")
 
         normalized_flags = {f.strip().lower() for f in payload.red_flags if f.strip()}
         matched_crit = sorted(normalized_flags & CRITICAL_RED_FLAGS)
@@ -116,6 +182,11 @@ class TriageService:
             mood_score=log.mood_score,
             hydration_ml=log.hydration_ml,
             red_flags=log.red_flags,
+            stools_per_day=getattr(log, "stools_per_day", None),
+            oral_intake=getattr(log, "oral_intake", None),
+            adl_impact=getattr(log, "adl_impact", None),
+            body_map_entries=[BodyMapEntrySchema(**b.model_dump()) for b in getattr(log, "body_map_entries", [])],
+            ctcae_grades=dict(getattr(log, "ctcae_grades", {}) or {}),
             notes=log.notes,
             triage_level=log.triage_level,
             triage_reasons=log.triage_reasons,
@@ -140,6 +211,10 @@ class TriageService:
             resolved_by=str(alert.resolved_by) if alert.resolved_by else None,
             resolved_at=ensure_utc(alert.resolved_at),
             resolution_note=alert.resolution_note,
+            pinned_for_oncologist=bool(getattr(alert, "pinned_for_oncologist", False)),
+            handoff_note=getattr(alert, "handoff_note", None),
+            handoff_by_name=getattr(alert, "handoff_by_name", None),
+            handoff_at=ensure_utc(getattr(alert, "handoff_at", None)),
             created_at=ensure_utc(alert.created_at) or utc_now(),
         )
 
@@ -154,6 +229,7 @@ class TriageService:
             ip_address=ip_address,
         )
         level, reasons, guidance = self.evaluate_triage(payload)
+        ctcae_grades = self.evaluate_ctcae(payload)
         voice_oid = parse_object_id(payload.voice_attachment_id, "voice_attachment_id") if payload.voice_attachment_id else None
         log = SymptomLog(
             care_circle_id=circle.id,
@@ -172,6 +248,11 @@ class TriageService:
             mood_score=payload.mood_score,
             hydration_ml=payload.hydration_ml,
             red_flags=[f.strip() for f in payload.red_flags if f.strip()][:15],
+            stools_per_day=payload.stools_per_day,
+            oral_intake=payload.oral_intake,
+            adl_impact=payload.adl_impact,
+            body_map_entries=[BodyMapEntry(**b.model_dump()) for b in payload.body_map_entries[:20]],
+            ctcae_grades=ctcae_grades,
             notes=payload.notes.strip() if payload.notes else None,
             voice_attachment_id=voice_oid,
             triage_level=level,
@@ -204,7 +285,8 @@ class TriageService:
             )
             await alert.insert()
             alert_out = await self._to_alert_out(alert, patient_name)
-            recipient_ids = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+            cg_ids = circle.caregiver_ids if circle.consent_settings.caregiver_symptoms else []
+            recipient_ids = [str(uid) for uid in {circle.patient_id, *cg_ids, *circle.clinician_ids}]
             await ws_manager.broadcast_to_users(
                 recipient_ids,
                 WSEventType.TRIAGE_ALERT,
@@ -282,22 +364,33 @@ class TriageService:
         circles = await self.circle_service.list_accessible_circles(current_user)
         if not circles:
             return []
-        circle_ids = [c.id for c in circles]
+        circle_map = {c.id: c for c in circles}
+        circle_ids = list(circle_map.keys())
         query = TriageAlert.find({"care_circle_id": {"$in": circle_ids}})
         if only_open:
             query = TriageAlert.find({"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["open", "acknowledged"]}})
         rows = await query.sort([("status", 1), ("severity", -1), ("created_at", -1)]).limit(60).to_list()
-        pids = list({r.patient_id for r in rows})
+        visible_rows: list[TriageAlert] = []
+        for r in rows:
+            circle = circle_map.get(r.care_circle_id)
+            if circle and current_user.id != circle.patient_id and current_user.id in circle.caregiver_ids and current_user.id not in circle.clinician_ids:
+                if r.source_type == "symptom" and not circle.consent_settings.caregiver_symptoms:
+                    continue
+                if r.source_type == "missed_med" and not circle.consent_settings.caregiver_meds:
+                    continue
+            visible_rows.append(r)
+        pids = list({r.patient_id for r in visible_rows})
         users = await self.user_repo.get_by_ids(pids)
         pmap = {u.id: u.display_name for u in users}
-        return [await self._to_alert_out(r, pmap.get(r.patient_id, "Patient")) for r in rows]
+        return [await self._to_alert_out(r, pmap.get(r.patient_id, "Patient")) for r in visible_rows]
 
     async def acknowledge_alert(self, current_user: User, alert_id: str) -> TriageAlertOut:
         oid = parse_object_id(alert_id, "alert_id")
         alert = await TriageAlert.get(oid)
         if alert is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
-        circle = await self.circle_service.require_access(current_user, str(alert.care_circle_id))
+        scope = "symptoms" if alert.source_type == "symptom" else ("meds" if alert.source_type == "missed_med" else "general")
+        circle = await self.circle_service.require_access(current_user, str(alert.care_circle_id), scope=scope)
         if alert.status == "open":
             alert.status = "acknowledged"
             alert.acknowledged_by = current_user.id
@@ -305,7 +398,13 @@ class TriageService:
             await alert.save()
         patient = await self.user_repo.get_by_id(circle.patient_id)
         out = await self._to_alert_out(alert, patient.display_name if patient else "Patient")
-        recipient_ids = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        cg_allowed = (
+            circle.consent_settings.caregiver_symptoms
+            if alert.source_type == "symptom"
+            else (circle.consent_settings.caregiver_meds if alert.source_type == "missed_med" else True)
+        )
+        cg_ids = circle.caregiver_ids if cg_allowed else []
+        recipient_ids = [str(uid) for uid in {circle.patient_id, *cg_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(
             recipient_ids,
             WSEventType.SOS_ACKNOWLEDGED,
@@ -318,7 +417,10 @@ class TriageService:
         alert = await TriageAlert.get(oid)
         if alert is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
-        circle = await self.circle_service.require_access(current_user, str(alert.care_circle_id))
+        scope = "symptoms" if alert.source_type == "symptom" else ("meds" if alert.source_type == "missed_med" else "general")
+        circle = await self.circle_service.require_access(current_user, str(alert.care_circle_id), scope=scope)
+        if alert.status == "resolved":
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Alert already resolved")
         alert.status = "resolved"
         alert.resolved_by = current_user.id
         alert.resolved_at = utc_now()
@@ -362,6 +464,7 @@ class TriageService:
         )
         await alert.insert()
         out = await self._to_alert_out(alert, patient_name)
-        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        cg_ids = circle.caregiver_ids if circle.consent_settings.caregiver_symptoms else []
+        recipients = [str(uid) for uid in {circle.patient_id, *cg_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(recipients, WSEventType.TRIAGE_ALERT, out.model_dump(mode="json"))
         return out

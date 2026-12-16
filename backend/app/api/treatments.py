@@ -5,6 +5,9 @@ from fastapi import APIRouter, Depends, status
 from backend.app.dependencies import get_current_user
 from backend.app.models.user import User
 from backend.app.schemas.medical import (
+    AppointmentCreateRequest,
+    AppointmentOut,
+    AppointmentUpdateRequest,
     MedicationCreateRequest,
     MedicationLogCreateRequest,
     MedicationLogOut,
@@ -13,6 +16,7 @@ from backend.app.schemas.medical import (
     TreatmentCycleOut,
     TreatmentCycleUpdateRequest,
 )
+from backend.app.services.medical.appointment_service import AppointmentService
 from backend.app.services.medical.medication_service import MedicationService
 
 router = APIRouter(prefix="/api", tags=["treatments-meds"])
@@ -88,3 +92,41 @@ async def deactivate_medication(
     current_user: User = Depends(get_current_user),
 ) -> dict[str, str]:
     return await MedicationService().deactivate_medication(current_user, med_id)
+
+
+@router.get("/care-circles/{circle_id}/appointments", response_model=list[AppointmentOut])
+async def list_appointments(
+    circle_id: str,
+    current_user: User = Depends(get_current_user),
+) -> list[AppointmentOut]:
+    return await AppointmentService().list_appointments(current_user, circle_id)
+
+
+@router.post(
+    "/care-circles/{circle_id}/appointments",
+    response_model=AppointmentOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_appointment(
+    circle_id: str,
+    payload: AppointmentCreateRequest,
+    current_user: User = Depends(get_current_user),
+) -> AppointmentOut:
+    return await AppointmentService().create_appointment(current_user, circle_id, payload)
+
+
+@router.patch("/appointments/{appointment_id}", response_model=AppointmentOut)
+async def update_appointment(
+    appointment_id: str,
+    payload: AppointmentUpdateRequest,
+    current_user: User = Depends(get_current_user),
+) -> AppointmentOut:
+    return await AppointmentService().update_appointment(current_user, appointment_id, payload)
+
+
+@router.delete("/appointments/{appointment_id}")
+async def delete_appointment(
+    appointment_id: str,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    return await AppointmentService().delete_appointment(current_user, appointment_id)

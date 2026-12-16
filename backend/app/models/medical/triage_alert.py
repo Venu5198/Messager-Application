@@ -29,6 +29,11 @@ class TriageAlert(Document):
     resolved_by: Optional[PydanticObjectId] = None
     resolved_at: Optional[datetime] = None
     resolution_note: Optional[str] = Field(default=None, max_length=500)
+    pinned_for_oncologist: bool = False
+    handoff_note: Optional[str] = Field(default=None, max_length=600)
+    handoff_by_id: Optional[PydanticObjectId] = None
+    handoff_by_name: Optional[str] = Field(default=None, max_length=100)
+    handoff_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utc_now)
 
     class Settings:

@@ -26,6 +26,7 @@ class Attachment(Document):
     storage_path: str = Field(..., max_length=512)
     kind: Literal["attachment", "voice"] = "attachment"
     duration_seconds: Optional[float] = Field(default=None, ge=0.0)
+    waveform_peaks: list[float] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=utc_now)
 
     class Settings:

@@ -1,53 +1,126 @@
-# OncoCircle AI — Cancer-Care & Clinical Messenger (v2.0)
+# OncoCircle AI — Cancer-Care Companion & Clinical Messenger
 
-**OncoCircle AI** is a local-first, privacy-focused oncology Care Circle and real-time clinical messaging platform built with **FastAPI**, **MongoDB + Beanie ODM (PyMongo AsyncMongoClient)**, **WebSockets**, **Docker Compose**, and an **Apple Health / Linear Minimalist Vanilla JS** web interface — plus a per-user **OncoGuide AI** clinical assistant.
+> **A calm, local-first oncology Care Circle and real-time clinical messenger uniting patients, caregivers, family, and oncologists on a single privacy-preserving workspace.**
 
-Operates on a local Windows/Linux/macOS computer over LAN or Wi-Fi with zero mandatory cloud messaging dependencies.
+Built with **FastAPI**, **MongoDB + Beanie ODM (`AsyncMongoClient`)**, **WebSockets**, **Three.js (local sculpted 3D anatomy)**, **WebRTC**, **Docker Compose**, and a zero-build **Clinical White Vanilla JS** interface — running securely over your local computer, LAN Wi-Fi (`:8000` HTTP / `:8443` HTTPS), or Cloudflare tunnel without mandatory cloud messaging dependencies.
 
-> Complete step-by-step walkthrough: [docs/APPLICATION_GUIDE.md](docs/APPLICATION_GUIDE.md)
-
----
-
-## Screenshots (Cancer-Care 2.0)
-
-|                     Today & Activity Bento HUD                      |                     Structured Care Rooms & Help Board                     |
-| :-----------------------------------------------------------------: | :------------------------------------------------------------------------: |
-| ![Today & Activity HUD](docs/screenshots/v2_01_today_activity.png) | ![Care Rooms & Help Board](docs/screenshots/v2_02_care_rooms_help_board.png) |
-
-|                     Vault, ER Card & Lab Translator                      |                Role-Based Sign Up                |              Mobile Big-Tap Neuropathy Mode              |
-| :----------------------------------------------------------------------: | :----------------------------------------------: | :------------------------------------------------------: |
-| ![Vault & ER Emergency Card](docs/screenshots/v2_03_vault_er.png) | ![Role Setup](docs/screenshots/onco_guide_01_register_roles.png) | ![Mobile Big Tap](docs/screenshots/v2_04_mobile_big_tap.png) |
+[▶ Watch Full HD Demo Video](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_full_demo.mp4) · [Visual Tour](#visual-feature-tour) · [Who Uses OncoCircle](#who-it-is-designed-for) · [Architecture & Workflows](#high-level-architecture-hla--low-level-workflows-lla) · [5-Minute Setup](#setup--running-locally) · [Complete Guide](COMPLETE_APPLICATION_GUIDE.md)
 
 ---
 
-## Key Oncology & Messaging Capabilities
+## Full Start-to-End Application Demo Video
 
-1. **4-Space Apple Health / Linear Workspace:**
-   - **Today & Activity:** Hydration progress ring (`+250 ml` / `+500 ml`), steps/sleep/nutrition tracker, Treatment Cycle & Immunity **Nadir Watch (Days 7–14)** ring, Triage & SOS queue, **1-Min Cancer Check-In** with cancer-specific question packs, medication checklist, and **Verified Comfort Tips**.
-   - **Care Rooms:** Automatic room separation into **Clinical Room**, **Family & Friends Room**, and 1-on-1 **Peer Buddy Chat**, with **Status Broadcast Banners**, **Caregiver Proxy Posting** (`on_behalf_of_id`), inline chat quick-logs (`+250ml Water`, `+ Took Med`, `+ Pain 1-10`, **Voice-to-Text Dictation**), and **Family Help Request Board** (`ride`, `meal`, `groceries`, `errand`).
-   - **Vault & ER:** Printable/copyable **Digital ER Emergency Card** (with live Nadir alert badge, allergies, meds, contacts), **28-Day Doctor Visit Summary** with smart appointment questions, and **Lab & Pathology Report Translator Vault** (CBC/CMP/pathology/imaging upload + plain-English biomarker summary with strict *"No Diagnosis"* guardrails).
-   - **OncoGuide AI:** Per-user clinical & messaging assistant backed by 6 MongoDB collections (`user_agents`, `agent_memories`, `agent_sessions`, `agent_tasks`, `agent_executions`, `agent_permissions`) supporting tool calls with human approval gates.
-2. **Real-Time Red-Flag Safety Engine & Emergency SOS:**
-   - Deterministic clinical triage monitors check-ins and live Clinical Room chat messages for neutropenic fever (`>= 38.0°C / 100.4°F`), chest pain, breathing trouble, or bleeding and raises instant WebSocket RED/AMBER alerts + top SOS banner + 1-tap encrypted P2P video consult.
-3. **Neuropathy & Low-Fatigue Accessibility:**
-   - **Big Tap** mode enlarges touch targets (`>= 48px`) and sliders for patients experiencing chemo neuropathy, paired with hands-free **Dictate** voice-to-text and persistent light/dark themes.
-4. **Full Core Messaging Suite (18/18 Operations):**
-   - Private & group chats, edit, delete-for-me, delete-for-everyone, reply, forward, copy, Telegram-style emoji reactions, star, pin, search, mark unread, delivery/read info, encrypted media/voice uploads (up to 100 MB), disappearing messages, and 1:1 WebRTC voice/video calling.
+> **Click the animated preview below (or the link underneath) to watch the complete, uninterrupted HD walkthrough from first launch to Clinician Desk & Mobile Neuropathy Mode.**
+
+<div align="center">
+
+[![OncoCircle AI — Watch Full Start-to-End Demo Video](docs/screenshots/oncocircle_demo_preview.gif)](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_full_demo.mp4)
+
+**[▶ Watch / Download Full HD Demo Video (`oncocircle_full_demo.mp4` · 22.3 MB)](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_full_demo.mp4)** · **[Release Page (`v2.2.0-demo`)](https://github.com/Venu5198/OncoCircle-AI/releases/tag/v2.2.0-demo)**
+
+</div>
+
+### What the Full Demo Walkthrough Covers (Start to End)
+
+| Step | Stage in Video | What You Will See |
+| :--- | :--- | :--- |
+| **1** | **Welcome Showcase (`/welcome`)** | Calm introduction page explaining red-flag triage, 3 structured Care Rooms, and local-first privacy. |
+| **2** | **Role-Based Sign In (`/login`)** | Signing in as Patient (**Maya Lin**, Breast Cancer · AC-T Cycle 1) with care circle, active meds, and linked oncologist (**Dr. Sarah Chen**). |
+| **3** | **Patient Today HUD & 3D X-Ray Body Map** | Logging **+250 ml Hydration**, checking the **Days 7–14 Nadir Watch**, sliding the **60% X-Ray Anatomical Layer** to inspect internal organs & chemo port, **Cancer-Type Auto-Focus**, and dropping a **3D Pain Pin** with plain-English Patient Comfort guidance. |
+| **4** | **Structured Care Rooms & Help Board** | Switching tabs with elastic pill glide into **Care Rooms**, posting clinical updates, reacting with **Care Hearts (`❤️`)**, using inline Quick-Logs / Dictation / Caregiver Proxy, and opening the **Family Help Request Board**. |
+| **5** | **OncoGuide AI Clinical Companion** | Triggering the context-aware `✨ Ask AI ▾` popover and receiving doctor-style, guardrailed medication scheduling & hydration advice inside **OncoGuide AI**. |
+| **6** | **Vault & ER + 10-Second Clinical Snapshot** | Opening the **Digital ER Emergency Card**, reading the **10-Second Clinical Snapshot**, expanding **`🔍 Search`** cleanly to filter **`CBC`** reports, and inspecting plain-English biomarker translations + Smart Oncologist Questions. |
+| **7** | **Clinician / Doctor Command Desk** | Signing in as **Dr. Sarah Chen** (`Oncologist`) to inspect the sticky **Urgency Roster**, **Pre-Chemo Clearance Board**, **Doctor 3D X-Ray Pin Breakdown** (CTCAE Grade 2 assessment), and 1-click **AI SOAP Note Draft**. |
+| **8** | **Mobile Responsive & Big-Tap Mode (`375×812`)** | Adapting cleanly to phones with a sticky bottom navigation bar and **Big-Tap (`>= 48px`)** neuropathy ergonomics. |
+
+---
+
+## Why OncoCircle AI? (Real Oncology Friction → Calm Solutions)
+
+Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab reports, and exhausting side effects — and ordinary group chat apps create noise and missed warnings.
+
+| Everyday Oncology Challenge | How OncoCircle AI Solves It |
+| :--- | :--- |
+| **Messy group chats mixing clinical symptoms & errands** | Automatically splits communication into **Clinical Room**, **Family & Friends Room**, and 1-on-1 **Peer Buddy Chat**, backed by strict room-level isolation. |
+| **Patients don't know which side effects are emergencies** | **Deterministic Safety Engine** monitors fever (`>= 38.0°C / 100.4°F`), chest pain, breathing trouble, bleeding, and Days 7–14 **Nadir Watch**, broadcasting live RED/AMBER SOS banners. |
+| **"Chemo brain" & hand tingling make typing hard** | **1-Min Guided Check-In**, inline chat buttons (`+250ml Water`, `+ Took Med`, `+ Pain 1-10`), **Voice Dictation**, **`A+` Easy-Read**, and **`Big Tap` (`>= 48px`)** neuropathy mode. |
+| **Hard to explain *where* pain or tingling feels** | **Interactive 3D X-Ray Body Map** lets patients tap the exact 3D spot to generate calm comfort tips for them and precise anatomical/CTCAE notes for doctors. |
+| **Confusing blood test PDFs before 10-min doctor visits** | **Vault & ER** translates labs into calm plain English, aggregates a **10-Second Clinical Snapshot**, prepares a **28-Day Visit Summary**, and maintains a 1-tap **Digital ER Card**. |
+| **Doctors drown in scattered patient texts** | **Clinician Desk** prioritizes an **Urgency Roster (`RED / AMBER / Labs`)**, Pre-Chemo Clearance gates, CTCAE vitals sparklines, and **AI-assisted SOAP drafts**. |
+
+---
+
+## Who It Is Designed For
+
+| Role | Access Scope | Key Capabilities |
+| :--- | :--- | :--- |
+| **Patient** | Full personal Care Circle + consent toggles | Daily check-ins, hydration & meds tracking, 3D X-Ray symptom pinning, lab vault & ER card, Care Rooms, OncoGuide AI, granular privacy consent switches. |
+| **Primary Caregiver** | Authorized Care Rooms + consent-gated clinical tabs | **Caregiver Proxy Posting** (`Post on behalf of patient` when resting), Status Broadcast updates, live SOS alerts, delegated tracking & appointment prep. |
+| **Family & Friends** | Isolated to **Family & Friends Room** only | Emotional support, `❤️` care reactions, claiming practical **Help Requests** (rides, meals, groceries) — zero access to sensitive Clinical Room chats or Vault labs. |
+| **Clinician / Oncologist** | **Clinician Desk** + Clinical Rooms + authorized Vault | **Urgency Roster**, **Pre-Chemo Clearance** (`Sign Off` / Hold-to-Defer), 3D Doctor CTCAE pin inspection, Quick Report Sign-Off, AI SOAP Note drafting, and Clinical Orders. |
+
+---
+
+## Visual Feature Tour
+
+| Welcome Showcase (`/welcome`) | Role-Based Sign In (`/login`) |
+| :---: | :---: |
+| ![Welcome Showcase](docs/screenshots/v3_01_welcome.png) | ![Role Login](docs/screenshots/v3_02_login.png) |
+
+| Patient 3D X-Ray Body Map & Cancer Auto-Focus | Structured Care Rooms, Care Hearts & Help Board |
+| :---: | :---: |
+| ![3D X-Ray Body Map](docs/screenshots/v3_03_patient_3d_xray.png) | ![Care Rooms & Help Board](docs/screenshots/v3_04_care_rooms.png) |
+
+| OncoGuide AI Clinical Companion Drawer | Vault, 10-Sec Snapshot & Expandable Search |
+| :---: | :---: |
+| ![OncoGuide AI Assistant](docs/screenshots/v3_05_oncoguide_ai.png) | ![Vault & ER Snapshot](docs/screenshots/v3_06_vault_er.png) |
+
+| Clinician Command Desk, 3D CTCAE & AI SOAP Draft | Responsive Mobile (`375×812`) & Big-Tap Mode |
+| :---: | :---: |
+| ![Clinician Command Desk](docs/screenshots/v3_07_clinician_desk.png) | ![Mobile Big-Tap Mode](docs/screenshots/v3_08_mobile_big_tap.png) |
+
+---
+
+## Key Capabilities in Detail
+
+### 1. Interactive 3D X-Ray Body Map & Dual AI Localization
+- **Local Sculpted Anatomy (`human_body.glb`):** Zero-CDN Three.js viewer (`BodyParts3D` open-anatomy model) with an interactive **Anatomical Layer Slider** (`Skin 0%` → `X-Ray 45–65%` → `Deep 100%`) revealing ribcage, spine, lungs, heart, liver, stomach, and a **subcutaneous chemo port & SVC catheter**.
+- **Cancer-Type Auto-Focus (`CANCER_ANATOMY_MAP`):** Automatically frames and pulses the relevant region based on the patient's diagnosis (e.g., Breast/Port, Lung, Colorectal, Liver, Stomach, Blood/Lymphoma, Brain/CNS, Pelvic) with a 1-tap **Full Body** reset for systemic symptoms like neuropathy or DVT swelling.
+- **One Pin → Two Tailored Explanations:** A single tap places a surface-normal pin and generates calm comfort guidance for the patient plus anatomical zone + **CTCAE grade considerations** for the oncologist (with automatic RED alerts on high-risk zones such as chest pain, port heat/redness, or calf swelling).
+
+### 2. Dedicated Clinician / Oncologist Desk
+- **Urgency Roster (`RED / AMBER / Labs`):** Sticky left patient triage queue with instant chart switching.
+- **Pre-Chemo Clearance Board:** Surfaces ANC, Platelets, 48-hour fever window, and pending lab reviews before explicit doctor clearance or guarded **Hold-to-Defer** cycle deferral.
+- **Private Clinician-Only SOAP Notes & Clinical Orders:** AI-drafted S/O/A/P notes (strictly private from patient view with verification banners) plus Clinical Orders (`Lab`, `Imaging`, `Medication`, `Triage Check`) that can notify the Clinical Room.
+
+### 3. Vault, Lab Translator & 28-Day Visit Prep
+- **10-Second Clinical Snapshot:** Aggregates latest lab flags and trends (`WBC`, `ANC`, `Hemoglobin`, `Platelets`, `Creatinine`, `ALT`) right above the report list with expandable **`🔍 Search`** filtering.
+- **Plain-English Biomarker Translator:** Parses uploaded PDF/text/photo reports (`pypdf` + deterministic `BIOMARKER_RULES`), adds explicit *"No Diagnosis"* guardrails, generates **Smart Questions** for the next oncology visit, and records every read/upload in `phi_audit_logs`.
+- **Digital ER Emergency Card & 28-Day Summary:** Print-ready emergency summary with live **Nadir Watch** alerts, allergies, regimen, active meds, and `.md` export.
+
+### 4. OncoGuide AI (Approval-Gated, Patient-Safe)
+- **15 Controlled Tools** (`11` messaging/task/memory tools + `4` oncology tools: `get_symptom_trends`, `get_medication_schedule`, `explain_medical_reports`, `prepare_doctor_visit_brief`).
+- **Doctor-Style Guidance & Approval Gates:** Gives actionable reminder scheduling and empathetic check-in feedback while requiring explicit user approval (`POST /api/agent/executions/{id}/approve`) before sending external messages.
+- **Works Offline/Locally or with Cloud LLMs:** Supports **Ollama** locally, **Groq / xAI Grok** (`GROK_API_KEY` / `OPENAI_API_KEY`), or deterministic fallback rules.
+
+### 5. Accessible Craft UI & Real-Time Messaging Core
+- **Purposeful Craft Micro-Interactions:** Elastic pill glide on tab navigation, **Hold-to-Confirm** safety protection on destructive deletes and cycle deferrals, **Button-to-Progress** morphing on pin/order/SOAP saves, origin-anchored popovers/modals, expandable Vault search, custom toggle switches, skeleton shimmer handoffs, and gentle **Care Hearts (`❤️`)** — all automatically flattened under **`Big Tap`** and `prefers-reduced-motion`.
+- **Full 18-Operation Core Messenger:** Private & group rooms, edit, delete-for-me/everyone, reply, forward, copy, emoji reactions, star, pin, global search, unread badge, delivery/read receipts, encrypted attachments & voice notes (`28-bar` waveforms up to 100 MB), polls, scheduled messages, disappearing messages, and encrypted 1:1 WebRTC voice/video consults.
 
 ---
 
 ## Architecture Overview
 
-- **Modular Monolith** under `backend/app/`:
-  - `api/` — Auth, users, conversations, messages, attachments, reactions, search, OncoGuide agent, and oncology modules (`care_circles`, `care_pack`, `activities`, `symptoms`, `treatments`, `reports`, `sos`)
-  - `services/medical/` — `CareCircleService`, `ActivityService`, `CarePackService`, `TriageService`, `TreatmentService`, `ReportService`, `ComfortService`, `HelpService`, `AuditService`
-  - `services/agent/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `ToolRegistry` (`15` controlled oncology + messaging tools)
-  - `models/` — `25` MongoDB Beanie ODM documents (`AsyncMongoClient`, no Motor) with explicit PHI audit logging
-  - `websocket/` — Real-time event delivery (`sos.triggered`, `triage.alert`, `activity.updated`, `circle.status_updated`, `message.*`, WebRTC call signaling)
-- **Frontend** under `frontend/`:
-  - Mobile-first HTML5/CSS3/Vanilla JS (`index.html`, `login.html`), smooth iOS spring animations (`medical.css`, `style.css`), light/dark themes, and zero-build deployment.
-- **Storage** under `storage/`:
-  - Uploaded attachments, voice notes, avatars, and lab/pathology PDFs stored outside static directories behind authenticated membership & consent checks.
+- **Backend Modular Monolith** (`backend/app/`):
+  - `api/` — `auth`, `users`, `conversations`, `messages`, `attachments`, `reactions`, `search`, `agent`, `care_circles`, `care_pack`, `activities`, `symptoms`, `treatments`, `reports`, `sos`, `clinician`
+  - `services/` & `services/medical/` — `CareCircleService`, `ClinicianService`, `PainPinService`, `TriageService`, `ActivityService`, `CarePackService`, `TreatmentService`, `AppointmentService`, `MedicationService`, `ReportService`, `ComfortService`, `HelpService`, `AuditService`, plus messaging & WebRTC services
+  - `services/agent/` & `agent_tools/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `PermissionEngine`, `TaskManager`, `ModelRouter`, and `ToolRegistry` (`15` tools)
+  - `database/mongodb.py` — **32** Beanie ODM collections on PyMongo `AsyncMongoClient` (`9` messaging, `6` OncoGuide AI, `17` oncology & clinician models including immutable `PhiAuditLog`)
+  - `websocket/` — Live event delivery (`sos.triggered`, `triage.alert`, `activity.updated`, `circle.status_updated`, `message.*`, `agent.reminder_due`, WebRTC signaling)
+- **Frontend** (`frontend/`):
+  - Zero-build HTML5/CSS3/Vanilla JS (`welcome.html`, `login.html`, `index.html`, `medical.js`, `clinician.js`, `bodymap3d.js`, `craft.js`, `agent.js`, `chat.js`, `medical.css`, `responsive.css`, `welcome.css`)
+- **Protected Storage** (`storage/`):
+  - Lab reports, attachments, clinical photos, voice notes, and avatars saved outside static directories behind role, Care Circle, consent, and PHI audit verification.
 
 ---
 
@@ -58,27 +131,27 @@ Operates on a local Windows/Linux/macOS computer over LAN or Wi-Fi with zero man
 ```mermaid
 flowchart LR
     subgraph Clients["Client Devices (LAN / Wi-Fi / Mobile)"]
-        D["Desktop Browser\n(Today HUD, Care Rooms, Vault & ER, OncoGuide AI)"]
-        M["Android Chrome / Mobile\n(Big Tap Mode, Dictate, WebRTC P2P)"]
+        D["Desktop Browser\n(Today HUD & 3D Map, Care Rooms,\nVault & ER, OncoGuide AI, Clinician Desk)"]
+        M["Mobile Chrome / Tablet\n(Sticky Bottom Nav, Big Tap >= 48px,\nDictate, WebRTC P2P)"]
     end
 
     subgraph Edge["Local Network Edge"]
-        NGINX["Nginx HTTPS/WSS Proxy\n(:8443 self-signed TLS / cloudflared)"]
+        NGINX["Nginx HTTPS/WSS Proxy\n(:8443 TLS / cloudflared)"]
         HTTP["Direct LAN HTTP/WS\n(:8000)"]
     end
 
     subgraph Backend["FastAPI Modular Monolith (--workers 1)"]
-        API["REST API Layer\n(auth, conversations, messages, care_circles,\nactivities, care_pack, reports, sos, agent)"]
-        WS["WebSocketManager (/ws)\n(In-memory connections, presence, receipts, WebRTC signaling)"]
-        SVC["Domain Services\n(MessageService, CareCircleService, TriageService,\nActivityService, CarePackService, ReportService,\nHelpService, ComfortService, AuditService)"]
-        AI["OncoGuide AI Module\n(Orchestrator, MemoryManager, ToolRegistry - 15 tools, ModelRouter)"]
-        WORKERS["Async Background Workers\n(Expiration, Scheduled msgs, Med reminders, Agent reminders)"]
+        API["REST API Layer\n(auth, chat, care_circles, activities,\nreports, sos, clinician, agent)"]
+        WS["WebSocketManager (/ws)\n(In-memory presence, receipts, alerts, WebRTC)"]
+        SVC["Domain Services\n(Triage, Clinician, PainPin, CareCircle,\nActivity, Report, Help, Comfort, Audit)"]
+        AI["OncoGuide AI Module\n(Orchestrator, MemoryManager,\nToolRegistry - 15 tools, ModelRouter)"]
+        WORKERS["Async Background Loops\n(Expiration, Scheduled msgs, Reminders)"]
     end
 
     subgraph Persistence["Local Persistence & Inference"]
-        MONGO[("MongoDB 7 (25 Collections)\nMessaging + Oncology + Agent + phi_audit_logs")]
+        MONGO[("MongoDB 7 (32 Collections)\nMessaging + Oncology + Agent + phi_audit_logs")]
         DISK[("Local Filesystem (./storage)\nattachments, voice, avatars, reports")]
-        LLM["ModelRouter Inference\n(Grok / Groq / Ollama or Deterministic Mode)"]
+        LLM["ModelRouter Inference\n(Grok / Groq / Ollama or Deterministic Rules)"]
     end
 
     D --> NGINX
@@ -104,8 +177,6 @@ flowchart LR
 
 ### Low-Level Workflow 1 (LLA): Messaging, Caregiver Proxy & Real-Time Red-Flag Safety
 
-When any member sends a message into a **Clinical** or **Family & Friends** room, persistence completes first, live WebSocket broadcast runs immediately, and `TriageService.inspect_chat_red_flags` scans text deterministically without blocking message delivery:
-
 ```mermaid
 sequenceDiagram
     actor Sender as Patient / Caregiver
@@ -117,62 +188,45 @@ sequenceDiagram
     participant WS as WebSocketManager
     actor Team as Linked Caregiver & Oncologist
 
-    Sender->>UI: Send message (optional on_behalf_of_id proxy toggle)
+    Sender->>UI: Send message (optional Caregiver Proxy toggle)
     UI->>API: HTTP POST + Bearer token
-    API->>MsgSvc: Validate membership & caregiver relationship
+    API->>MsgSvc: Validate membership & caregiver link
     MsgSvc->>DB: Insert Message (persisted before broadcast)
-    MsgSvc->>WS: Broadcast "message.created" to room members
-    WS-->>Team: Real-time chat bubble (with Caregiver Proxy badge if proxied)
+    MsgSvc->>WS: Broadcast "message.created"
+    WS-->>Team: Real-time message bubble (with Proxy badge if proxied)
 
     alt Room linked to CareCircle (clinical or family)
         MsgSvc->>Triage: inspect_chat_red_flags(circle_id, sender, text)
-        Triage->>Triage: Match fever >= 38.0C/101F, chest pain, breathing, bleeding
+        Triage->>Triage: Check fever >= 38.0C/100.4F, chest pain, breathing, bleeding
         opt Red-flag symptom matched
             Triage->>DB: Insert TriageAlert (severity="red", status="open")
-            Triage->>WS: Broadcast "triage.alert" to Patient + Caregivers + Clinicians
+            Triage->>WS: Broadcast "triage.alert" to Patient, Caregivers & Clinicians
             WS-->>UI: Drop down Emergency SOS Banner
-            WS-->>Team: Drop down Emergency SOS Banner + Chime + Video Consult option
+            WS-->>Team: Emergency SOS Banner + Chime + P2P Video Consult option
         end
     end
 ```
 
 ---
 
-### Low-Level Workflow 2 (LLA): Daily Activity Monitoring, Hydration Ring & Immunity Nadir Watch
-
-Daily hydration, steps, sleep, medications, and **1-Min Cancer Check-In** scores feed both the Bento HUD and longitudinal visit metrics:
+### Low-Level Workflow 2 (LLA): 3D Symptom Pinning, Cancer Auto-Focus & Dual AI Localization
 
 ```mermaid
 flowchart TD
-    A["Patient triggers:\n1-Min Check-In (/daily-checkin)\nor Chat Quick-Log (/quick-log)"] --> B["CareCircleService.require_access()"]
-    B --> C{"Action Type?"}
-
-    C -->|"+250ml Water / Activity"| D["ActivityService.log_activity()\nInsert ActivityLog (water_ml, steps, sleep, meals)"]
-    C -->|"+ Pain 1-10 or Check-In"| E["TriageService.log_symptom()\nEvaluate Temp, Pain, Nausea, Fatigue, Neuropathy, Flags"]
-    C -->|"+ Took Med"| F["MedicationService.log_dose()\nInsert MedicationLog (status='taken')"]
-
-    D --> G["ActivityService.get_daily_summary()\nCheck active TreatmentCycle start_date"]
-    E --> G
-    F --> G
-
-    G --> H{"Cycle Day Phase?\n(start_date -> cycle_day)"}
-    H -->|"Day 1: Infusion Day"| I["water_goal_ml = 2400 ml"]
-    H -->|"Days 2-6: Early Recovery"| J1["water_goal_ml = 2200 ml"]
-    H -->|"Days 7-14: Nadir Watch"| J2["is_nadir_window = true\nwater_goal_ml = 2000 ml"]
-    H -->|"Day 15+ / No Cycle"| J3["water_goal_ml = 2000 ml"]
-
-    I --> K["ComfortService.get_tips()\nMatch verified non-medical comfort guidance"]
-    J1 --> K
-    J2 --> K
-    J3 --> K
-    K --> L["Broadcast activity.updated (+ triage.alert if Amber/Red)\nAnimate SVG Hydration Ring + Update Comfort Card"]
+    A["Open Today HUD (Patient) or Clinician Desk (Doctor)"] --> B["Load sculpted local /static/models/human_body.glb"]
+    B --> C["Read patient.cancer_type -> CANCER_ANATOMY_MAP\nAuto-frame camera, pulse target organ, set X-Ray depth"]
+    C --> D["User rotates model or adjusts Layer Slider\n(Skin 0% <-> X-Ray 55% <-> Deep 100%)"]
+    D --> E["Tap/Click 3D Surface -> THREE.Raycaster\nhit.point + hit.face.normal -> Anatomical Zone ID"]
+    E --> F["Select Severity (1-10), Sensation & Duration\nPOST /api/care-circles/{id}/pain-pins"]
+    F --> G["PainPinService evaluates High-Risk Red-Flag Zones\n(chest/port inflammation, calf DVT swelling, severe dyspnea pain)"]
+    G --> H{"Output View Generated"}
+    H -->|"Patient View"| I["Plain-English reassurance + comfort steps\n(No-Diagnosis guardrail)"]
+    H -->|"Clinician View"| J["Anatomical site, CTCAE Grade estimate,\nregimen correlation & red-flag alert if triggered"]
 ```
 
 ---
 
-### Low-Level Workflow 3 (LLA): Secure Lab Report Upload, Biomarker Extraction & PHI Audit
-
-Medical files stay outside public static folders and every upload or read writes an immutable PHI audit record:
+### Low-Level Workflow 3 (LLA): Secure Lab Upload, Biomarker Parsing & PHI Audit
 
 ```mermaid
 sequenceDiagram
@@ -185,24 +239,22 @@ sequenceDiagram
     participant Disk as ./storage/reports (UUID)
     participant DB as MongoDB
 
-    Patient->>Vault: Select CBC / CMP / Pathology PDF or image
-    Vault->>API: ns.api.upload() FormData (title, category, file)
+    Patient->>Vault: Upload CBC / CMP / Pathology file (+ optional Photo Notes)
+    Vault->>API: FormData (title, category, file, notes)
     API->>Circle: require_access(scope="reports", audit_action="upload_report")
-    Circle->>Circle: Verify role + patient ConsentSettings (caregiver_reports)
+    Circle->>Circle: Verify role + patient consent toggles
     Circle->>Audit: Insert PhiAuditLog (actor_id, role, action, ip_address)
-    Report->>Report: Validate MIME & size -> generate UUID filename
-    Report->>Disk: Stream bytes outside static webroot
-    Report->>Report: Extract text (pypdf / UTF-8) + run deterministic BIOMARKER_RULES
-    Report->>Report: Generate plain-English summary + strict No-Diagnosis disclaimer
-    Report->>DB: Save MedicalReport (biomarkers, storage_path, summary)
-    Report-->>Vault: Render color-coded biomarker pills + Smart Oncologist Questions
+    Report->>Report: Validate MIME & size -> UUID filename
+    Report->>Disk: Write bytes outside static webroot
+    Report->>Report: Extract text (pypdf / UTF-8) + deterministic BIOMARKER_RULES
+    Report->>Report: Generate plain-English summary + Smart Questions + No-Diagnosis note
+    Report->>DB: Store MedicalReport
+    Report-->>Vault: Update 10-Sec Clinical Snapshot & Report Card
 ```
 
 ---
 
-### Low-Level Workflow 4 (LLA): OncoGuide AI Request & Human-Approval Tool Gate
-
-OncoGuide AI separates read-only clinical context lookup from state-changing actions:
+### Low-Level Workflow 4 (LLA): OncoGuide AI Request & Human-Approval Gate
 
 ```mermaid
 sequenceDiagram
@@ -215,22 +267,21 @@ sequenceDiagram
     participant Perm as PermissionEngine
     participant DB as MongoDB
 
-    User->>AI_UI: Ask question or request action
-    AI_UI->>API: Forward prompt + optional conversation_id
-    API->>Orch: Scope strictly to authenticated user session
-    Orch->>Mem: Retrieve user-scoped memories (agent_memories)
-    Orch->>Reg: Route via LLM tool-calls or deterministic fallback
+    User->>AI_UI: Ask clinical/messaging question or request action
+    AI_UI->>API: Prompt + optional conversation_id
+    API->>Orch: Scope strictly to authenticated user
+    Orch->>Mem: Recall user-scoped memories (agent_memories)
+    Orch->>Reg: Execute LLM tool calls or deterministic rules
 
-    alt Read-Only Tools (e.g. get_symptom_trends, prepare_doctor_visit_brief, summarize_conversation)
-        Reg->>DB: Execute within CareCircle / Conversation membership checks
-        Reg-->>Orch: Return sanitized structured data (prompt-injection fenced)
+    alt Read-Only Tools (get_symptom_trends, explain_medical_reports, prepare_doctor_visit_brief...)
+        Reg->>DB: Verify CareCircle / Conversation authorization
+        Reg-->>Orch: Return structured data with prompt-injection fencing
     else Protected Write Tool (send_message without auto-send permission)
         Reg->>Perm: Check AgentPermission.send_messages
-        Perm-->>Reg: Approval required -> create AgentExecution (status="pending_approval")
-        Reg-->>Orch: Pause execution and return pending_approval payload
-        Orch-->>AI_UI: Render Approve & Send / Reject card
+        Perm-->>Reg: Hold for human approval (AgentExecution status="pending_approval")
+        AI_UI-->>User: Show Approve & Send / Reject card
         User->>API: POST /api/agent/executions/{id}/approve
-        API->>Reg: Execute verified send_message & mark execution completed
+        API->>Reg: Deliver verified message & mark completed
     end
 ```
 
@@ -238,16 +289,16 @@ sequenceDiagram
 
 ## Setup & Running Locally
 
-### Option 1: Full Stack via Docker Compose (Recommended: MongoDB + Backend + HTTPS Proxy)
+### Option 1: Docker Compose (Recommended: MongoDB + FastAPI + Nginx HTTPS Proxy)
 
-Ensure `.env` exists (copy `.env.example` to `.env`, set a strong random `SECRET_KEY`, optional `LAN_IP` for HTTPS certificate SAN, and optional `GROK_API_KEY` for LLM responses):
+Copy `.env.example` to `.env`, set a random `SECRET_KEY` (plus optional `LAN_IP` for HTTPS certificate SAN and optional `GROK_API_KEY` / `OLLAMA_BASE_URL`), then run:
 
 ```powershell
 docker compose up -d --build
 docker compose ps
 ```
 
-### Option 2: MongoDB Directly on Host + Python Uvicorn
+### Option 2: Direct Python Uvicorn (Host MongoDB Required)
 
 - **Windows (PowerShell):**
 
@@ -270,56 +321,39 @@ chmod +x scripts/run_linux.sh
 ./scripts/run_linux.sh
 ```
 
-**Stop:** Press `Ctrl + C` (or `docker compose down`). All users, conversations, Care Circles, check-ins, and reports persist in MongoDB and `./storage/`.
+**Access URLs:**
+- **Host Desktop:** `http://localhost:8000` (or `https://localhost:8443`)
+- **Mobile / Other LAN Devices:** `https://<HOST_LAN_IP>:8443` *(HTTPS recommended on phones for WebRTC calling & Voice Dictation)* or `http://<HOST_LAN_IP>:8000`
+- **Optional Public HTTPS Tunnel:** `cloudflared tunnel --url http://localhost:8000`
+
+*(Find your LAN IP via `ipconfig` or `.\.venv\Scripts\python.exe scripts\get_lan_ip.py` on Windows, `hostname -I` on Linux/macOS.)*
 
 ---
 
-## Connecting from Desktop & Android over LAN
+## Automated Tests & CI/CD Pipeline
 
-1. **Find your host computer's LAN IP:**
-   - Windows: `ipconfig` or `.\.venv\Scripts\python.exe scripts\get_lan_ip.py`
-   - Linux/macOS: `hostname -I` or `ipconfig getifaddr en0`
-2. **Allow ports in Windows Firewall (PowerShell as Administrator):**
-
-   ```powershell
-   New-NetFirewallRule -DisplayName "OncoCircle HTTP 8000" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow -Profile Private
-   New-NetFirewallRule -DisplayName "OncoCircle HTTPS 8443" -Direction Inbound -LocalPort 8443 -Protocol TCP -Action Allow -Profile Private
-   ```
-3. **Open in Browser:**
-   - **Host Desktop:** `http://localhost:8000` (or `https://localhost:8443`)
-   - **Android Chrome / Other LAN Devices:** `https://<HOST_LAN_IP>:8443` (HTTPS is required for microphone/voice dictation & WebRTC calls) or `http://<HOST_LAN_IP>:8000`
-4. **Optional Trusted HTTPS via Cloudflare Quick Tunnel:**
-
-   ```powershell
-   cloudflared tunnel --url http://localhost:8000
-   ```
-
----
-
-## Security & Scaling Notes
-
-1. **No-Diagnosis Guardrails:** OncoGuide AI, Comfort Tips, and Lab Report translations always include clinical disclaimers and never replace an oncologist's medical advice or modify prescribed dosages.
-2. **PHI Consent & Audit Trail:** Caregivers only see labs, symptoms, and medication alerts allowed by patient consent toggles; every report/visit view logs an immutable entry in `phi_audit_logs`.
-3. **HTTPS Required for Mic/Camera on LAN:** Use Docker port `8443` or `cloudflared` on mobile devices so `navigator.mediaDevices.getUserMedia()` and `SpeechRecognition` operate in a Secure Context.
-4. **Single-Process WebSocket Architecture:** `WebSocketManager` runs in memory on 1 Uvicorn worker; multi-worker horizontal scaling requires adding a Redis Pub/Sub event bus.
-
----
-
-## Running Automated Tests
-
-Run the full automated test suite (`29` tests across auth, messaging, attachments, WebSockets, OncoGuide AI, and Cancer-Care 2.0):
+Run all **38** automated tests across authentication, messaging, attachments/waveforms, WebSockets, OncoGuide AI, clinician workspace, 3D pain pins, appointments, and Cancer-Care workflows:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v
 ```
 
+Workflow [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) runs automatically on pushes and Pull Requests:
+
+1. **`quality-and-tests`:** `node --check` on every `frontend/js/*.js`, `python -m compileall` across `backend/` & `scripts/`, and full `pytest` against an ephemeral `mongo:7` service container.
+2. **`docker-build-and-smoke`:** Validates `docker compose config -q`, builds both `Dockerfile` and `nginx/Dockerfile`, boots the stack, and asserts live `/api/health` + `/login` on `:8000` and `:8443`.
+3. **`auto-pr` (`feature/**` push):** Opens a Pull Request targeting `main` automatically once tests & Docker smoke pass.
+4. **`publish-ghcr` (`main` push):** Publishes `oncocircle-backend` and `oncocircle-https` container images to `ghcr.io`.
+
 ---
 
-## CI/CD Pipeline (GitHub Actions)
+## Security & Clinical Guardrails
 
-Workflow: [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) runs automatically on `push` to `main` / `feature/**`, `pull_request` to `main`, and manual `workflow_dispatch`:
+1. **No-Diagnosis Guardrail:** Every Lab translation, 3D symptom explanation, Comfort Tip, and OncoGuide AI response explicitly clarifies it is educational support only and never modifies prescribed medications.
+2. **PHI Consent & Audit Trail:** Caregivers only access clinical labs, symptoms, or meds permitted by the patient's consent settings; file uploads and Vault views log immutable entries in `phi_audit_logs`.
+3. **Human-Approval AI Gate:** OncoGuide AI pauses external `send_message` tool executions until explicitly approved by the authenticated user.
+4. **Single-Worker WebSocket Scope:** Keep Uvicorn at `--workers 1` for local/LAN usage because live room presence and WebRTC signaling run in memory.
 
-1. **`quality-and-tests`:** Runs `node --check` on all `frontend/js/*.js`, `python -m compileall` across `backend/` + `scripts/`, and all `pytest` tests against an isolated `mongo:7` service container.
-2. **`docker-build-and-smoke`:** Validates `docker compose config -q`, builds both `Dockerfile` and `nginx/Dockerfile`, boots the full stack, and checks `/api/health` + `/login` on `:8000` (HTTP) and `:8443` (HTTPS).
-3. **`auto-pr` (on `feature/**` push):** Automatically opens a Pull Request targeting `main` once both test and Docker smoke jobs pass.
-4. **`publish-ghcr` (on `main` push):** Builds and publishes `oncocircle-backend` and `oncocircle-https` container images to GitHub Container Registry (`ghcr.io`) using `GITHUB_TOKEN`.
+---
+
+> Explore deeper technical & use-case walkthroughs in **[COMPLETE_APPLICATION_GUIDE.md](COMPLETE_APPLICATION_GUIDE.md)** and **[docs/APPLICATION_GUIDE.md](docs/APPLICATION_GUIDE.md)**.

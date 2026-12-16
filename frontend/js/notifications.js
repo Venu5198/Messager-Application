@@ -109,9 +109,112 @@ window.LanApp = window.LanApp || {};
     }
   }
 
+  let activeSpeakBtn = null;
+
+  function stopSpeaking() {
+    if (typeof window.speechSynthesis !== "undefined") {
+      window.speechSynthesis.cancel();
+    }
+    if (activeSpeakBtn) {
+      activeSpeakBtn.textContent = activeSpeakBtn.dataset.origLabel || "🔊 Listen";
+      activeSpeakBtn.classList.remove("speaking");
+      activeSpeakBtn = null;
+    }
+  }
+
+  function speakText(text, btnEl = null) {
+    if (typeof window.speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined") {
+      showToast("Read aloud is unavailable in this browser", "info");
+      return;
+    }
+    const clean = String(text || "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    if (btnEl && activeSpeakBtn === btnEl) {
+      stopSpeaking();
+      return;
+    }
+    stopSpeaking();
+    const utt = new SpeechSynthesisUtterance(clean.slice(0, 2400));
+    utt.rate = 0.95;
+    if (btnEl) {
+      if (!btnEl.dataset.origLabel) btnEl.dataset.origLabel = btnEl.textContent.trim();
+      btnEl.textContent = "⏹ Stop";
+      btnEl.classList.add("speaking");
+      activeSpeakBtn = btnEl;
+    }
+    utt.onend = stopSpeaking;
+    utt.onerror = stopSpeaking;
+    window.speechSynthesis.speak(utt);
+  }
+
+  let copyPopoverEl = null;
+
+  function closeCopyForAiMenu() {
+    if (copyPopoverEl) {
+      copyPopoverEl.remove();
+      copyPopoverEl = null;
+    }
+  }
+
+  function openCopyForAiMenu(anchorBtn, payload) {
+    if (!anchorBtn || !payload) return;
+    if (copyPopoverEl && copyPopoverEl.dataset.owner === anchorBtn.id) {
+      closeCopyForAiMenu();
+      return;
+    }
+    closeCopyForAiMenu();
+    const pop = document.createElement("div");
+    pop.className = "copy-ai-popover";
+    pop.setAttribute("role", "menu");
+    pop.dataset.owner = anchorBtn.id || "btn";
+    pop.innerHTML = `
+      <button type="button" class="copy-ai-opt" data-act="ask">✨ Ask OncoGuide AI</button>
+      <button type="button" class="copy-ai-opt" data-act="md">📋 Copy Summary</button>
+      <button type="button" class="copy-ai-opt" data-act="prompt">💬 Copy Question</button>
+    `;
+    document.body.appendChild(pop);
+    const rect = anchorBtn.getBoundingClientRect();
+    const popW = Math.min(220, window.innerWidth - 20);
+    const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.right - popW));
+    const top = Math.min(window.innerHeight - 140, rect.bottom + 6);
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+    ns.craft?.applyOriginPop(pop, anchorBtn);
+    copyPopoverEl = pop;
+
+    pop.querySelector('[data-act="ask"]').addEventListener("click", () => {
+      closeCopyForAiMenu();
+      if (ns.agent && typeof ns.agent.openWithPrompt === "function") {
+        ns.agent.openWithPrompt(payload.prompt || payload.markdown || "", payload.convId || null, true);
+      }
+    });
+    pop.querySelector('[data-act="md"]').addEventListener("click", () => {
+      closeCopyForAiMenu();
+      copyText(payload.markdown || payload.prompt || "");
+    });
+    pop.querySelector('[data-act="prompt"]').addEventListener("click", () => {
+      closeCopyForAiMenu();
+      copyText(payload.prompt || payload.markdown || "");
+    });
+
+    setTimeout(() => {
+      const onDocClick = (ev) => {
+        if (!pop.contains(ev.target) && ev.target !== anchorBtn) {
+          closeCopyForAiMenu();
+          document.removeEventListener("click", onDocClick);
+        }
+      };
+      document.addEventListener("click", onDocClick);
+    }, 0);
+  }
+
   ns.notify = {
     toast: showToast,
     copyText,
+    speakText,
+    stopSpeaking,
+    openCopyForAiMenu,
+    closeCopyForAiMenu,
     playChime,
     notifyIncomingMessage,
     isSoundEnabled,

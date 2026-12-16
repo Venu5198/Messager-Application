@@ -14,7 +14,7 @@ from pypdf import PdfReader
 from backend.app.config import get_settings
 from backend.app.models.medical.medical_report import BiomarkerItem, MedicalReport
 from backend.app.models.user import User
-from backend.app.schemas.medical import BiomarkerOut, MedicalReportOut
+from backend.app.schemas.medical import BiomarkerOut, MedicalReportOut, ReportReviewRequest
 from backend.app.services.agent.model_router import ModelRouter
 from backend.app.services.medical.care_circle_service import CareCircleService
 from backend.app.utils import ensure_utc, parse_object_id, utc_now
@@ -38,7 +38,15 @@ BIOMARKER_RULES = [
     ("Hemoglobin", r"\b(?:hemoglobin|hgb|hb)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "g/dL", "12.0 - 16.5", 12.0, 16.5, 7.5),
     ("Platelets", r"\b(?:platelets|plt)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "x10^9/L", "150 - 450", 150.0, 450.0, 30.0),
     ("Creatinine", r"\b(?:creatinine|cr)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "mg/dL", "0.6 - 1.3", 0.6, 1.3, 3.0),
+    ("AST", r"\b(?:ast|sgot)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "U/L", "10 - 40", 10.0, 40.0, 200.0),
+    ("ALT", r"\b(?:alt|sgpt)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "U/L", "7 - 56", 7.0, 56.0, 200.0),
+    ("Bilirubin", r"\b(?:bilirubin|total bilirubin|tbil)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "mg/dL", "0.1 - 1.2", 0.1, 1.2, 3.0),
+    ("CEA", r"\b(?:cea)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "ng/mL", "0.0 - 3.0", 0.0, 3.0, 20.0),
+    ("CA-125", r"\b(?:ca[\s\-]?125)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "U/mL", "0 - 35", 0.0, 35.0, 200.0),
+    ("PSA", r"\b(?:psa)\s*[:=\-]?\s*(\d+(?:\.\d+)?)", "ng/mL", "0.0 - 4.0", 0.0, 4.0, 20.0),
 ]
+
+HIGH_IS_ABNORMAL_BIOMARKERS = {"Creatinine", "AST", "ALT", "Bilirubin", "CEA", "CA-125", "PSA"}
 
 NON_DIAGNOSTIC_DISCLAIMER = (
     "Informational support only — not a medical diagnosis. Always review lab results and treatment changes with your oncology team."
@@ -64,6 +72,15 @@ class ReportService:
                 return ""
         if mime_type.startswith("text/"):
             return raw_bytes.decode("utf-8", errors="replace").strip()[:20000]
+        if mime_type.startswith("image/"):
+            try:
+                from PIL import Image  # type: ignore[import-not-found]
+                import pytesseract  # type: ignore[import-not-found]
+
+                with Image.open(io.BytesIO(raw_bytes)) as img:
+                    return (pytesseract.image_to_string(img) or "").strip()[:20000]
+            except Exception:
+                return ""
         return ""
 
     @staticmethod
@@ -80,12 +97,12 @@ class ReportService:
             except ValueError:
                 continue
             flag = "normal"
-            if name == "Creatinine":
+            if name in HIGH_IS_ABNORMAL_BIOMARKERS:
                 if val >= crit:
                     flag = "critical"
                 elif val > high:
                     flag = "high"
-                elif val < low:
+                elif low > 0 and val < low:
                     flag = "low"
             else:
                 if val <= crit:
@@ -98,6 +115,114 @@ class ReportService:
                 BiomarkerItem(name=name, value=val, unit=unit, ref_range=ref_range, flag=flag)
             )
         return found
+
+    @staticmethod
+    def grade_biomarker_ctcae(name: str, val: float) -> Optional[int]:
+        """NCI CTCAE v5 deterministic grading (1-4) for core oncology hematology/organ labs."""
+        if name == "ANC":
+            if val < 0.5:
+                return 4
+            if val < 1.0:
+                return 3
+            if val < 1.5:
+                return 2
+            if val < 2.0:
+                return 1
+            return 0
+        if name == "Platelets":
+            if val < 25.0:
+                return 4
+            if val < 50.0:
+                return 3
+            if val < 75.0:
+                return 2
+            if val < 150.0:
+                return 1
+            return 0
+        if name == "Hemoglobin":
+            if val < 8.0:
+                return 3
+            if val < 10.0:
+                return 2
+            if val < 12.0:
+                return 1
+            return 0
+        if name == "WBC":
+            if val < 1.0:
+                return 4
+            if val < 2.0:
+                return 3
+            if val < 3.0:
+                return 2
+            if val < 4.0:
+                return 1
+            return 0
+        if name in ("AST", "ALT"):
+            # Upper limits of normal ~40-56 U/L -> G1 (>1-3x), G2 (>3-5x), G3 (>5-20x)
+            uln = 40.0 if name == "AST" else 56.0
+            if val > uln * 20:
+                return 4
+            if val > uln * 5:
+                return 3
+            if val > uln * 3:
+                return 2
+            if val > uln:
+                return 1
+            return 0
+        if name == "Creatinine":
+            if val > 3.9:
+                return 3
+            if val > 1.95:
+                return 2
+            if val > 1.3:
+                return 1
+            return 0
+        if name == "Bilirubin":
+            if val > 3.6:
+                return 3
+            if val > 1.8:
+                return 2
+            if val > 1.2:
+                return 1
+            return 0
+        return None
+
+    @staticmethod
+    def compute_lab_deltas(reports_desc: list[MedicalReport]) -> list[dict]:
+        """Detect significant organ-safety upward trends or marrow drops across consecutive reports."""
+        if len(reports_desc) < 2:
+            return []
+        ordered = sorted(reports_desc, key=lambda r: ensure_utc(r.report_date) or utc_now())
+        latest = ordered[-1]
+        prev = ordered[-2]
+        prev_map = {b.name: b for b in prev.biomarkers}
+        warnings: list[dict] = []
+        for cur in latest.biomarkers:
+            p = prev_map.get(cur.name)
+            if p is None or p.value <= 0:
+                continue
+            pct = round(((cur.value - p.value) / p.value) * 100.0, 1)
+            if cur.name in HIGH_IS_ABNORMAL_BIOMARKERS and pct >= 25.0:
+                warnings.append({
+                    "biomarker": cur.name,
+                    "previous_value": p.value,
+                    "current_value": cur.value,
+                    "unit": cur.unit,
+                    "pct_change": pct,
+                    "direction": "up",
+                    "message": f"{cur.name} rose +{pct}% ({p.value} → {cur.value} {cur.unit})",
+                })
+            elif cur.name in ("ANC", "Platelets", "WBC", "Hemoglobin") and pct <= -25.0:
+                warnings.append({
+                    "biomarker": cur.name,
+                    "previous_value": p.value,
+                    "current_value": cur.value,
+                    "unit": cur.unit,
+                    "pct_change": pct,
+                    "direction": "down",
+                    "message": f"{cur.name} dropped {pct}% ({p.value} → {cur.value} {cur.unit})",
+                })
+        return warnings
 
     async def generate_plain_summary(
         self, title: str, category: str, text: str, biomarkers: list[BiomarkerItem]
@@ -151,6 +276,7 @@ class ReportService:
             id=str(rep.id),
             care_circle_id=str(rep.care_circle_id),
             patient_id=str(rep.patient_id),
+            uploaded_by_id=str(rep.uploaded_by_id),
             title=rep.title,
             category=rep.category,
             report_date=ensure_utc(rep.report_date) or utc_now(),
@@ -158,9 +284,19 @@ class ReportService:
             mime_type=rep.mime_type,
             size=rep.size,
             extracted_text_preview=rep.extracted_text[:400],
-            biomarkers=[BiomarkerOut(**b.model_dump()) for b in rep.biomarkers],
+            biomarkers=[
+                BiomarkerOut(
+                    **b.model_dump(),
+                    ctcae_grade=ReportService.grade_biomarker_ctcae(b.name, b.value),
+                )
+                for b in rep.biomarkers
+            ],
             ai_plain_summary=rep.ai_plain_summary,
             doctor_questions=rep.doctor_questions,
+            reviewed_by_id=str(rep.reviewed_by_id) if rep.reviewed_by_id else None,
+            reviewed_by_name=rep.reviewed_by_name,
+            reviewed_at=ensure_utc(rep.reviewed_at) if rep.reviewed_at else None,
+            clinician_note=rep.clinician_note,
             disclaimer=rep.disclaimer,
             created_at=ensure_utc(rep.created_at) or utc_now(),
         )
@@ -174,6 +310,7 @@ class ReportService:
         title: str,
         category: str = "cbc",
         report_date: Optional[datetime] = None,
+        notes: Optional[str] = None,
         ip_address: Optional[str] = None,
     ) -> MedicalReportOut:
         circle = await self.circle_service.require_access(
@@ -221,6 +358,9 @@ class ReportService:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded report file is empty")
 
         extracted_text = self.extract_text_from_bytes(bytes(buf), mime)
+        if notes and notes.strip():
+            clean_notes = notes.strip()[:10000]
+            extracted_text = f"{extracted_text}\n{clean_notes}".strip()[:20000]
         biomarkers = self.parse_biomarkers(extracted_text)
         summary, questions = await self.generate_plain_summary(title.strip(), category, extracted_text, biomarkers)
 
@@ -274,3 +414,55 @@ class ReportService:
         if not disk_path.is_relative_to(root) or not disk_path.is_file():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report file missing")
         return disk_path, rep.mime_type, rep.original_filename
+
+    async def delete_report(
+        self, current_user: User, report_id: str, *, ip_address: Optional[str] = None
+    ) -> dict[str, str]:
+        oid = parse_object_id(report_id, "report_id")
+        rep = await MedicalReport.get(oid)
+        if rep is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+        circle = await self.circle_service.require_access(
+            current_user, str(rep.care_circle_id), scope="reports", audit_action="delete_report", ip_address=ip_address
+        )
+        if current_user.id not in (circle.patient_id, rep.uploaded_by_id) and current_user.id not in circle.clinician_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the patient, uploader, or clinician may delete a report",
+            )
+        root = self.settings.resolved_storage_path.resolve()
+        disk_path = (root / rep.storage_path).resolve()
+        if disk_path.is_relative_to(root) and disk_path.is_file():
+            disk_path.unlink(missing_ok=True)
+        await rep.delete()
+        return {"status": "deleted", "report_id": report_id}
+
+    async def review_report(
+        self,
+        current_user: User,
+        report_id: str,
+        payload: ReportReviewRequest,
+        *,
+        ip_address: Optional[str] = None,
+    ) -> MedicalReportOut:
+        oid = parse_object_id(report_id, "report_id")
+        rep = await MedicalReport.get(oid)
+        if rep is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+        circle = await self.circle_service.require_access(
+            current_user, str(rep.care_circle_id), scope="reports", audit_action="review_report", ip_address=ip_address
+        )
+        if current_user.id not in circle.clinician_ids:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only an assigned clinician can mark a report reviewed",
+            )
+        rep.reviewed_by_id = current_user.id
+        rep.reviewed_by_name = current_user.display_name
+        rep.reviewed_at = utc_now()
+        rep.clinician_note = payload.clinician_note.strip()[:1000] if payload.clinician_note and payload.clinician_note.strip() else None
+        await rep.save()
+        out = self.to_out(rep)
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(recipients, WSEventType.REPORT_REVIEWED, out.model_dump(mode="json"))
+        return out

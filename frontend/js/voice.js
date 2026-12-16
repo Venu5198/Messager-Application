@@ -10,6 +10,9 @@ window.LanApp = window.LanApp || {};
   let timerInterval = null;
   let startedAt = 0;
   let durationSeconds = 0;
+  let isStarting = false;
+  let cancelledWhileStarting = false;
+  let previewObjectUrl = null;
 
   function pickSupportedMime() {
     if (typeof MediaRecorder === "undefined") return null;
@@ -75,15 +78,29 @@ window.LanApp = window.LanApp || {};
   }
 
   function reset() {
+    if (isStarting) cancelledWhileStarting = true;
     if (timerInterval) {
       clearInterval(timerInterval);
       timerInterval = null;
+    }
+    if (mediaRecorder) {
+      mediaRecorder.ondataavailable = null;
+      mediaRecorder.onstop = null;
+      if (mediaRecorder.state !== "inactive") {
+        try {
+          mediaRecorder.stop();
+        } catch (_) {}
+      }
+      mediaRecorder = null;
     }
     if (audioStream) {
       audioStream.getTracks().forEach((t) => t.stop());
       audioStream = null;
     }
-    mediaRecorder = null;
+    if (previewObjectUrl) {
+      URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = null;
+    }
     chunks = [];
     recordedBlob = null;
     durationSeconds = 0;
@@ -91,7 +108,7 @@ window.LanApp = window.LanApp || {};
   }
 
   async function startRecording() {
-    if (isRecording()) return;
+    if (isRecording() || isStarting) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
       ns.notify.toast(
         "Voice recording is unavailable in this browser context (HTTPS or microphone permission required).",
@@ -101,62 +118,83 @@ window.LanApp = window.LanApp || {};
       return;
     }
 
+    isStarting = true;
+    cancelledWhileStarting = false;
     try {
-      audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (err) {
-      ns.notify.toast(
-        "Microphone access denied or blocked on non-HTTPS LAN origin. You can still attach audio files.",
-        "error",
-        4500
-      );
-      return;
-    }
-
-    const mime = pickSupportedMime();
-    recordedMime = mime || "audio/webm";
-    chunks = [];
-    recordedBlob = null;
-
-    try {
-      mediaRecorder = mime ? new MediaRecorder(audioStream, { mimeType: mime }) : new MediaRecorder(audioStream);
-    } catch (_) {
-      mediaRecorder = new MediaRecorder(audioStream);
-    }
-
-    mediaRecorder.ondataavailable = (evt) => {
-      if (evt.data && evt.data.size > 0) chunks.push(evt.data);
-    };
-
-    mediaRecorder.onstop = () => {
-      if (timerInterval) {
-        clearInterval(timerInterval);
-        timerInterval = null;
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        ns.notify.toast(
+          "Microphone access denied or blocked on non-HTTPS LAN origin. You can still attach audio files.",
+          "error",
+          4500
+        );
+        return;
       }
-      if (audioStream) {
-        audioStream.getTracks().forEach((t) => t.stop());
-        audioStream = null;
+
+      if (cancelledWhileStarting) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
       }
-      if (chunks.length > 0) {
-        const finalMime = (mediaRecorder && mediaRecorder.mimeType) || recordedMime || "audio/webm";
-        recordedBlob = new Blob(chunks, { type: finalMime });
-        const preview = document.getElementById("voice-preview-audio");
-        preview.src = URL.createObjectURL(recordedBlob);
-        setVoiceUi("preview");
-      } else {
+      audioStream = stream;
+
+      const mime = pickSupportedMime();
+      recordedMime = mime || "audio/webm";
+      chunks = [];
+      recordedBlob = null;
+
+      try {
+        try {
+          mediaRecorder = mime ? new MediaRecorder(audioStream, { mimeType: mime }) : new MediaRecorder(audioStream);
+        } catch (_) {
+          mediaRecorder = new MediaRecorder(audioStream);
+        }
+      } catch (recErr) {
+        ns.notify.toast(recErr?.message || "Unable to initialize audio recorder in this browser.", "error", 4500);
         reset();
+        return;
       }
-    };
 
-    startedAt = Date.now();
-    durationSeconds = 0;
-    document.getElementById("voice-timer").textContent = "00:00";
-    setVoiceUi("recording");
-    mediaRecorder.start(250);
+      mediaRecorder.ondataavailable = (evt) => {
+        if (evt.data && evt.data.size > 0) chunks.push(evt.data);
+      };
 
-    timerInterval = setInterval(() => {
-      durationSeconds = (Date.now() - startedAt) / 1000;
-      document.getElementById("voice-timer").textContent = formatSec(durationSeconds);
-    }, 250);
+      mediaRecorder.onstop = () => {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+        if (audioStream) {
+          audioStream.getTracks().forEach((t) => t.stop());
+          audioStream = null;
+        }
+        if (chunks.length > 0) {
+          const finalMime = (mediaRecorder && mediaRecorder.mimeType) || recordedMime || "audio/webm";
+          recordedBlob = new Blob(chunks, { type: finalMime });
+          if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+          previewObjectUrl = URL.createObjectURL(recordedBlob);
+          const preview = document.getElementById("voice-preview-audio");
+          if (preview) preview.src = previewObjectUrl;
+          setVoiceUi("preview");
+        } else {
+          reset();
+        }
+      };
+
+      startedAt = Date.now();
+      durationSeconds = 0;
+      document.getElementById("voice-timer").textContent = "00:00";
+      setVoiceUi("recording");
+      mediaRecorder.start(250);
+
+      timerInterval = setInterval(() => {
+        durationSeconds = (Date.now() - startedAt) / 1000;
+        document.getElementById("voice-timer").textContent = formatSec(durationSeconds);
+      }, 250);
+    } finally {
+      isStarting = false;
+    }
   }
 
   function stopRecording() {

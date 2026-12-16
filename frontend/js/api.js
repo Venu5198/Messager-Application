@@ -18,21 +18,19 @@ window.LanApp = window.LanApp || {};
   }
 
   function getTheme() {
-    return localStorage.getItem(THEME_KEY) || "light";
+    return "light";
   }
 
-  function applyTheme(theme) {
-    const resolved = theme === "dark" ? "dark" : "light";
-    document.documentElement.setAttribute("data-theme", resolved);
-    localStorage.setItem(THEME_KEY, resolved);
-    const btn = document.getElementById("theme-btn") || document.getElementById("theme-toggle-btn");
-    if (btn) {
-      btn.textContent = resolved === "dark" ? "☀️" : "🌙";
-    }
+  function applyTheme(_theme) {
+    document.documentElement.setAttribute("data-theme", "light");
+    try {
+      localStorage.setItem(THEME_KEY, "light");
+      localStorage.removeItem("lan_theme");
+    } catch (_) {}
   }
 
   function toggleTheme() {
-    applyTheme(getTheme() === "dark" ? "light" : "dark");
+    applyTheme("light");
   }
 
   function escapeHtml(value) {
@@ -150,7 +148,7 @@ window.LanApp = window.LanApp || {};
 
     if (res.status === 401 && !options.skipAuthRedirect) {
       setToken(null);
-      if (!window.location.pathname.startsWith("/login")) {
+      if (!window.location.pathname.startsWith("/login") && !window.location.pathname.startsWith("/welcome")) {
         window.location.href = "/login";
       }
     }
