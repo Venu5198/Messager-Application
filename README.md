@@ -4,34 +4,7 @@
 
 Built with **FastAPI**, **MongoDB + Beanie ODM (`AsyncMongoClient`)**, **WebSockets**, **Three.js (local sculpted 3D anatomy)**, **WebRTC**, **Docker Compose**, and a zero-build **Clinical White Vanilla JS** interface — running securely over your local computer, LAN Wi-Fi (`:8000` HTTP / `:8443` HTTPS), or Cloudflare tunnel without mandatory cloud messaging dependencies.
 
-[▶ Watch Live Video Preview & Full HD Demo](#full-start-to-end-application-demo-video) · [Visual Tour](#visual-feature-tour) · [Who Uses OncoCircle](#who-it-is-designed-for) · [Architecture & Workflows](#high-level-architecture-hla--low-level-workflows-lla) · [5-Minute Setup](#setup--running-locally) · [Complete Guide](COMPLETE_APPLICATION_GUIDE.md)
-
----
-
-## Full Start-to-End Application Demo Video
-
-> **The live-motion walkthrough below auto-plays the entire application flow from start to end directly inside GitHub.** Click it (or the links underneath) to open the smooth **H.264 HD Video (`4.15 MB`)** or the unedited **Full Recording (`21.3 MiB`)**.
-
-<div align="center">
-
-[![OncoCircle AI — Live Start-to-End Walkthrough](docs/screenshots/oncocircle_demo_preview.gif)](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_inline_demo.mp4)
-
-**[▶ Watch Streamable H.264 Demo (`4.15 MB` · 3m20s)](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_inline_demo.mp4)** · **[Raw Full Capture (`21.3 MiB`)](https://github.com/Venu5198/OncoCircle-AI/releases/download/v2.2.0-demo/oncocircle_full_demo.mp4)** · **[Release `v2.2.0-demo`](https://github.com/Venu5198/OncoCircle-AI/releases/tag/v2.2.0-demo)**
-
-</div>
-
-### What the Full Demo Walkthrough Covers (Start to End)
-
-| Step | Stage in Video | What You Will See |
-| :--- | :--- | :--- |
-| **1** | **Welcome Showcase (`/welcome`)** | Calm introduction page explaining red-flag triage, 3 structured Care Rooms, and local-first privacy. |
-| **2** | **Role-Based Sign In (`/login`)** | Signing in as Patient (**Maya Lin**, Breast Cancer · AC-T Cycle 1) with care circle, active meds, and linked oncologist (**Dr. Sarah Chen**). |
-| **3** | **Patient Today HUD & 3D X-Ray Body Map** | Logging **+250 ml Hydration**, checking the **Days 7–14 Nadir Watch**, sliding the **60% X-Ray Anatomical Layer** to inspect internal organs & chemo port, **Cancer-Type Auto-Focus**, and dropping a **3D Pain Pin** with plain-English Patient Comfort guidance. |
-| **4** | **Structured Care Rooms & Help Board** | Switching tabs with elastic pill glide into **Care Rooms**, posting clinical updates, reacting with **Care Hearts (`❤️`)**, using inline Quick-Logs / Dictation / Caregiver Proxy, and opening the **Family Help Request Board**. |
-| **5** | **OncoGuide AI Clinical Companion** | Triggering the context-aware `✨ Ask AI ▾` popover and receiving doctor-style, guardrailed medication scheduling & hydration advice inside **OncoGuide AI**. |
-| **6** | **Vault & ER + 10-Second Clinical Snapshot** | Opening the **Digital ER Emergency Card**, reading the **10-Second Clinical Snapshot**, expanding **`🔍 Search`** cleanly to filter **`CBC`** reports, and inspecting plain-English biomarker translations + Smart Oncologist Questions. |
-| **7** | **Clinician / Doctor Command Desk** | Signing in as **Dr. Sarah Chen** (`Oncologist`) to inspect the sticky **Urgency Roster**, **Pre-Chemo Clearance Board**, **Doctor 3D X-Ray Pin Breakdown** (CTCAE Grade 2 assessment), and 1-click **AI SOAP Note Draft**. |
-| **8** | **Mobile Responsive & Big-Tap Mode (`375×812`)** | Adapting cleanly to phones with a sticky bottom navigation bar and **Big-Tap (`>= 48px`)** neuropathy ergonomics. |
+[Visual Tour](#visual-feature-tour) · [Why OncoCircle AI](#why-oncocircle-ai-real-oncology-friction--calm-solutions) · [Who Uses OncoCircle](#who-it-is-designed-for) · [Architecture & Workflows](#high-level-architecture-hla--low-level-workflows-lla) · [5-Minute Setup](#setup--running-locally) · [Complete Guide](COMPLETE_APPLICATION_GUIDE.md)
 
 ---
 
