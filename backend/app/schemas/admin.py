@@ -6,6 +6,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 from backend.app.schemas.auth import UserSummary
+from backend.app.schemas.medical import CancerLocalizationOut
 
 
 class AdminPatientCreateRequest(BaseModel):
@@ -70,6 +71,7 @@ class AdminPatientRowOut(BaseModel):
     username: str
     display_name: str
     cancer_type: Optional[str] = None
+    cancer_localization: Optional[CancerLocalizationOut] = None
     stage: Optional[str] = None
     active_regimen: Optional[str] = None
     cycle_day: Optional[int] = None

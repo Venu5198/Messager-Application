@@ -5,7 +5,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from backend.app.schemas.medical import MedicalReportOut, MedicationOut, TriageAlertOut
+from backend.app.schemas.medical import CancerLocalizationOut, MedicalReportOut, MedicationOut, TriageAlertOut
 
 
 class UrgencyRosterItemOut(BaseModel):
@@ -13,6 +13,7 @@ class UrgencyRosterItemOut(BaseModel):
     patient_id: str
     patient_name: str
     cancer_type: Optional[str] = None
+    cancer_localization: Optional[CancerLocalizationOut] = None
     stage: Optional[str] = None
     urgency_tier: Literal["red", "amber", "green"] = "green"
     urgency_score: int = 0

@@ -11,6 +11,16 @@ from pymongo import IndexModel
 from backend.app.utils import utc_now
 
 
+class CancerLocalization(BaseModel):
+    """Standardized primary organ & subsite localization extracted from intake/reports."""
+
+    target_organ: Optional[str] = Field(default=None, max_length=60)
+    cancer_subsite: Optional[str] = Field(default=None, max_length=80)
+    lesion_summary: Optional[str] = Field(default=None, max_length=240)
+    source_report_title: Optional[str] = Field(default=None, max_length=160)
+    updated_at: Optional[datetime] = None
+
+
 class ConsentSettings(BaseModel):
     """Granular patient-controlled privacy toggles for Care Circle access."""
 
@@ -33,6 +43,7 @@ class CareCircle(Document):
     family_conversation_id: Optional[PydanticObjectId] = None
     cancer_type: Optional[str] = Field(default=None, max_length=120)
     diagnosis_summary: Optional[str] = Field(default=None, max_length=300)
+    cancer_localization: CancerLocalization = Field(default_factory=CancerLocalization)
     stage: Optional[str] = Field(default=None, max_length=60)
     allergies: list[str] = Field(default_factory=list)
     emergency_contact_name: Optional[str] = Field(default=None, max_length=80)

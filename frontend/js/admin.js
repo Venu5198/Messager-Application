@@ -241,7 +241,11 @@ window.LanApp = window.LanApp || {};
                         (r) => `
                       <div class="med-row" style="flex-direction:column;align-items:flex-start;gap:4px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;flex-wrap:wrap;">
-                          <strong>${esc(r.title)} <span class="role-pill">${esc(r.category.toUpperCase())}</span></strong>
+                          <strong>${esc(r.title)} <span class="role-pill">${esc(r.category.toUpperCase())}</span> ${
+                            r.cancer_localization && r.cancer_localization.target_organ
+                              ? `<span class="adm-loc-pill">3D Target: ${esc((ns.bodymap3d?.SUBSITE_LABELS?.[r.cancer_localization.cancer_subsite] || r.cancer_localization.cancer_subsite || r.cancer_localization.target_organ))}</span>`
+                              : ""
+                          }</strong>
                           <span class="triage-badge ${r.reviewed_at ? "green" : "amber"}">${r.reviewed_at ? `✓ Reviewed by ${esc(r.reviewed_by_name || "MD")}` : "Pending Doctor Review"}</span>
                         </div>
                         ${r.biomarkers?.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;">${r.biomarkers.map((b) => `<span class="biomarker-pill ${esc(b.flag)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}</span>`).join("")}</div>` : ""}

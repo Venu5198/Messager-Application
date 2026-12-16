@@ -2083,6 +2083,28 @@ body.easy-read-mode .auth-subtitle {
   position: relative;
 }
 
+.bm3d-organ-callout {
+  margin: 0;
+  padding: 6px 10px;
+  border-bottom: 1px solid #fecdd3;
+  background: #fff1f2;
+  color: #9f1239;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.adm-loc-pill {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fff1f2;
+  color: #be123c;
+  border: 1px solid #fecdd3;
+}
+
 .bm3d-layer-bar {
   padding: 6px 9px;
   border-bottom: 1px solid var(--border);

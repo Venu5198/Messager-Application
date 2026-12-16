@@ -6,7 +6,7 @@ from typing import Optional
 
 from fastapi import HTTPException, UploadFile, status
 
-from backend.app.models.medical.care_circle import CareCircle, ConsentSettings
+from backend.app.models.medical.care_circle import CancerLocalization, CareCircle, ConsentSettings
 from backend.app.models.medical.medical_report import MedicalReport
 from backend.app.models.medical.medication import Medication
 from backend.app.models.medical.treatment_cycle import TreatmentCycle
@@ -25,6 +25,11 @@ from backend.app.schemas.medical import MedicalReportOut, PhiAuditLogOut
 from backend.app.services.agent.agent_manager import AgentManager
 from backend.app.services.auth_service import AuthService
 from backend.app.services.medical.activity_service import ActivityService
+from backend.app.services.medical.anatomy_localization import (
+    extract_cancer_localization,
+    localization_to_out,
+    maybe_refresh_circle_localization,
+)
 from backend.app.services.medical.audit_service import AuditService
 from backend.app.services.medical.care_circle_service import CareCircleService
 from backend.app.services.medical.report_service import ReportService
@@ -97,6 +102,7 @@ class AdminService:
                     username=pat.username,
                     display_name=pat.display_name,
                     cancer_type=c.cancer_type,
+                    cancer_localization=localization_to_out(getattr(c, "cancer_localization", None)),
                     stage=c.stage,
                     active_regimen=phase.regimen_name if phase and phase.has_active_cycle else None,
                     cycle_day=phase.cycle_day if phase and phase.has_active_cycle else None,
@@ -178,6 +184,11 @@ class AdminService:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assigned family member not found")
             family_ids.append(fam.id)
 
+        init_loc = extract_cancer_localization(
+            diagnosis_hint=payload.diagnosis_summary,
+            cancer_type_hint=payload.cancer_type,
+            report_title="Hospital Intake",
+        )
         circle = CareCircle(
             patient_id=patient.id,
             clinician_ids=clinician_ids,
@@ -186,6 +197,7 @@ class AdminService:
             cancer_type=payload.cancer_type.strip() if payload.cancer_type else None,
             stage=payload.stage.strip() if payload.stage else None,
             diagnosis_summary=payload.diagnosis_summary.strip() if payload.diagnosis_summary else None,
+            cancer_localization=init_loc if init_loc is not None else CancerLocalization(),
             allergies=[a.strip() for a in payload.allergies if a.strip()][:20],
             emergency_contact_name=payload.emergency_contact_name.strip() if payload.emergency_contact_name else None,
             emergency_contact_phone=payload.emergency_contact_phone.strip() if payload.emergency_contact_phone else None,
@@ -288,6 +300,8 @@ class AdminService:
             circle.emergency_contact_name = payload.emergency_contact_name.strip() or None
         if payload.emergency_contact_phone is not None:
             circle.emergency_contact_phone = payload.emergency_contact_phone.strip() or None
+        if payload.cancer_type is not None or payload.diagnosis_summary is not None:
+            maybe_refresh_circle_localization(circle, "Hospital Intake")
         circle.updated_at = now
         await circle.save()
 

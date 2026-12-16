@@ -24,6 +24,7 @@ from backend.app.schemas.medical import (
     StatusBroadcastRequest,
 )
 from backend.app.services.auth_service import AuthService
+from backend.app.services.medical.anatomy_localization import localization_to_out, maybe_refresh_circle_localization
 from backend.app.services.medical.audit_service import AuditService
 from backend.app.utils import ensure_utc, parse_object_id, utc_now
 from backend.app.websocket.events import WSEventType
@@ -164,6 +165,8 @@ class CareCircleService:
             circle.age_years = payload.age_years
         if payload.biological_sex is not None:
             circle.biological_sex = payload.biological_sex
+        if payload.cancer_type is not None or payload.diagnosis_summary is not None:
+            maybe_refresh_circle_localization(circle, "Care Profile")
         circle.updated_at = utc_now()
         await circle.save()
         await self._sync_circle_conversation(circle, target_patient)
@@ -281,8 +284,16 @@ class CareCircleService:
             circle.age_years = payload.age_years
         if payload.biological_sex is not None:
             circle.biological_sex = payload.biological_sex
+        if payload.cancer_type is not None or payload.diagnosis_summary is not None:
+            maybe_refresh_circle_localization(circle, "Care Profile")
         circle.updated_at = utc_now()
         await circle.save()
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CLINICAL_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "profile"},
+        )
         return await self.to_out(circle)
 
     async def update_onboarding(
@@ -503,6 +514,7 @@ class CareCircleService:
             family_conversation_id=str(circle.family_conversation_id) if circle.family_conversation_id else None,
             cancer_type=None if redact_clinical else circle.cancer_type,
             diagnosis_summary=None if redact_clinical else circle.diagnosis_summary,
+            cancer_localization=None if redact_clinical else localization_to_out(getattr(circle, "cancer_localization", None)),
             stage=None if redact_clinical else circle.stage,
             allergies=[] if redact_clinical else circle.allergies,
             emergency_contact_name=circle.emergency_contact_name,

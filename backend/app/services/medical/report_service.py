@@ -16,6 +16,7 @@ from backend.app.models.medical.medical_report import BiomarkerItem, MedicalRepo
 from backend.app.models.user import User
 from backend.app.schemas.medical import BiomarkerOut, MedicalReportOut, ReportReviewRequest
 from backend.app.services.agent.model_router import ModelRouter
+from backend.app.services.medical.anatomy_localization import extract_cancer_localization, localization_to_out
 from backend.app.services.medical.care_circle_service import CareCircleService
 from backend.app.utils import ensure_utc, parse_object_id, utc_now
 from backend.app.websocket.events import WSEventType
@@ -343,6 +344,7 @@ class ReportService:
             ],
             ai_plain_summary=rep.ai_plain_summary,
             doctor_questions=rep.doctor_questions,
+            cancer_localization=localization_to_out(getattr(rep, "cancer_localization", None)),
             reviewed_by_id=str(rep.reviewed_by_id) if rep.reviewed_by_id else None,
             reviewed_by_name=rep.reviewed_by_name,
             reviewed_at=ensure_utc(rep.reviewed_at) if rep.reviewed_at else None,
@@ -413,6 +415,12 @@ class ReportService:
             extracted_text = f"{extracted_text}\n{clean_notes}".strip()[:20000]
         biomarkers = self.parse_biomarkers(extracted_text)
         summary, questions = await self.generate_plain_summary(title.strip(), category, extracted_text, biomarkers)
+        localization = extract_cancer_localization(
+            extracted_text,
+            diagnosis_hint=circle.diagnosis_summary,
+            cancer_type_hint=circle.cancer_type,
+            report_title=title.strip(),
+        )
 
         now = utc_now()
         rep = MedicalReport(
@@ -431,19 +439,28 @@ class ReportService:
             biomarkers=biomarkers,
             ai_plain_summary=summary,
             doctor_questions=questions,
+            cancer_localization=localization,
             disclaimer=NON_DIAGNOSTIC_DISCLAIMER,
             created_at=now,
         )
         await rep.insert()
+        if localization is not None:
+            circle.cancer_localization = localization
+            circle.updated_at = now
+            await circle.save()
         out = self.to_out(rep)
         recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(recipients, WSEventType.REPORT_ANALYZED, out.model_dump(mode="json"))
-        if circle.clinician_ids:
-            await ws_manager.broadcast_to_users(
-                [str(uid) for uid in circle.clinician_ids],
-                WSEventType.CLINICAL_UPDATED,
-                {"care_circle_id": str(circle.id), "kind": "report", "report_id": out.id},
-            )
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CLINICAL_UPDATED,
+            {
+                "care_circle_id": str(circle.id),
+                "kind": "report",
+                "report_id": out.id,
+                "cancer_localization": out.cancer_localization.model_dump(mode="json") if out.cancer_localization else None,
+            },
+        )
         return out
 
     async def list_reports(

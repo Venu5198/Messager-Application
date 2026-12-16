@@ -8,6 +8,7 @@ from beanie import Document, PydanticObjectId
 from pydantic import BaseModel, Field
 from pymongo import IndexModel
 
+from backend.app.models.medical.care_circle import CancerLocalization
 from backend.app.utils import utc_now
 
 
@@ -39,6 +40,7 @@ class MedicalReport(Document):
     biomarkers: list[BiomarkerItem] = Field(default_factory=list)
     ai_plain_summary: Optional[str] = None
     doctor_questions: list[str] = Field(default_factory=list)
+    cancer_localization: Optional[CancerLocalization] = None
     reviewed_by_id: Optional[PydanticObjectId] = None
     reviewed_by_name: Optional[str] = Field(default=None, max_length=100)
     reviewed_at: Optional[datetime] = None

@@ -1077,6 +1077,11 @@ window.LanApp = window.LanApp || {};
                 }
               </div>
               <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                ${
+                  r.cancer_localization && r.cancer_localization.target_organ
+                    ? `<button type="button" class="btn btn-secondary report-3d-organ-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;border-color:#fda4af;color:#be123c;background:#fff1f2;">🔬 View Highlighted Organ in 3D</button>`
+                    : ""
+                }
                 <button type="button" class="btn btn-secondary report-preview-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">👁 Preview</button>
                 ${p.isClinician ? `<button type="button" class="btn btn-primary report-review-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">${r.reviewed_at ? "Edit Note" : "✓ Mark Reviewed"}</button>` : ""}
                 ${r.ai_plain_summary ? `<button type="button" class="listen-btn" data-speak="${esc(r.ai_plain_summary)}">🔊 Listen</button>` : ""}
@@ -1111,6 +1116,17 @@ window.LanApp = window.LanApp || {};
     });
     listRoot.querySelectorAll(".listen-btn[data-speak]").forEach((btn) => {
       btn.addEventListener("click", () => ns.notify.speakText(btn.dataset.speak, btn));
+    });
+    listRoot.querySelectorAll(".report-3d-organ-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rep = (hudState.reports || []).find((x) => x.id === btn.dataset.id);
+        if (!rep || !rep.cancer_localization || !ns.bodymap3d) return;
+        ns.bodymap3d.requestOrganFocus(circle.id, rep.cancer_localization);
+        setMode("today");
+        setTimeout(() => {
+          document.getElementById("patient-bm3d-host")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 180);
+      });
     });
     listRoot.querySelectorAll(".report-preview-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1573,6 +1589,7 @@ window.LanApp = window.LanApp || {};
         circleId: circle.id,
         mode: "patient",
         cancerType: circle.cancer_type || null,
+        cancerLocalization: circle.cancer_localization || null,
         pins: hudState.painPins || [],
         onPinsChanged: (list, created) => {
           hudState.painPins = list;
@@ -2622,7 +2639,7 @@ window.LanApp = window.LanApp || {};
       if (activeSpace !== "chat") refreshHud();
     });
     ns.ws.on("clinical.updated", () => {
-      if (activeSpace === "clinician") refreshHud();
+      if (activeSpace !== "chat") refreshHud();
     });
   }
 

@@ -59,6 +59,14 @@ class OnboardingUpdateRequest(BaseModel):
     onboarding_completed_keys: Optional[list[str]] = None
 
 
+class CancerLocalizationOut(BaseModel):
+    target_organ: Optional[str] = None
+    cancer_subsite: Optional[str] = None
+    lesion_summary: Optional[str] = None
+    source_report_title: Optional[str] = None
+    updated_at: Optional[datetime] = None
+
+
 class CareCircleOut(BaseModel):
     id: str
     patient_id: str
@@ -71,6 +79,7 @@ class CareCircleOut(BaseModel):
     family_conversation_id: Optional[str] = None
     cancer_type: Optional[str] = None
     diagnosis_summary: Optional[str] = None
+    cancer_localization: Optional[CancerLocalizationOut] = None
     stage: Optional[str] = None
     allergies: list[str] = Field(default_factory=list)
     emergency_contact_name: Optional[str] = None
@@ -299,6 +308,7 @@ class MedicalReportOut(BaseModel):
     biomarkers: list[BiomarkerOut] = Field(default_factory=list)
     ai_plain_summary: Optional[str] = None
     doctor_questions: list[str] = Field(default_factory=list)
+    cancer_localization: Optional[CancerLocalizationOut] = None
     reviewed_by_id: Optional[str] = None
     reviewed_by_name: Optional[str] = None
     reviewed_at: Optional[datetime] = None

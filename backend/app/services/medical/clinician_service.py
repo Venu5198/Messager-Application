@@ -53,6 +53,7 @@ from backend.app.schemas.clinician import (
 )
 from backend.app.schemas.message import SendMessageRequest
 from backend.app.services.agent.model_router import ModelRouter
+from backend.app.services.medical.anatomy_localization import localization_to_out
 from backend.app.services.medical.audit_service import AuditService
 from backend.app.services.medical.care_circle_service import CareCircleService
 from backend.app.services.medical.medication_service import MedicationService
@@ -152,6 +153,7 @@ class ClinicianService:
             patient_id=str(circle.patient_id),
             patient_name=patient_name,
             cancer_type=circle.cancer_type,
+            cancer_localization=localization_to_out(getattr(circle, "cancer_localization", None)),
             stage=circle.stage,
             urgency_tier=tier,
             urgency_score=score,

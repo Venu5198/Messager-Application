@@ -443,11 +443,18 @@ window.LanApp = window.LanApp || {};
                         <div class="clin-order-card">
                           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                             <strong style="font-size:0.84rem;">${esc(r.title)}</strong>
-                            ${
-                              r.reviewed_at
-                                ? `<span class="badge-pill" style="background:#dcfce7;color:#166534;">Reviewed by ${esc(r.reviewed_by_name || "Clinician")}</span>`
-                                : `<button type="button" class="btn btn-primary clin-review-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Mark Reviewed</button>`
-                            }
+                            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                              ${
+                                r.cancer_localization && r.cancer_localization.target_organ
+                                  ? `<button type="button" class="btn btn-secondary clin-rep-3d-btn" data-id="${esc(r.id)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;border-color:#fda4af;color:#be123c;background:#fff1f2;">🔬 View Highlighted Organ in 3D</button>`
+                                  : ""
+                              }
+                              ${
+                                r.reviewed_at
+                                  ? `<span class="badge-pill" style="background:#dcfce7;color:#166534;">Reviewed by ${esc(r.reviewed_by_name || "Clinician")}</span>`
+                                  : `<button type="button" class="btn btn-primary clin-review-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Mark Reviewed</button>`
+                              }
+                            </div>
                           </div>
                           ${bioStr ? `<div style="font-size:0.75rem;color:var(--text-secondary);">${esc(bioStr)}</div>` : ""}
                         </div>`;
@@ -649,6 +656,7 @@ window.LanApp = window.LanApp || {};
         circleId: p.care_circle_id,
         mode: "clinician",
         cancerType: p.cancer_type || null,
+        cancerLocalization: p.cancer_localization || null,
         pins: d.pain_pins || [],
       });
     }
@@ -771,6 +779,23 @@ window.LanApp = window.LanApp || {};
         deferCycleBtn.addEventListener("click", openDeferModal);
       }
     }
+
+    hudEl.querySelectorAll(".clin-rep-3d-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const rep = (d.recent_reports || []).find((x) => x.id === btn.dataset.id);
+        const host = document.getElementById("clin-bm3d-host");
+        if (!rep || !rep.cancer_localization || !host || !ns.bodymap3d) return;
+        ns.bodymap3d.requestOrganFocus(p.care_circle_id, rep.cancer_localization);
+        ns.bodymap3d.mount(host, {
+          circleId: p.care_circle_id,
+          mode: "clinician",
+          cancerType: p.cancer_type || null,
+          cancerLocalization: rep.cancer_localization,
+          pins: d.pain_pins || [],
+        });
+        host.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
 
     hudEl.querySelectorAll(".clin-ack-alert").forEach((btn) => {
       btn.addEventListener("click", async () => {

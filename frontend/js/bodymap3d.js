@@ -3,6 +3,71 @@ window.LanApp = window.LanApp || {};
 
 (function (ns) {
   const MODEL_URL = "/static/models/human_body.glb";
+  const ATLAS_URL = "/static/models/anatomy_atlas.glb";
+
+  const SUBSITE_LABELS = {
+    right_upper_lobe: "Right Upper Lobe (Lungs)",
+    right_middle_lobe: "Right Middle Lobe (Lungs)",
+    right_lower_lobe: "Right Lower Lobe (Lungs)",
+    left_upper_lobe: "Left Upper Lobe (Lungs)",
+    left_lower_lobe: "Left Lower Lobe (Lungs)",
+    trachea_bronchi: "Trachea & Main Bronchi",
+    left_breast_uoq: "Left Breast Upper Outer Quadrant",
+    left_breast_inner: "Left Breast Inner Quadrant",
+    right_breast_uoq: "Right Breast Upper Outer Quadrant",
+    right_breast_inner: "Right Breast Inner Quadrant",
+    axillary_lymph_nodes: "Axillary Lymph Nodes",
+    chest_port: "Subclavicular Chemo Port & Catheter",
+    right_hepatic_lobe: "Right Hepatic Lobe (Liver)",
+    left_hepatic_lobe: "Left Hepatic Lobe (Liver)",
+    gallbladder_biliary: "Gallbladder & Biliary Tract",
+    stomach_fundus_body: "Stomach Fundus & Body",
+    stomach_antrum: "Stomach Antrum & Pylorus",
+    pancreas_head: "Pancreatic Head",
+    pancreas_body_tail: "Pancreatic Body & Tail",
+    ascending_colon: "Ascending Colon",
+    transverse_colon: "Transverse Colon",
+    descending_colon: "Descending Colon",
+    sigmoid_colon: "Sigmoid Colon",
+    rectum: "Rectum",
+    kidney_left: "Left Kidney",
+    kidney_right: "Right Kidney",
+    bladder: "Urinary Bladder",
+    prostate: "Prostate Gland",
+    uterus_ovaries: "Uterus & Ovaries",
+    brain_frontal: "Frontal Lobe (Brain)",
+    brain_temporal: "Temporal Lobe (Brain)",
+    brain_parietal: "Parietal Lobe (Brain)",
+    brain_occipital: "Occipital Lobe (Brain)",
+    cerebellum: "Cerebellum",
+    thyroid: "Thyroid Gland",
+    cervical_lymph_nodes: "Cervical Lymph Nodes & Neck",
+    spleen: "Spleen",
+    lymphatic_chain: "Lymphatic System & Marrow Chain",
+  };
+
+  const ORGAN_GROUP_TITLES = {
+    lungs: "Lungs & Airways",
+    breast: "Breast, Axilla & Port",
+    liver: "Liver & Biliary",
+    gi_upper: "Stomach & Pancreas",
+    colon: "Colorectal Tract",
+    pelvic_gu: "Kidneys & Pelvic GU",
+    neuro_hn: "Brain, Thyroid & Neck",
+    hematologic: "Spleen & Lymphatic Chain",
+  };
+
+  const FOCUS_KEY_TO_ATLAS = {
+    lung: "lungs",
+    breast: "breast",
+    colorectal: "colon",
+    liver: "liver",
+    stomach: "gi_upper",
+    prostate: "pelvic_gu",
+    head_neck: "neuro_hn",
+    brain: "neuro_hn",
+    leukemia: "hematologic",
+  };
 
   // Canonical 18 anatomical zones aligned to PainPinService.MESH_CLINICAL_MAP.
   // Coordinates reflect normalized BodyParts3D GLB mesh: height [-1.00, +1.00], centered X=0, facing +Z.
@@ -188,6 +253,37 @@ window.LanApp = window.LanApp || {};
 
   const activeInstances = new WeakMap();
   const viewStateCache = new Map();
+  const pendingFocusByCircle = new Map();
+
+  function formatSubsiteName(subsite) {
+    if (!subsite) return "";
+    return SUBSITE_LABELS[subsite] || String(subsite).replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+  }
+
+  function resolveEffectiveLocalization(cancerType, localization) {
+    if (localization && localization.target_organ && ORGAN_GROUP_TITLES[localization.target_organ]) {
+      return {
+        target_organ: localization.target_organ,
+        cancer_subsite: localization.cancer_subsite || null,
+        lesion_summary: localization.lesion_summary || null,
+        source_report_title: localization.source_report_title || null,
+      };
+    }
+    const focus = resolveCancerAnatomy(cancerType);
+    const fallbackOrgan = FOCUS_KEY_TO_ATLAS[focus.key] || null;
+    if (!fallbackOrgan) return null;
+    return {
+      target_organ: fallbackOrgan,
+      cancer_subsite: null,
+      lesion_summary: null,
+      source_report_title: cancerType || focus.focusTitle,
+    };
+  }
+
+  function requestOrganFocus(circleId, localization) {
+    if (!circleId || !localization) return;
+    pendingFocusByCircle.set(String(circleId), localization);
+  }
 
   function esc(val) {
     return ns.api.escapeHtml(val ?? "");
@@ -457,15 +553,27 @@ window.LanApp = window.LanApp || {};
       circleId,
       mode = "patient", // "patient" | "clinician"
       cancerType = null,
+      cancerLocalization = null,
       pins = [],
       onPinsChanged = null,
     } = opts || {};
 
+    const consumedPending = pendingFocusByCircle.get(String(circleId || ""));
+    if (consumedPending) pendingFocusByCircle.delete(String(circleId || ""));
+    const effectiveLoc = resolveEffectiveLocalization(cancerType, consumedPending || cancerLocalization);
+
     const cancerFocus = resolveCancerAnatomy(cancerType);
-    const hasPrimaryFocus = cancerFocus.key !== "general";
-    const viewKey = `${circleId || "default"}:${mode}:${cancerFocus.key}`;
-    const cachedView = viewStateCache.get(viewKey);
-    let activePreset = (cachedView && cachedView.snap) || (hasPrimaryFocus ? "primary" : "front");
+    const hasPrimaryFocus = cancerFocus.key !== "general" || Boolean(effectiveLoc);
+    const locSig = effectiveLoc ? `${effectiveLoc.target_organ}:${effectiveLoc.cancer_subsite || ""}:${effectiveLoc.source_report_title || ""}` : "none";
+    const viewKey = `${circleId || "default"}:${mode}:${cancerFocus.key}:${locSig}`;
+    const cachedView = consumedPending ? null : viewStateCache.get(viewKey);
+    let organOnlyMode =
+      consumedPending
+        ? Boolean(effectiveLoc)
+        : cachedView && typeof cachedView.organOnlyMode === "boolean"
+        ? cachedView.organOnlyMode
+        : Boolean(effectiveLoc && effectiveLoc.cancer_subsite);
+    let activePreset = (cachedView && cachedView.snap) || (organOnlyMode || hasPrimaryFocus ? "primary" : "front");
     let layerPct =
       cachedView && typeof cachedView.layerPct === "number"
         ? cachedView.layerPct
@@ -521,32 +629,49 @@ window.LanApp = window.LanApp || {};
             <span class="bm3d-layer-title">Anatomical Layer</span>
             <input type="range" id="bm3d-layer-slider" class="bm3d-layer-slider" min="0" max="100" value="${layerPct}" aria-label="Anatomical Layer X-Ray Depth" />
             <span class="bm3d-layer-readout" id="bm3d-layer-readout">${layerBadgeLabel(layerPct)}</span>
-            <div style="display:flex;gap:3px;">
+            <div style="display:flex;gap:3px;flex-wrap:wrap;">
               <button type="button" class="quick-pill bm3d-layer-quick" data-layer="0" style="font-size:0.68rem;padding:2px 6px;">Skin</button>
               <button type="button" class="quick-pill bm3d-layer-quick" data-layer="55" style="font-size:0.68rem;padding:2px 6px;">X-Ray</button>
               <button type="button" class="quick-pill bm3d-layer-quick" data-layer="100" style="font-size:0.68rem;padding:2px 6px;">Deep</button>
+              <button type="button" id="bm3d-organ-only-btn" class="quick-pill bm3d-organ-only ${organOnlyMode ? "active" : ""}" style="font-size:0.68rem;padding:2px 7px;" title="${effectiveLoc ? `Isolate ${esc(ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ)}` : "No mapped organ target — uses full-body X-Ray"}">Organ Only</button>
             </div>
           </div>
 
+          <div id="bm3d-organ-callout-${circleId}-${mode}" class="bm3d-organ-callout hidden"></div>
           <div class="bm3d-canvas-host" id="bm3d-host-${circleId}-${mode}"></div>
 
           <div class="bm3d-credit-bar">
-            <span>Sculpted 3D Anatomy · Ribs, Spine, Organs &amp; Chest Port X-Ray</span>
-            <span style="opacity:0.75;">BodyParts3D / open-anatomy-3d (CC BY 4.0)</span>
+            <span>Sculpted 3D Anatomy · Segmented Multi-Organ Oncology Atlas</span>
+            <span style="opacity:0.75;">BodyParts3D &amp; OncoCircle Atlas (CC BY 4.0)</span>
           </div>
 
           <div class="bm3d-focus-card" id="bm3d-focus-card">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-              <strong style="font-size:0.79rem;color:var(--text-primary);">Care Focus: ${esc(cancerFocus.focusTitle)}</strong>
-              <span class="badge-pill" style="font-size:0.68rem;">${esc(cancerType || cancerFocus.zoneLabel)}</span>
+              <strong style="font-size:0.79rem;color:var(--text-primary);">Care Focus: ${esc(
+                effectiveLoc && ORGAN_GROUP_TITLES[effectiveLoc.target_organ]
+                  ? ORGAN_GROUP_TITLES[effectiveLoc.target_organ]
+                  : cancerFocus.focusTitle
+              )}</strong>
+              <span class="badge-pill" style="font-size:0.68rem;">${esc(
+                effectiveLoc && effectiveLoc.cancer_subsite
+                  ? formatSubsiteName(effectiveLoc.cancer_subsite)
+                  : cancerType || cancerFocus.zoneLabel
+              )}</span>
             </div>
+            ${
+              effectiveLoc && effectiveLoc.lesion_summary
+                ? `<div style="font-size:0.74rem;font-weight:700;color:#be123c;background:#fff1f2;border:1px solid #fecdd3;border-radius:8px;padding:4px 8px;">
+                     Highlighted Site: ${esc(formatSubsiteName(effectiveLoc.cancer_subsite) || ORGAN_GROUP_TITLES[effectiveLoc.target_organ])} — ${esc(effectiveLoc.lesion_summary)}${effectiveLoc.source_report_title ? ` (${esc(effectiveLoc.source_report_title)})` : ""}
+                   </div>`
+                : ""
+            }
             <div style="font-size:0.75rem;color:var(--text-secondary);line-height:1.45;">
               ${esc(mode === "clinician" ? cancerFocus.clinician_explanation : cancerFocus.patient_explanation)}
             </div>
             ${
               mode === "patient"
                 ? `<div style="font-size:0.68rem;color:var(--text-muted);">Educational guide — not a diagnosis. Tap Full Body anytime to pin symptoms anywhere.</div>`
-                : `<div style="font-size:0.68rem;color:var(--text-muted);">Highlighted: ${esc(cancerFocus.target_organ_mesh.join(", "))} · ${esc(cancerFocus.zoneLabel)}</div>`
+                : `<div style="font-size:0.68rem;color:var(--text-muted);">Atlas Group: ${esc(effectiveLoc ? effectiveLoc.target_organ : "general")}${effectiveLoc?.cancer_subsite ? ` · Sub-Mesh: ${esc(effectiveLoc.cancer_subsite)}` : ""}</div>`
             }
           </div>
 
@@ -603,9 +728,17 @@ window.LanApp = window.LanApp || {};
     let camera = null;
     let controls = null;
     let bodyMeshes = [];
+    let skinGroups = [];
     let skinMaterial = null;
     let internalNodes = [];
     let internalMaterials = [];
+    let atlasRoot = null;
+    let atlasGroups = new Map();
+    let atlasLoaded = false;
+    let activeOrganMeshes = [];
+    let subsitePulseEntries = [];
+    let focalLesionMesh = null;
+    let shadowDiscMesh = null;
     let targetPulseEntries = [];
     let pinGroup = null;
     let previewPinGroup = null;
@@ -620,18 +753,100 @@ window.LanApp = window.LanApp || {};
         target: [controls.target.x, controls.target.y, controls.target.z],
         snap: activePreset,
         layerPct,
+        organOnlyMode,
       });
     }
 
-    function applyLayerDepth(pct) {
+    function updateOrganCalloutOverlay() {
+      const callout = container.querySelector(".bm3d-organ-callout");
+      if (!callout) return;
+      const canIsolate = Boolean(organOnlyMode && effectiveLoc && atlasGroups.has(effectiveLoc.target_organ));
+      if (!canIsolate) {
+        callout.classList.add("hidden");
+        return;
+      }
+      const organTitle = ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ;
+      const subTitle = effectiveLoc.cancer_subsite ? formatSubsiteName(effectiveLoc.cancer_subsite) : organTitle;
+      const summary = effectiveLoc.lesion_summary ? ` — ${effectiveLoc.lesion_summary}` : "";
+      const src = effectiveLoc.source_report_title ? ` (${effectiveLoc.source_report_title})` : "";
+      callout.textContent = `Highlighted: ${subTitle}${summary}${src}`;
+      callout.classList.remove("hidden");
+    }
+
+    function frameIsolatedOrgan(organKey) {
+      if (!camera || !controls || !window.OncoThree) return;
+      const grp = atlasGroups.get(organKey);
+      if (!grp) return;
+      const T = window.OncoThree;
+      grp.updateMatrixWorld(true);
+      const box = new T.Box3().setFromObject(grp);
+      if (box.isEmpty()) return;
+      const c = new T.Vector3();
+      const sz = new T.Vector3();
+      box.getCenter(c);
+      box.getSize(sz);
+      const radius = Math.max(0.11, sz.length() * 0.5);
+      const dist = Math.max(0.46, Math.min(2.4, radius * 3.1));
+      const offset = new T.Vector3(0.06, 0.12, 1.0).normalize().multiplyScalar(dist);
+      camGoal = { pos: c.clone().add(offset), target: c };
+    }
+
+    function applyOrganIsolationState(shouldFrame = false) {
+      const canIsolate = Boolean(organOnlyMode && effectiveLoc && atlasGroups.has(effectiveLoc.target_organ));
+      const organBtn = container.querySelector("#bm3d-organ-only-btn");
+      if (organBtn) {
+        organBtn.classList.toggle("active", canIsolate);
+      }
+
+      if (canIsolate) {
+        skinGroups.forEach((sg) => (sg.visible = false));
+        bodyMeshes.forEach((m) => (m.visible = false));
+        internalNodes.forEach((n) => (n.visible = false));
+        if (shadowDiscMesh) shadowDiscMesh.visible = false;
+
+        if (atlasRoot) atlasRoot.visible = true;
+        atlasGroups.forEach((grp, key) => {
+          grp.visible = key === effectiveLoc.target_organ;
+        });
+        if (focalLesionMesh) focalLesionMesh.visible = true;
+        if (shouldFrame) frameIsolatedOrgan(effectiveLoc.target_organ);
+        const readout = container.querySelector("#bm3d-layer-readout");
+        if (readout) readout.textContent = `Organ Only · ${ORGAN_GROUP_TITLES[effectiveLoc.target_organ] || effectiveLoc.target_organ}`;
+        updateOrganCalloutOverlay();
+        saveCameraState();
+        return true;
+      }
+
+      // Restore body skin & base anatomical layers
+      if (organOnlyMode && (!effectiveLoc || (atlasLoaded && !atlasGroups.has(effectiveLoc.target_organ)))) {
+        // Safe fallback when cancer type is unmapped
+        organOnlyMode = false;
+        if (organBtn) organBtn.classList.remove("active");
+      }
+      if (atlasRoot) atlasRoot.visible = false;
+      if (focalLesionMesh) focalLesionMesh.visible = false;
+      skinGroups.forEach((sg) => (sg.visible = true));
+      bodyMeshes.forEach((m) => (m.visible = true));
+      if (shadowDiscMesh) shadowDiscMesh.visible = true;
+      updateOrganCalloutOverlay();
+      return false;
+    }
+
+    function applyLayerDepth(pct, optsDepth) {
+      const keepOrgan = Boolean(optsDepth && optsDepth.keepOrganOnly);
+      if (!keepOrgan && organOnlyMode) {
+        organOnlyMode = false;
+      }
       layerPct = Math.max(0, Math.min(100, Number(pct) || 0));
+      const isolatedNow = applyOrganIsolationState(false);
       const readout = container.querySelector("#bm3d-layer-readout");
-      if (readout) readout.textContent = layerBadgeLabel(layerPct);
+      if (readout && !isolatedNow) readout.textContent = layerBadgeLabel(layerPct);
       const slider = container.querySelector("#bm3d-layer-slider");
       if (slider && Number(slider.value) !== layerPct) slider.value = String(layerPct);
       container.querySelectorAll(".bm3d-layer-quick").forEach((b) => {
-        b.classList.toggle("active", Number(b.dataset.layer) === layerPct);
+        b.classList.toggle("active", !isolatedNow && Number(b.dataset.layer) === layerPct);
       });
+      if (isolatedNow) return;
 
       const t = layerPct / 100;
       if (skinMaterial) {
@@ -859,7 +1074,7 @@ window.LanApp = window.LanApp || {};
       camera.lookAt(controls.target);
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
-      controls.minDistance = 0.85;
+      controls.minDistance = 0.25;
       controls.maxDistance = 5.2;
       controls.enablePan = true;
       if (T.TOUCH) {
@@ -902,11 +1117,18 @@ window.LanApp = window.LanApp || {};
         const shadowDisc = new T.Mesh(shadowGeo, shadowMat);
         shadowDisc.position.set(0, -1.004, 0);
         scene.add(shadowDisc);
+        shadowDiscMesh = shadowDisc;
       }
 
       bodyMeshes = [];
+      skinGroups = [];
       internalNodes = [];
       internalMaterials = [];
+      atlasGroups = new Map();
+      atlasLoaded = false;
+      activeOrganMeshes = [];
+      subsitePulseEntries = [];
+      focalLesionMesh = null;
       targetPulseEntries = [];
 
       skinMaterial = T.MeshPhysicalMaterial
@@ -962,6 +1184,7 @@ window.LanApp = window.LanApp || {};
           root.children.forEach((sysGroup) => {
             const sysName = (sysGroup.name || "").toLowerCase();
             if (sysName === "skin") {
+              skinGroups.push(sysGroup);
               sysGroup.traverse((child) => {
                 if (child.isMesh && child.geometry) {
                   // Preserve quantized GLB Int8 normals; computeVertexNormals() zeroes Int8Array attributes in Three.js
@@ -1025,8 +1248,8 @@ window.LanApp = window.LanApp || {};
             }
           }
 
-          applyLayerDepth(layerPct);
-          if (!cachedView && hasPrimaryFocus) {
+          applyLayerDepth(layerPct, { keepOrganOnly: true });
+          if (!cachedView && hasPrimaryFocus && !organOnlyMode) {
             camGoal = {
               pos: new T.Vector3(...cancerFocus.camera_preset.pos),
               target: new T.Vector3(...cancerFocus.camera_preset.target),
@@ -1035,6 +1258,93 @@ window.LanApp = window.LanApp || {};
           if (loadingBadge) loadingBadge.remove();
           sync3dPinMarkers();
           syncPreviewPin();
+
+          // Load segmented Multi-Organ Atlas alongside human_body.glb for Organ Only isolation
+          loader.load(
+            ATLAS_URL,
+            (atlasGltf) => {
+              if (disposed || !scene) return;
+              const aRoot = atlasGltf.scene || atlasGltf.scenes[0];
+              if (!aRoot) return;
+              atlasRoot = aRoot;
+              atlasRoot.visible = false;
+              const targetOrgan = effectiveLoc ? effectiveLoc.target_organ : null;
+              const targetSubsite = effectiveLoc ? effectiveLoc.cancer_subsite : null;
+
+              aRoot.traverse((node) => {
+                const nname = (node.name || "").toLowerCase();
+                if (ORGAN_GROUP_TITLES[nname]) {
+                  atlasGroups.set(nname, node);
+                }
+              });
+
+              atlasGroups.forEach((grp, organKey) => {
+                const isTargetOrgan = organKey === targetOrgan;
+                grp.traverse((ch) => {
+                  if (!ch.isMesh || !ch.geometry) return;
+                  if (!ch.geometry.attributes.normal) ch.geometry.computeVertexNormals();
+                  const subName = (ch.name || "").toLowerCase();
+                  const isHitSubsite = Boolean(isTargetOrgan && targetSubsite && subName === targetSubsite);
+                  const baseCol = ch.material && ch.material.color ? ch.material.color.getHex() : 0xd49692;
+                  const mat = new T.MeshPhysicalMaterial({
+                    color: isHitSubsite ? 0xf43f5e : baseCol,
+                    emissive: isHitSubsite ? 0xe11d48 : 0x000000,
+                    emissiveIntensity: isHitSubsite ? 0.45 : 0.0,
+                    roughness: isHitSubsite ? 0.34 : 0.52,
+                    metalness: subName === "chest_port" ? 0.45 : 0.04,
+                    clearcoat: isHitSubsite ? 0.32 : 0.14,
+                    transparent: true,
+                    opacity: isHitSubsite ? 0.92 : targetSubsite ? 0.38 : 0.78,
+                    depthWrite: true,
+                  });
+                  ch.material = mat;
+                  ch.renderOrder = isHitSubsite ? 12 : 11;
+                  if (isTargetOrgan) {
+                    activeOrganMeshes.push(ch);
+                    if (isHitSubsite || !targetSubsite) {
+                      subsitePulseEntries.push({
+                        mat,
+                        colorHex: isHitSubsite ? 0xe11d48 : 0xf59e0b,
+                      });
+                    }
+                    if (isHitSubsite) {
+                      const sbox = new T.Box3().setFromObject(ch);
+                      const sc = new T.Vector3();
+                      const ssz = new T.Vector3();
+                      sbox.getCenter(sc);
+                      sbox.getSize(ssz);
+                      const beaconR = Math.max(0.014, Math.min(0.028, ssz.length() * 0.16));
+                      const lesMat = new T.MeshStandardMaterial({
+                        color: 0xfef08a,
+                        emissive: 0xf43f5e,
+                        emissiveIntensity: 0.9,
+                        roughness: 0.25,
+                      });
+                      const lesMesh = new T.Mesh(new T.SphereGeometry(beaconR, 20, 16), lesMat);
+                      lesMesh.position.copy(sc);
+                      lesMesh.renderOrder = 14;
+                      grp.add(lesMesh);
+                      focalLesionMesh = lesMesh;
+                    }
+                  }
+                });
+              });
+
+              scene.add(atlasRoot);
+              atlasLoaded = true;
+              if (organOnlyMode && effectiveLoc && atlasGroups.has(effectiveLoc.target_organ)) {
+                applyOrganIsolationState(!cachedView);
+              } else if (organOnlyMode) {
+                organOnlyMode = false;
+                applyLayerDepth(layerPct);
+              }
+            },
+            undefined,
+            () => {
+              // Silent graceful fallback to body X-Ray when atlas fails
+              atlasLoaded = false;
+            }
+          );
         },
         undefined,
         () => {
@@ -1063,17 +1373,23 @@ window.LanApp = window.LanApp || {};
       }
 
       renderer.domElement.addEventListener("pointermove", (e) => {
-        if (!bodyMeshes.length || !hoverHud) return;
+        const rayTargets = organOnlyMode && activeOrganMeshes.length ? activeOrganMeshes : bodyMeshes;
+        if (!rayTargets.length || !hoverHud) return;
         getPointerNDC(e);
         raycaster.setFromCamera(pointer, camera);
-        const hits = raycaster.intersectObjects(bodyMeshes, false);
+        const hits = raycaster.intersectObjects(rayTargets, false);
         if (hits.length > 0) {
           const hit = hits[0];
-          const zone = mapSurfacePointToZone(hit.point, computeWorldNormal(hit));
-          hoverHud.textContent =
-            layerPct >= 30 && zone.zone === "chest_port_left"
-              ? `${zone.label} (Port + SVC Visible)`
-              : zone.label;
+          const meshKey = (hit.object?.name || "").toLowerCase();
+          if (organOnlyMode && SUBSITE_LABELS[meshKey]) {
+            hoverHud.textContent = SUBSITE_LABELS[meshKey];
+          } else {
+            const zone = mapSurfacePointToZone(hit.point, computeWorldNormal(hit));
+            hoverHud.textContent =
+              layerPct >= 30 && zone.zone === "chest_port_left"
+                ? `${zone.label} (Port + SVC Visible)`
+                : zone.label;
+          }
           hoverHud.classList.remove("hidden");
           renderer.domElement.style.cursor = "crosshair";
         } else {
@@ -1091,12 +1407,13 @@ window.LanApp = window.LanApp || {};
       });
 
       renderer.domElement.addEventListener("pointerup", (e) => {
-        if (!downPos || !bodyMeshes.length) return;
+        const rayTargets = organOnlyMode && activeOrganMeshes.length ? activeOrganMeshes : bodyMeshes;
+        if (!downPos || !rayTargets.length) return;
         const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
         if (dist > 8) return; // Drag orbit, not tap
         getPointerNDC(e);
         raycaster.setFromCamera(pointer, camera);
-        const hits = raycaster.intersectObjects(bodyMeshes, false);
+        const hits = raycaster.intersectObjects(rayTargets, false);
         if (hits.length > 0) {
           const hit = hits[0];
           const wNormal = computeWorldNormal(hit) || new T.Vector3(0, 0, 1);
@@ -1133,9 +1450,20 @@ window.LanApp = window.LanApp || {};
       const animate = (now) => {
         if (disposed) return;
         animId = requestAnimationFrame(animate);
+        const wave = 0.5 + 0.5 * Math.sin((now || 0) * 0.0036);
+        if (subsitePulseEntries.length && organOnlyMode) {
+          subsitePulseEntries.forEach((entry) => {
+            entry.mat.emissive.setHex(entry.colorHex);
+            entry.mat.emissiveIntensity = Number((0.36 + 0.42 * wave).toFixed(3));
+          });
+        }
+        if (focalLesionMesh && focalLesionMesh.material && organOnlyMode) {
+          focalLesionMesh.material.emissiveIntensity = Number((0.7 + 0.55 * wave).toFixed(3));
+          const s = 0.92 + 0.16 * wave;
+          focalLesionMesh.scale.set(s, s, s);
+        }
         if (targetPulseEntries.length) {
-          const wave = 0.5 + 0.5 * Math.sin((now || 0) * 0.0032);
-          const activePulse = layerPct > 0;
+          const activePulse = layerPct > 0 && !organOnlyMode;
           targetPulseEntries.forEach((entry) => {
             if (activePulse) {
               entry.mat.emissive.setHex(entry.colorHex);
@@ -1165,15 +1493,30 @@ window.LanApp = window.LanApp || {};
     function snapCamera(preset) {
       if (!camera || !controls || !window.OncoThree) return;
       const T = window.OncoThree;
-      let p = PRESETS[preset];
       if (preset === "primary") {
-        p = cancerFocus.camera_preset;
-        applyLayerDepth(cancerFocus.camera_preset.xray_opacity);
+        if (effectiveLoc && atlasLoaded && atlasGroups.has(effectiveLoc.target_organ)) {
+          organOnlyMode = true;
+          applyOrganIsolationState(true);
+          activePreset = "primary";
+          container.querySelectorAll(".bm3d-snap").forEach((b) => b.classList.toggle("active", b.dataset.snap === "primary"));
+          return;
+        }
+        const p = cancerFocus.camera_preset;
+        organOnlyMode = false;
+        applyLayerDepth(p.xray_opacity);
+        activePreset = "primary";
+        camGoal = { pos: new T.Vector3(...p.pos), target: new T.Vector3(...p.target) };
+        container.querySelectorAll(".bm3d-snap").forEach((b) => b.classList.toggle("active", b.dataset.snap === "primary"));
+        return;
       }
+      // Returning to Front / Back / Hands / Port exits Organ Only cleanly
+      organOnlyMode = false;
+      applyLayerDepth(layerPct);
+      const p = PRESETS[preset];
       if (!p) return;
       activePreset = preset;
       camGoal = { pos: new T.Vector3(...p.pos), target: new T.Vector3(...p.target) };
-      viewStateCache.set(viewKey, { pos: [...p.pos], target: [...p.target], snap: preset, layerPct });
+      viewStateCache.set(viewKey, { pos: [...p.pos], target: [...p.target], snap: preset, layerPct, organOnlyMode: false });
       container.querySelectorAll(".bm3d-snap").forEach((b) => {
         b.classList.toggle("active", b.dataset.snap === preset);
       });
@@ -1196,6 +1539,22 @@ window.LanApp = window.LanApp || {};
     container.querySelectorAll(".bm3d-layer-quick").forEach((b) => {
       b.addEventListener("click", () => applyLayerDepth(b.dataset.layer));
     });
+    container.querySelector("#bm3d-organ-only-btn")?.addEventListener("click", () => {
+      if (!effectiveLoc || !atlasLoaded || !atlasGroups.has(effectiveLoc.target_organ)) {
+        organOnlyMode = false;
+        applyLayerDepth(Math.max(layerPct, 55));
+        ns.notify.toast("Showing translucent X-Ray view (no isolated sub-organ mapped)", "info");
+        return;
+      }
+      organOnlyMode = !organOnlyMode;
+      if (organOnlyMode) {
+        applyOrganIsolationState(true);
+        activePreset = "primary";
+        container.querySelectorAll(".bm3d-snap").forEach((b) => b.classList.toggle("active", b.dataset.snap === "primary"));
+      } else {
+        applyLayerDepth(Math.max(layerPct, 55));
+      }
+    });
 
     container.querySelectorAll(".bm3d-snap").forEach((b) => {
       b.addEventListener("click", () => snapCamera(b.dataset.snap));
@@ -1208,7 +1567,7 @@ window.LanApp = window.LanApp || {};
         const baseTarget = camGoal ? camGoal.target.clone() : controls.target.clone();
         const dir = basePos.sub(baseTarget).multiplyScalar(factor);
         const dist = dir.length();
-        if (dist >= 0.85 && dist <= 5.2) {
+        if (dist >= 0.25 && dist <= 5.2) {
           camGoal = { target: baseTarget, pos: baseTarget.clone().add(dir) };
         }
       });
@@ -1328,7 +1687,10 @@ window.LanApp = window.LanApp || {};
 
   ns.bodymap3d = {
     mount,
+    requestOrganFocus,
     ZONES,
+    SUBSITE_LABELS,
+    ORGAN_GROUP_TITLES,
     CANCER_ANATOMY_MAP,
     resolveCancerAnatomy,
     mapSurfacePointToZone,
