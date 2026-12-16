@@ -627,6 +627,7 @@ window.LanApp = window.LanApp || {};
       ns.bodymap3d.mount(clinBmHost, {
         circleId: p.care_circle_id,
         mode: "clinician",
+        cancerType: p.cancer_type || null,
         pins: d.pain_pins || [],
       });
     }

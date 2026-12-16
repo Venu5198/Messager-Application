@@ -1429,6 +1429,7 @@ window.LanApp = window.LanApp || {};
       ns.bodymap3d.mount(bmHost, {
         circleId: circle.id,
         mode: "patient",
+        cancerType: circle.cancer_type || null,
         pins: hudState.painPins || [],
         onPinsChanged: (list, created) => {
           hudState.painPins = list;

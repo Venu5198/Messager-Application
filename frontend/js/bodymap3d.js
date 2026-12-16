@@ -36,6 +36,142 @@ window.LanApp = window.LanApp || {};
     chest: { pos: [0.04, 0.50, 1.2], target: [0.04, 0.46, 0.03] },
   };
 
+  // Cancer-Type Anatomical Auto-Focus Registry (Educational, Non-Diagnostic)
+  const CANCER_ANATOMY_MAP = {
+    lung: {
+      key: "lung",
+      focusTitle: "Lungs & Bronchial Tree",
+      zoneLabel: "Thoracic Chest · Lungs, Bronchi & Trachea",
+      aliases: ["lung", "nsclc", "sclc", "pulmonary", "bronch", "mesothelioma", "thoracic"],
+      target_organ_mesh: ["lung_l", "lung_r", "bronchi", "trachea"],
+      camera_preset: { pos: [0.02, 0.50, 1.32], target: [0.0, 0.48, 0.02], xray_opacity: 60 },
+      patient_explanation:
+        "Your lungs and airways bring oxygen into your bloodstream and clear carbon dioxide with each breath. Mild shortness of breath, dry cough, or chest tightness can happen during chemotherapy, immunotherapy, or radiation—pin your chest to track any changes.",
+      clinician_explanation:
+        "Primary thoracic target (bilateral lungs, bronchi, trachea); correlate pins with radiation pneumonitis, pleural effusion, infectious infiltrate, or immunotherapy pneumonitis alongside SpO2 floor (<92%) and fever alerts.",
+    },
+    breast: {
+      key: "breast",
+      focusTitle: "Chest Wall, Axilla & Chemo Port",
+      zoneLabel: "Anterior Chest Wall · Axillary Basin & Subclavicular Port",
+      aliases: ["breast", "ductal", "lobular", "her2", "tnbc", "mammary"],
+      target_organ_mesh: ["chemo_port_assembly", "clavicle_l", "ribs_l", "ribs_r", "sternum"],
+      camera_preset: { pos: [0.05, 0.48, 1.24], target: [0.04, 0.46, 0.04], xray_opacity: 45 },
+      patient_explanation:
+        "This area covers your chest wall, underarm lymph drainage nodes, and subcutaneous treatment port. Mild soreness or tightness can occur around a port or surgery site—watch for new warmth, redness, swelling, or arm heaviness.",
+      clinician_explanation:
+        "Monitor anterior chest wall/surgical bed, ipsilateral axillary drainage (lymphedema risk), and subclavicular port/SVC tract. Check thoracic pins for port erythema, thrombosis, or anthracycline-related chest symptoms.",
+    },
+    colorectal: {
+      key: "colorectal",
+      focusTitle: "Colon, GI Tract & Abdomen",
+      zoneLabel: "Abdominal Cavity · Colon, Small Intestine & Stomach",
+      aliases: ["colorectal", "colon", "rectal", "bowel", "gi", "gastrointestinal", "pancrea", "appendix"],
+      target_organ_mesh: ["colon", "small_intestine", "stomach", "liver", "pancreas"],
+      camera_preset: { pos: [0.0, 0.24, 1.28], target: [0.0, 0.22, 0.03], xray_opacity: 65 },
+      patient_explanation:
+        "Your colon and digestive tract absorb water and nutrients while moving food steadily through your abdomen. Cramping, bloating, or bowel changes are common during therapy—tap where discomfort centers so your team can guide safe relief.",
+      clinician_explanation:
+        "Abdominopelvic GI focus (colon, small bowel, stomach, hepatic flexure); correlate pins with chemotherapy mucositis/diarrhea, ileus or partial obstruction signs, and cumulative hepatotoxicity.",
+    },
+    liver: {
+      key: "liver",
+      focusTitle: "Liver & Hepatobiliary Region",
+      zoneLabel: "Right Upper Quadrant (RUQ) · Liver & Gallbladder",
+      aliases: ["liver", "hepat", "hcc", "biliary", "cholangio", "gallbladder"],
+      target_organ_mesh: ["liver", "gallbladder"],
+      camera_preset: { pos: [-0.08, 0.36, 1.18], target: [-0.04, 0.35, 0.03], xray_opacity: 60 },
+      patient_explanation:
+        "Your liver sits under your right ribs and helps process medications, nutrients, and fluids. A dull ache or fullness under your right ribs can occur during treatment—let your team know promptly if yellowing skin or sharp pain appears.",
+      clinician_explanation:
+        "Right upper quadrant hepatic/biliary parenchyma; monitor capsular stretch pain, LFT/bilirubin trend deltas, drug-induced liver injury (DILI), and ascites accumulation.",
+    },
+    stomach: {
+      key: "stomach",
+      focusTitle: "Stomach & Esophagus",
+      zoneLabel: "Upper Left / Epigastric Region · Stomach & Esophagus",
+      aliases: ["stomach", "gastric", "esophag"],
+      target_organ_mesh: ["stomach", "esophagus"],
+      camera_preset: { pos: [0.05, 0.38, 1.18], target: [0.03, 0.37, 0.03], xray_opacity: 60 },
+      patient_explanation:
+        "Your esophagus and stomach carry food into your upper abdomen and start digestion cleanly. Nausea, heartburn, early fullness, or swallowing irritation can occur during care—pin the area and note if drinking fluids feels hard.",
+      clinician_explanation:
+        "Epigastric / LUQ gastroesophageal focus; correlate burning or fullness pins with radiation esophagitis, gastritis, mucosal ulceration, or oral-intake dehydration risk.",
+    },
+    prostate: {
+      key: "prostate",
+      focusTitle: "Pelvis, Bladder & Retroperitoneum",
+      zoneLabel: "Pelvic Basin · Bladder, Pelvis & Kidneys",
+      aliases: ["prostate", "pelvic", "ovarian", "cervical", "uterine", "endometrial", "bladder", "testicular", "renal", "kidney"],
+      target_organ_mesh: ["bladder", "pelvis", "kidney_l", "kidney_r"],
+      camera_preset: { pos: [0.0, 0.08, 1.38], target: [0.0, 0.08, 0.02], xray_opacity: 62 },
+      patient_explanation:
+        "Your pelvic organs and lower back support healthy bladder flow and core balance. Mild pressure, urinary frequency, or pelvic ache can arise during therapy—tap any tender spot to keep your care team updated.",
+      clinician_explanation:
+        "Pelvic basin, urinary bladder, and bilateral renal structures; assess pins for radiation cystitis, outlet/ureteral irritation, pelvic osseous discomfort, or renal toxicity (SCr/CrCl).",
+    },
+    head_neck: {
+      key: "head_neck",
+      focusTitle: "Head, Oral Cavity & Neck",
+      zoneLabel: "Craniofacial & Cervical Neck Region",
+      aliases: ["head_neck", "head & neck", "head and neck", "oral", "throat", "thyroid", "larynx", "pharynx", "tongue"],
+      target_organ_mesh: ["skull", "mandible", "trachea", "carotid_l", "carotid_r"],
+      camera_preset: { pos: [0.0, 0.78, 1.05], target: [0.0, 0.76, 0.02], xray_opacity: 52 },
+      patient_explanation:
+        "This region includes your mouth, jaw, throat, and neck nodes involved in speaking and comfortable swallowing. Mouth sores, dry mouth, or throat soreness can happen during treatment—pin here early if swallowing becomes painful.",
+      clinician_explanation:
+        "Oropharyngeal, mandibular, and cervical lymphatic zones; monitor for Grade 2–3 oral mucositis, dysphagia, salivary dysfunction, and deep cervical nodal tenderness.",
+    },
+    brain: {
+      key: "brain",
+      focusTitle: "Brain & Central Nervous System",
+      zoneLabel: "Cranial Vault · Brain & Meninges",
+      aliases: ["brain", "cns", "glioma", "glioblastoma", "neuro", "meningioma", "astrocytoma"],
+      target_organ_mesh: ["brain", "skull"],
+      camera_preset: { pos: [0.0, 0.84, 0.98], target: [0.0, 0.84, 0.01], xray_opacity: 55 },
+      patient_explanation:
+        "Your brain rests protected inside the skull and coordinates movement, balance, and sensation. Track headaches, dizziness, or tingling by pinning where discomfort starts—or tap Full Body to mark arm/leg tingling.",
+      clinician_explanation:
+        "Intracranial CNS vault; correlate cranial pins and peripheral paresthesias with peritumoral edema, steroid taper effects, or focal neurological red flags.",
+    },
+    leukemia: {
+      key: "leukemia",
+      focusTitle: "Marrow, Spleen & Lymphatic System",
+      zoneLabel: "Systemic Hematologic · Spine Marrow, Spleen & Thoracic Nodes",
+      aliases: ["leukemia", "lymphoma", "myeloma", "blood", "hematologic", "hodgkin", "aml", "cml", "cll", "all"],
+      target_organ_mesh: ["spleen", "spine_lumbar", "spine_thoracic", "pelvis", "veins_thorax"],
+      camera_preset: { pos: [0.0, 0.06, 2.85], target: [0.0, 0.04, 0.0], xray_opacity: 55 },
+      patient_explanation:
+        "Blood and lymphatic cancers move through marrow, spleen, and lymph vessels across your body rather than one single spot. Watch for fevers, bone aches, or new neck/underarm swelling, and tap Full Body anytime to mark anywhere.",
+      clinician_explanation:
+        "Systemic hematologic profile highlighting axial marrow (spine/pelvis), spleen, and central venous drainage; prioritize Nadir febrile neutropenia surveillance, bone pain, splenomegaly, and bleeding.",
+    },
+    general: {
+      key: "general",
+      focusTitle: "Full-Body Oncology Care Overview",
+      zoneLabel: "Whole-Body Anatomical Baseline",
+      aliases: [],
+      target_organ_mesh: ["heart", "lung_l", "lung_r", "liver", "stomach", "chemo_port_assembly"],
+      camera_preset: { pos: [0.0, 0.05, 3.2], target: [0.0, 0.0, 0.0], xray_opacity: 0 },
+      patient_explanation:
+        "Rotate, zoom, or slide the Anatomical Layer to explore chest, abdomen, and spine structures. Tap any spot where you feel pain, numbness, or warmth to receive calm day-to-day guidance.",
+      clinician_explanation:
+        "Full-body baseline with chest port reference and visceral overlay; review localized 3D pain pins alongside vitals trends and CTCAE grade correlations.",
+    },
+  };
+
+  function resolveCancerAnatomy(cancerType) {
+    const raw = String(cancerType || "").trim().toLowerCase();
+    if (!raw) return CANCER_ANATOMY_MAP.general;
+    for (const entry of Object.values(CANCER_ANATOMY_MAP)) {
+      if (entry.key === "general") continue;
+      if (entry.aliases.some((kw) => raw.includes(kw))) {
+        return entry;
+      }
+    }
+    return CANCER_ANATOMY_MAP.general;
+  }
+
   const SENSATIONS = [
     ["sharp", "Sharp"],
     ["dull_ache", "Dull Ache"],
@@ -320,14 +456,20 @@ window.LanApp = window.LanApp || {};
     const {
       circleId,
       mode = "patient", // "patient" | "clinician"
+      cancerType = null,
       pins = [],
       onPinsChanged = null,
     } = opts || {};
 
-    const viewKey = `${circleId || "default"}:${mode}`;
+    const cancerFocus = resolveCancerAnatomy(cancerType);
+    const hasPrimaryFocus = cancerFocus.key !== "general";
+    const viewKey = `${circleId || "default"}:${mode}:${cancerFocus.key}`;
     const cachedView = viewStateCache.get(viewKey);
-    let activePreset = (cachedView && cachedView.snap) || "front";
-    let layerPct = cachedView && typeof cachedView.layerPct === "number" ? cachedView.layerPct : 0;
+    let activePreset = (cachedView && cachedView.snap) || (hasPrimaryFocus ? "primary" : "front");
+    let layerPct =
+      cachedView && typeof cachedView.layerPct === "number"
+        ? cachedView.layerPct
+        : cancerFocus.camera_preset.xray_opacity;
 
     let selectedZone = null;
     let selectedCoords = { x: 0, y: 0, z: 0 };
@@ -358,7 +500,12 @@ window.LanApp = window.LanApp || {};
         <div class="bm3d-stage-wrap">
           <div class="bm3d-toolbar">
             <div style="display:flex;gap:4px;flex-wrap:wrap;">
-              <button type="button" class="quick-pill bm3d-snap ${activePreset === "front" ? "active" : ""}" data-snap="front">Front</button>
+              ${
+                hasPrimaryFocus
+                  ? `<button type="button" class="quick-pill bm3d-snap ${activePreset === "primary" ? "active" : ""}" data-snap="primary" title="Focus ${esc(cancerFocus.focusTitle)}">Primary Site</button>`
+                  : ""
+              }
+              <button type="button" class="quick-pill bm3d-snap ${activePreset === "front" ? "active" : ""}" data-snap="front">Full Body</button>
               <button type="button" class="quick-pill bm3d-snap ${activePreset === "back" ? "active" : ""}" data-snap="back">Back</button>
               <button type="button" class="quick-pill bm3d-snap ${activePreset === "hands" ? "active" : ""}" data-snap="hands">Hands/Feet</button>
               <button type="button" class="quick-pill bm3d-snap ${activePreset === "chest" ? "active" : ""}" data-snap="chest">Port/Chest</button>
@@ -386,6 +533,21 @@ window.LanApp = window.LanApp || {};
           <div class="bm3d-credit-bar">
             <span>Sculpted 3D Anatomy · Ribs, Spine, Organs &amp; Chest Port X-Ray</span>
             <span style="opacity:0.75;">BodyParts3D / open-anatomy-3d (CC BY 4.0)</span>
+          </div>
+
+          <div class="bm3d-focus-card" id="bm3d-focus-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong style="font-size:0.79rem;color:var(--text-primary);">Care Focus: ${esc(cancerFocus.focusTitle)}</strong>
+              <span class="badge-pill" style="font-size:0.68rem;">${esc(cancerType || cancerFocus.zoneLabel)}</span>
+            </div>
+            <div style="font-size:0.75rem;color:var(--text-secondary);line-height:1.45;">
+              ${esc(mode === "clinician" ? cancerFocus.clinician_explanation : cancerFocus.patient_explanation)}
+            </div>
+            ${
+              mode === "patient"
+                ? `<div style="font-size:0.68rem;color:var(--text-muted);">Educational guide — not a diagnosis. Tap Full Body anytime to pin symptoms anywhere.</div>`
+                : `<div style="font-size:0.68rem;color:var(--text-muted);">Highlighted: ${esc(cancerFocus.target_organ_mesh.join(", "))} · ${esc(cancerFocus.zoneLabel)}</div>`
+            }
           </div>
 
           ${
@@ -444,6 +606,7 @@ window.LanApp = window.LanApp || {};
     let skinMaterial = null;
     let internalNodes = [];
     let internalMaterials = [];
+    let targetPulseEntries = [];
     let pinGroup = null;
     let previewPinGroup = null;
     let resizeObs = null;
@@ -732,6 +895,7 @@ window.LanApp = window.LanApp || {};
       bodyMeshes = [];
       internalNodes = [];
       internalMaterials = [];
+      targetPulseEntries = [];
 
       skinMaterial = T.MeshPhysicalMaterial
         ? new T.MeshPhysicalMaterial({
@@ -804,10 +968,27 @@ window.LanApp = window.LanApp || {};
                   if (!child.geometry.attributes.normal) {
                     child.geometry.computeVertexNormals();
                   }
-                  const mat = createSystemMaterial(T, sysName, (child.name || "").toLowerCase());
+                  const cname = (child.name || "").toLowerCase();
+                  const mat = createSystemMaterial(T, sysName, cname);
                   child.material = mat;
                   child.renderOrder = sysName === "vessels" ? 3 : sysName === "organs" ? 2 : 1;
                   internalMaterials.push(mat);
+                  if (cancerFocus.target_organ_mesh.includes(cname)) {
+                    targetPulseEntries.push({
+                      mat,
+                      colorHex:
+                        cname.includes("rib") ||
+                        cname.includes("clavicle") ||
+                        cname.includes("sternum") ||
+                        cname.includes("spine") ||
+                        cname.includes("skull") ||
+                        cname === "pelvis"
+                          ? 0x0d9488
+                          : 0x14b8a6,
+                      baseEmissive: 0x000000,
+                      baseIntensity: 0,
+                    });
+                  }
                 }
               });
             }
@@ -820,9 +1001,25 @@ window.LanApp = window.LanApp || {};
             scene.add(portGroup);
             internalNodes.push(portGroup);
             internalMaterials.push(...materials);
+            if (cancerFocus.target_organ_mesh.includes("chemo_port_assembly")) {
+              materials.forEach((mat) => {
+                targetPulseEntries.push({
+                  mat,
+                  colorHex: 0x0ea5e9,
+                  baseEmissive: mat.emissive ? mat.emissive.getHex() : 0x0284c7,
+                  baseIntensity: mat.emissiveIntensity || 0.35,
+                });
+              });
+            }
           }
 
           applyLayerDepth(layerPct);
+          if (!cachedView && hasPrimaryFocus) {
+            camGoal = {
+              pos: new T.Vector3(...cancerFocus.camera_preset.pos),
+              target: new T.Vector3(...cancerFocus.camera_preset.target),
+            };
+          }
           if (loadingBadge) loadingBadge.remove();
           sync3dPinMarkers();
           syncPreviewPin();
@@ -918,9 +1115,22 @@ window.LanApp = window.LanApp || {};
         resizeObs.observe(host);
       }
 
-      const animate = () => {
+      const animate = (now) => {
         if (disposed) return;
         animId = requestAnimationFrame(animate);
+        if (targetPulseEntries.length) {
+          const wave = 0.5 + 0.5 * Math.sin((now || 0) * 0.0032);
+          const activePulse = layerPct > 0;
+          targetPulseEntries.forEach((entry) => {
+            if (activePulse) {
+              entry.mat.emissive.setHex(entry.colorHex);
+              entry.mat.emissiveIntensity = Number((0.18 + 0.32 * wave).toFixed(3));
+            } else {
+              entry.mat.emissive.setHex(entry.baseEmissive);
+              entry.mat.emissiveIntensity = entry.baseIntensity;
+            }
+          });
+        }
         if (camGoal && camera && controls) {
           camera.position.lerp(camGoal.pos, 0.14);
           controls.target.lerp(camGoal.target, 0.14);
@@ -940,7 +1150,11 @@ window.LanApp = window.LanApp || {};
     function snapCamera(preset) {
       if (!camera || !controls || !window.OncoThree) return;
       const T = window.OncoThree;
-      const p = PRESETS[preset];
+      let p = PRESETS[preset];
+      if (preset === "primary") {
+        p = cancerFocus.camera_preset;
+        applyLayerDepth(cancerFocus.camera_preset.xray_opacity);
+      }
       if (!p) return;
       activePreset = preset;
       camGoal = { pos: new T.Vector3(...p.pos), target: new T.Vector3(...p.target) };
@@ -1089,6 +1303,8 @@ window.LanApp = window.LanApp || {};
   ns.bodymap3d = {
     mount,
     ZONES,
+    CANCER_ANATOMY_MAP,
+    resolveCancerAnatomy,
     mapSurfacePointToZone,
   };
 })(window.LanApp);
