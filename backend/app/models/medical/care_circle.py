@@ -18,6 +18,7 @@ class ConsentSettings(BaseModel):
     caregiver_symptoms: bool = True
     caregiver_meds: bool = True
     clinician_ai_briefs: bool = True
+    hospital_admin_dropbox_only: bool = False
 
 
 class CareCircle(Document):
@@ -25,6 +26,7 @@ class CareCircle(Document):
 
     patient_id: PydanticObjectId
     caregiver_ids: list[PydanticObjectId] = Field(default_factory=list)
+    family_ids: list[PydanticObjectId] = Field(default_factory=list)
     clinician_ids: list[PydanticObjectId] = Field(default_factory=list)
     primary_conversation_id: Optional[PydanticObjectId] = None
     clinical_conversation_id: Optional[PydanticObjectId] = None

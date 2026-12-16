@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>OncoCircle AI — Cancer Care &amp; Clinical Messenger</title>
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/css/fonts.css?v=20261216_27" />
-  <link rel="stylesheet" href="/css/themes.css?v=20261216_27" />
-  <link rel="stylesheet" href="/css/style.css?v=20261216_27" />
-  <link rel="stylesheet" href="/css/medical.css?v=20261216_27" />
-  <link rel="stylesheet" href="/css/responsive.css?v=20261216_27" />
+  <link rel="stylesheet" href="/css/fonts.css?v=20261216_29" />
+  <link rel="stylesheet" href="/css/themes.css?v=20261216_29" />
+  <link rel="stylesheet" href="/css/style.css?v=20261216_29" />
+  <link rel="stylesheet" href="/css/medical.css?v=20261216_29" />
+  <link rel="stylesheet" href="/css/responsive.css?v=20261216_29" />
 </head>
 <body>
   <div id="app-shell" class="app-shell hud-mode">
@@ -36,6 +36,10 @@
 
         <nav class="nav-segmented" id="nav-segmented" aria-label="Workspace mode">
           <span id="nav-pill-glider" class="nav-pill-glider" aria-hidden="true"></span>
+          <button type="button" id="mode-admin-btn" class="mode-btn hidden">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+            Hospital Intake Desk
+          </button>
           <button type="button" id="mode-clinician-btn" class="mode-btn hidden">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12h6"/><path d="M12 9v6"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg>
             Clinician Desk
@@ -272,11 +276,12 @@
   <script src="/js/webrtc.js?v=20261216_27"></script>
   <script src="/js/message-actions.js?v=20261216_27"></script>
   <script src="/js/chat.js?v=20261216_27"></script>
-  <script src="/js/agent.js?v=20261216_28"></script>
-  <script src="/js/vendor/three-bundle.min.js?v=20261216_28"></script>
-  <script src="/js/bodymap3d.js?v=20261216_28"></script>
-  <script src="/js/clinician.js?v=20261216_28"></script>
-  <script src="/js/medical.js?v=20261216_28"></script>
-  <script src="/js/app.js?v=20261216_27"></script>
+  <script src="/js/agent.js?v=20261216_29"></script>
+  <script src="/js/vendor/three-bundle.min.js?v=20261216_29"></script>
+  <script src="/js/bodymap3d.js?v=20261216_29"></script>
+  <script src="/js/admin.js?v=20261216_29"></script>
+  <script src="/js/clinician.js?v=20261216_29"></script>
+  <script src="/js/medical.js?v=20261216_29"></script>
+  <script src="/js/app.js?v=20261216_29"></script>
 </body>
 </html>

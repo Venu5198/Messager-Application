@@ -299,11 +299,29 @@
       api.applyWallpaper(me.chat_wallpaper);
       document.getElementById("my-display-name").textContent = me.display_name;
       const roleTag = document.getElementById("my-role-tag");
-      if (roleTag) roleTag.textContent = `${me.role || "patient"} ·`;
+      if (roleTag) roleTag.textContent = `${(me.role || "patient").replace("_", " ")} ·`;
+      const isAdmin = me.role === "hospital_admin";
+      const isFamily = me.role === "family";
       const peerBtn = document.getElementById("peer-buddy-btn");
       if (peerBtn) peerBtn.classList.toggle("hidden", me.role !== "patient");
+      const adminBtn = document.getElementById("mode-admin-btn");
+      if (adminBtn) adminBtn.classList.toggle("hidden", !isAdmin);
       const clinBtn = document.getElementById("mode-clinician-btn");
       if (clinBtn) clinBtn.classList.toggle("hidden", me.role !== "clinician");
+
+      if (isAdmin) {
+        ["mode-hud-btn", "mode-chat-btn", "mode-vault-btn", "agent-btn", "sos-trigger-btn", "neuropathy-toggle-btn", "easy-read-toggle-btn", "starred-btn", "global-search-btn", "new-chat-btn"].forEach((id) => {
+          document.getElementById(id)?.classList.add("hidden");
+        });
+      } else if (isFamily) {
+        ["mode-vault-btn", "agent-btn", "sos-trigger-btn", "chat-quick-bar", "chat-copy-ai-btn", "chat-status-edit-btn"].forEach((id) => {
+          document.getElementById(id)?.classList.add("hidden");
+        });
+        const hudBtn = document.getElementById("mode-hud-btn");
+        if (hudBtn) hudBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg> Family Support`;
+        const chatBtn = document.getElementById("mode-chat-btn");
+        if (chatBtn) chatBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Family Room`;
+      }
       api.renderAvatar(document.getElementById("my-avatar"), me.display_name, me.avatar);
 
       const [users, convs] = await Promise.all([api.get("/api/users"), api.get("/api/conversations")]);
@@ -316,7 +334,9 @@
       ws.connect();
       if (window.LanApp.medical) {
         window.LanApp.medical.bindStaticControls();
-        if (me.role === "clinician") {
+        if (isAdmin) {
+          window.LanApp.medical.setMode("admin");
+        } else if (me.role === "clinician") {
           window.LanApp.medical.setMode("clinician");
         } else {
           await window.LanApp.medical.refreshHud();

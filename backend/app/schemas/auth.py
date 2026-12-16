@@ -12,7 +12,7 @@ class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=32)
     display_name: str = Field(..., min_length=1, max_length=64)
     password: str = Field(..., min_length=6, max_length=128)
-    role: Literal["patient", "caregiver", "clinician"] = "patient"
+    role: Literal["patient", "caregiver", "family", "clinician", "hospital_admin"] = "patient"
     specialty: Optional[str] = Field(default=None, max_length=80)
 
     @field_validator("username")
@@ -44,6 +44,24 @@ class LoginRequest(BaseModel):
         return v.strip().lower()
 
 
+class ClaimAccountRequest(BaseModel):
+    """Patient activation payload using one-time Hospital Admin claim code."""
+
+    username: str = Field(..., min_length=3, max_length=32)
+    claim_code: str = Field(..., min_length=4, max_length=24)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+    @field_validator("username")
+    @classmethod
+    def normalize_claim_username(cls, v: str) -> str:
+        return v.strip().lower()
+
+    @field_validator("claim_code")
+    @classmethod
+    def normalize_claim_code(cls, v: str) -> str:
+        return v.strip().upper()
+
+
 class UserSummary(BaseModel):
     """Public user summary returned in API responses."""
 
@@ -58,6 +76,7 @@ class UserSummary(BaseModel):
     easy_read_mode: bool = False
     neuropathy_mode: bool = False
     is_active: bool = True
+    is_claimed: bool = True
     is_online: bool = False
     last_seen: datetime
     created_at: datetime

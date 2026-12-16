@@ -13,6 +13,7 @@ class ConsentSettingsSchema(BaseModel):
     caregiver_symptoms: bool = True
     caregiver_meds: bool = True
     clinician_ai_briefs: bool = True
+    hospital_admin_dropbox_only: bool = False
 
 
 class CareCircleCreateRequest(BaseModel):
@@ -42,7 +43,7 @@ class CareCircleUpdateRequest(BaseModel):
 
 class CareCircleMemberRequest(BaseModel):
     user_id: str
-    circle_role: Literal["caregiver", "clinician"]
+    circle_role: Literal["caregiver", "clinician", "family"]
 
 
 class ConsentUpdateRequest(BaseModel):
@@ -50,6 +51,7 @@ class ConsentUpdateRequest(BaseModel):
     caregiver_symptoms: Optional[bool] = None
     caregiver_meds: Optional[bool] = None
     clinician_ai_briefs: Optional[bool] = None
+    hospital_admin_dropbox_only: Optional[bool] = None
 
 
 class OnboardingUpdateRequest(BaseModel):
@@ -62,6 +64,7 @@ class CareCircleOut(BaseModel):
     patient_id: str
     patient: Optional[UserSummary] = None
     caregivers: list[UserSummary] = Field(default_factory=list)
+    family_members: list[UserSummary] = Field(default_factory=list)
     clinicians: list[UserSummary] = Field(default_factory=list)
     primary_conversation_id: Optional[str] = None
     clinical_conversation_id: Optional[str] = None

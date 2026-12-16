@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import Literal, Optional
 
 import pymongo
-from beanie import Document
+from beanie import Document, PydanticObjectId
 from pydantic import Field
 from pymongo import IndexModel
 
@@ -25,11 +25,15 @@ class User(Document):
     avatar_mime_type: Optional[str] = None
     chat_wallpaper: Optional[str] = "default"
     bio: Optional[str] = Field(default=None, max_length=200)
-    role: Literal["patient", "caregiver", "clinician"] = "patient"
+    role: Literal["patient", "caregiver", "family", "clinician", "hospital_admin"] = "patient"
     specialty: Optional[str] = Field(default=None, max_length=80)
     easy_read_mode: bool = False
     neuropathy_mode: bool = False
     is_active: bool = True
+    is_claimed: bool = True
+    created_by_admin_id: Optional[PydanticObjectId] = None
+    claim_code_hash: Optional[str] = None
+    claim_code_expires_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utc_now)
     last_seen: datetime = Field(default_factory=utc_now)
 

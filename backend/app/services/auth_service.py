@@ -16,7 +16,7 @@ from backend.app.config import get_settings
 from backend.app.models.user import User
 from backend.app.models.user_session import UserSession
 from backend.app.repositories.user_repository import UserRepository
-from backend.app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest, SessionInfo, UserSummary
+from backend.app.schemas.auth import AuthResponse, ClaimAccountRequest, LoginRequest, RegisterRequest, SessionInfo, UserSummary
 from backend.app.utils import ensure_utc, parse_object_id, utc_now
 from backend.app.websocket.manager import ws_manager
 
@@ -62,6 +62,7 @@ class AuthService:
             easy_read_mode=bool(getattr(user, "easy_read_mode", False)),
             neuropathy_mode=bool(getattr(user, "neuropathy_mode", False)),
             is_active=user.is_active,
+            is_claimed=bool(getattr(user, "is_claimed", True)),
             is_online=ws_manager.is_user_online(uid),
             last_seen=ensure_utc(user.last_seen) or utc_now(),
             created_at=ensure_utc(user.created_at) or utc_now(),
@@ -122,6 +123,11 @@ class AuthService:
 
     async def login(self, payload: LoginRequest, device_info: Optional[str] = None) -> AuthResponse:
         user = await self.user_repo.get_by_username(payload.username)
+        if user is not None and not bool(getattr(user, "is_claimed", True)) and user.claim_code_hash:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account created by hospital intake — please activate using the Hospital Claim tab first.",
+            )
         if user is None or not self.verify_password(payload.password, user.password_hash):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -136,6 +142,31 @@ class AuthService:
             user.password_hash = self.hash_password(payload.password)
             await user.save()
         await self.user_repo.update_last_seen(user.id)
+        return await self._issue_session(user, device_info=device_info)
+
+    async def claim_patient_account(self, payload: ClaimAccountRequest, device_info: Optional[str] = None) -> AuthResponse:
+        user = await self.user_repo.get_by_username(payload.username)
+        if user is None or not user.is_active:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient intake profile not found")
+        if not user.claim_code_hash:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This account is already activated — use normal Sign In")
+        exp = ensure_utc(user.claim_code_expires_at)
+        if exp is not None and exp < utc_now():
+            raise HTTPException(status_code=status.HTTP_410_GONE, detail="Claim code expired — ask Hospital Admin to reissue one")
+        expected_hash = self.hash_token(payload.claim_code)
+        if not hmac.compare_digest(expected_hash, user.claim_code_hash):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Hospital Claim Code")
+
+        user.password_hash = self.hash_password(payload.new_password)
+        user.claim_code_hash = None
+        user.claim_code_expires_at = None
+        user.is_claimed = True
+        user.last_seen = utc_now()
+        await user.save()
+
+        from backend.app.services.medical.care_circle_service import CareCircleService
+
+        await CareCircleService().ensure_patient_circle(user)
         return await self._issue_session(user, device_info=device_info)
 
     async def validate_token(self, raw_token: str) -> Optional[User]:

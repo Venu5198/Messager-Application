@@ -83,7 +83,7 @@ class CareCircleService:
                 clinical_members.append(uid)
 
         family_members: list[PydanticObjectId] = [circle.patient_id]
-        for uid in circle.caregiver_ids:
+        for uid in [*circle.caregiver_ids, *(getattr(circle, "family_ids", []) or [])]:
             if uid not in family_members:
                 family_members.append(uid)
 
@@ -174,7 +174,7 @@ class CareCircleService:
         user: User,
         circle_id_str: str,
         *,
-        scope: Literal["general", "reports", "symptoms", "meds", "ai_briefs"] = "general",
+        scope: Literal["general", "reports", "symptoms", "meds", "ai_briefs", "family", "admin_intake"] = "general",
         audit_action: Optional[str] = None,
         ip_address: Optional[str] = None,
     ) -> CareCircle:
@@ -186,9 +186,36 @@ class CareCircleService:
         is_patient = circle.patient_id == user.id
         is_caregiver = user.id in circle.caregiver_ids
         is_clinician = user.id in circle.clinician_ids
+        is_family = user.id in (getattr(circle, "family_ids", []) or [])
+        is_admin = getattr(user, "role", "patient") == "hospital_admin"
 
-        if not (is_patient or is_caregiver or is_clinician):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this Care Circle")
+        if is_admin and not (is_patient or is_caregiver or is_clinician):
+            if scope not in ("reports", "admin_intake"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Hospital Admin access is limited to intake and document vault operations",
+                )
+            if (
+                scope == "reports"
+                and audit_action in ("list_reports", "download_report")
+                and getattr(circle.consent_settings, "hospital_admin_dropbox_only", False)
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Patient enabled Hospital Upload-Only Drop-Box mode for reports",
+                )
+        elif not (is_patient or is_caregiver or is_clinician):
+            if is_family and scope == "family":
+                pass
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=(
+                        "Family & Friends access is limited to Family Room, Status Updates, and Help Board"
+                        if is_family
+                        else "Not a member of this Care Circle"
+                    ),
+                )
 
         if is_caregiver and not is_patient:
             if scope == "reports" and not circle.consent_settings.caregiver_reports:
@@ -219,6 +246,7 @@ class CareCircleService:
                 CareCircle.patient_id == user.id,
                 CareCircle.caregiver_ids == user.id,
                 CareCircle.clinician_ids == user.id,
+                CareCircle.family_ids == user.id,
             )
         ).sort("-updated_at").to_list()
         if not circles and user.role == "patient":
@@ -227,7 +255,7 @@ class CareCircleService:
 
     async def list_my_circles(self, user: User) -> list[CareCircleOut]:
         circles = await self.list_accessible_circles(user)
-        return [await self.to_out(c) for c in circles]
+        return [await self.to_out(c, viewer=user) for c in circles]
 
     async def update_circle(
         self, user: User, circle_id: str, payload: CareCircleUpdateRequest
@@ -288,11 +316,22 @@ class CareCircleService:
                 circle.caregiver_ids.append(target_oid)
             if target_oid in circle.clinician_ids:
                 circle.clinician_ids.remove(target_oid)
+            if target_oid in circle.family_ids:
+                circle.family_ids.remove(target_oid)
+        elif payload.circle_role == "family":
+            if target_oid not in circle.family_ids:
+                circle.family_ids.append(target_oid)
+            if target_oid in circle.caregiver_ids:
+                circle.caregiver_ids.remove(target_oid)
+            if target_oid in circle.clinician_ids:
+                circle.clinician_ids.remove(target_oid)
         else:
             if target_oid not in circle.clinician_ids:
                 circle.clinician_ids.append(target_oid)
             if target_oid in circle.caregiver_ids:
                 circle.caregiver_ids.remove(target_oid)
+            if target_oid in circle.family_ids:
+                circle.family_ids.remove(target_oid)
 
         circle.updated_at = utc_now()
         await circle.save()
@@ -308,6 +347,8 @@ class CareCircleService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the patient or member themselves can remove this link")
         if target_oid in circle.caregiver_ids:
             circle.caregiver_ids.remove(target_oid)
+        if target_oid in circle.family_ids:
+            circle.family_ids.remove(target_oid)
         if target_oid in circle.clinician_ids:
             circle.clinician_ids.remove(target_oid)
         circle.updated_at = utc_now()
@@ -331,6 +372,8 @@ class CareCircleService:
             circle.consent_settings.caregiver_meds = payload.caregiver_meds
         if payload.clinician_ai_briefs is not None:
             circle.consent_settings.clinician_ai_briefs = payload.clinician_ai_briefs
+        if payload.hospital_admin_dropbox_only is not None:
+            circle.consent_settings.hospital_admin_dropbox_only = payload.hospital_admin_dropbox_only
         circle.updated_at = utc_now()
         await circle.save()
         return await self.to_out(circle)
@@ -436,28 +479,37 @@ class CareCircleService:
 
         return await ConversationService().to_conversation_out(conv, current_user.id)
 
-    async def to_out(self, circle: CareCircle) -> CareCircleOut:
-        all_ids = list({circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids})
+    async def to_out(self, circle: CareCircle, viewer: Optional[User] = None) -> CareCircleOut:
+        fam_ids = list(getattr(circle, "family_ids", []) or [])
+        all_ids = list({circle.patient_id, *circle.caregiver_ids, *fam_ids, *circle.clinician_ids})
         users = await self.user_repo.get_by_ids(all_ids)
         umap = {u.id: self.auth_service.to_user_summary(u) for u in users}
+        redact_clinical = bool(
+            viewer is not None
+            and viewer.id in fam_ids
+            and viewer.id != circle.patient_id
+            and viewer.id not in circle.caregiver_ids
+            and viewer.id not in circle.clinician_ids
+        )
         return CareCircleOut(
             id=str(circle.id),
             patient_id=str(circle.patient_id),
             patient=umap.get(circle.patient_id),
             caregivers=[umap[uid] for uid in circle.caregiver_ids if uid in umap],
-            clinicians=[umap[uid] for uid in circle.clinician_ids if uid in umap],
-            primary_conversation_id=str(circle.primary_conversation_id) if circle.primary_conversation_id else None,
-            clinical_conversation_id=str(circle.clinical_conversation_id or circle.primary_conversation_id) if (circle.clinical_conversation_id or circle.primary_conversation_id) else None,
+            family_members=[umap[uid] for uid in fam_ids if uid in umap],
+            clinicians=[] if redact_clinical else [umap[uid] for uid in circle.clinician_ids if uid in umap],
+            primary_conversation_id=None if redact_clinical else (str(circle.primary_conversation_id) if circle.primary_conversation_id else None),
+            clinical_conversation_id=None if redact_clinical else (str(circle.clinical_conversation_id or circle.primary_conversation_id) if (circle.clinical_conversation_id or circle.primary_conversation_id) else None),
             family_conversation_id=str(circle.family_conversation_id) if circle.family_conversation_id else None,
-            cancer_type=circle.cancer_type,
-            diagnosis_summary=circle.diagnosis_summary,
-            stage=circle.stage,
-            allergies=circle.allergies,
+            cancer_type=None if redact_clinical else circle.cancer_type,
+            diagnosis_summary=None if redact_clinical else circle.diagnosis_summary,
+            stage=None if redact_clinical else circle.stage,
+            allergies=[] if redact_clinical else circle.allergies,
             emergency_contact_name=circle.emergency_contact_name,
             emergency_contact_phone=circle.emergency_contact_phone,
-            height_cm=getattr(circle, "height_cm", None),
-            age_years=getattr(circle, "age_years", None),
-            biological_sex=getattr(circle, "biological_sex", None),
+            height_cm=None if redact_clinical else getattr(circle, "height_cm", None),
+            age_years=None if redact_clinical else getattr(circle, "age_years", None),
+            biological_sex=None if redact_clinical else getattr(circle, "biological_sex", None),
             status_broadcast=circle.status_broadcast,
             status_updated_at=ensure_utc(circle.status_updated_at),
             share_for_peer_buddy=circle.share_for_peer_buddy,

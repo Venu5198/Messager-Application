@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.app.api import (
     activities,
+    admin,
     agent,
     auth,
     attachments,
@@ -196,6 +197,7 @@ def create_app() -> FastAPI:
     app.include_router(care_pack.router)
     app.include_router(clinician.router)
     app.include_router(clinician.extensions_router)
+    app.include_router(admin.router)
 
     @app.get("/api/health", tags=["health"])
     async def health_check() -> dict[str, object]:

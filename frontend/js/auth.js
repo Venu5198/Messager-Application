@@ -18,6 +18,7 @@
   const tabs = document.querySelectorAll(".auth-tab");
   const loginForm = document.getElementById("login-form");
   const registerForm = document.getElementById("register-form");
+  const claimForm = document.getElementById("claim-form");
   const errorBanner = document.getElementById("auth-error");
 
   function setActiveTab(target) {
@@ -28,6 +29,7 @@
     });
     loginForm.classList.toggle("hidden", target !== "login");
     registerForm.classList.toggle("hidden", target !== "register");
+    if (claimForm) claimForm.classList.toggle("hidden", target !== "claim");
   }
 
   function setBtnLabel(btn, text) {
@@ -50,7 +52,7 @@
   }
 
   const initialTab = new URLSearchParams(window.location.search).get("tab");
-  if (initialTab === "register" || initialTab === "login") {
+  if (initialTab === "register" || initialTab === "login" || initialTab === "claim") {
     setActiveTab(initialTab);
   }
 
@@ -147,6 +149,32 @@
     } finally {
       btn.disabled = false;
       setBtnLabel(btn, "Create Account");
+    }
+  });
+
+  claimForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showError("");
+    const btn = document.getElementById("claim-submit");
+    btn.disabled = true;
+    setBtnLabel(btn, "Activating...");
+    try {
+      const res = await api.post(
+        "/api/auth/claim",
+        {
+          username: document.getElementById("claim-username").value,
+          claim_code: document.getElementById("claim-code").value,
+          new_password: document.getElementById("claim-password").value,
+        },
+        { skipAuthRedirect: true }
+      );
+      api.setToken(res.access_token);
+      window.location.href = "/";
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      btn.disabled = false;
+      setBtnLabel(btn, "Activate Care Circle");
     }
   });
 })();

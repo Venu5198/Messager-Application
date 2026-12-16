@@ -59,6 +59,7 @@
       <div class="auth-tabs" role="tablist">
         <button type="button" class="auth-tab active" data-tab="login" role="tab" aria-selected="true">Sign In</button>
         <button type="button" class="auth-tab" data-tab="register" role="tab" aria-selected="false">Create Account</button>
+        <button type="button" class="auth-tab" data-tab="claim" role="tab" aria-selected="false">Hospital Claim</button>
       </div>
 
       <div id="auth-error" class="error-banner hidden" role="alert"></div>
@@ -89,10 +90,12 @@
         </div>
         <div class="form-group">
           <span id="reg-role-label" style="display:block;font-size:0.84rem;font-weight:600;margin-bottom:6px;color:var(--text-secondary);">Care Role</span>
-          <div class="role-selector" id="reg-role-selector" aria-labelledby="reg-role-label">
+          <div class="role-selector" id="reg-role-selector" aria-labelledby="reg-role-label" style="flex-wrap:wrap;">
             <button type="button" class="role-opt active" data-role="patient">Patient</button>
             <button type="button" class="role-opt" data-role="caregiver">Caregiver</button>
+            <button type="button" class="role-opt" data-role="family">Family</button>
             <button type="button" class="role-opt" data-role="clinician">Clinician</button>
+            <button type="button" class="role-opt" data-role="hospital_admin">Hospital Admin</button>
           </div>
           <input id="reg-role" type="hidden" value="patient" />
         </div>
@@ -136,10 +139,32 @@
           <span class="aurai-cta-arrow" aria-hidden="true">&#8599;</span>
         </button>
       </form>
+
+      <form id="claim-form" class="hidden">
+        <div class="aurai-subpanel" style="margin-bottom:10px;font-size:0.8rem;color:var(--text-secondary);">
+          Created by Hospital Intake? Enter your assigned username and 8-character Claim Code to set your private password and open your pre-loaded Care Circle.
+        </div>
+        <div class="form-group">
+          <label for="claim-username">Assigned Username</label>
+          <input id="claim-username" class="input" type="text" required minlength="3" maxlength="32" placeholder="e.g. anita_p" />
+        </div>
+        <div class="form-group">
+          <label for="claim-code">Hospital Claim Code</label>
+          <input id="claim-code" class="input" type="text" required minlength="4" maxlength="24" style="text-transform:uppercase;letter-spacing:0.08em;" placeholder="e.g. K8M4P2QR" />
+        </div>
+        <div class="form-group">
+          <label for="claim-password">Set Private Password</label>
+          <input id="claim-password" class="input" type="password" autocomplete="new-password" required minlength="6" maxlength="128" placeholder="At least 6 characters" />
+        </div>
+        <button type="submit" id="claim-submit" class="btn btn-primary btn-full aurai-cta-btn">
+          <span>Activate Care Circle</span>
+          <span class="aurai-cta-arrow" aria-hidden="true">&#8599;</span>
+        </button>
+      </form>
     </main>
   </div>
 
-  <script src="/js/api.js?v=20261216_12"></script>
-  <script src="/js/auth.js?v=20261216_12"></script>
+  <script src="/js/api.js?v=20261216_29"></script>
+  <script src="/js/auth.js?v=20261216_29"></script>
 </body>
 </html>

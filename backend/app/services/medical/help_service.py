@@ -39,11 +39,12 @@ class HelpService:
         )
 
     async def _broadcast(self, circle: CareCircle, out: HelpRequestOut) -> None:
-        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        fam_ids = getattr(circle, "family_ids", []) or []
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *fam_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(recipients, WSEventType.HELP_UPDATED, out.model_dump(mode="json"))
 
     async def list_requests(self, current_user: User, circle_id: str) -> list[HelpRequestOut]:
-        circle = await self.circle_service.require_access(current_user, circle_id)
+        circle = await self.circle_service.require_access(current_user, circle_id, scope="family")
         rows = await HelpRequest.find(HelpRequest.care_circle_id == circle.id).sort("-created_at").limit(60).to_list()
         cids = list({r.created_by_id for r in rows})
         users = await self.user_repo.get_by_ids(cids)
@@ -51,7 +52,7 @@ class HelpService:
         return [self._to_out(r, umap.get(r.created_by_id, "Care Member")) for r in rows]
 
     async def create_request(self, current_user: User, circle_id: str, payload: HelpRequestCreate) -> HelpRequestOut:
-        circle = await self.circle_service.require_access(current_user, circle_id)
+        circle = await self.circle_service.require_access(current_user, circle_id, scope="family")
         now = utc_now()
         item = HelpRequest(
             care_circle_id=circle.id,
@@ -75,7 +76,7 @@ class HelpService:
         item = await HelpRequest.get(oid)
         if item is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Help request not found")
-        circle = await self.circle_service.require_access(current_user, str(item.care_circle_id))
+        circle = await self.circle_service.require_access(current_user, str(item.care_circle_id), scope="family")
         if item.status == "completed":
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Help request already completed")
         item.status = "claimed"
@@ -93,7 +94,7 @@ class HelpService:
         item = await HelpRequest.get(oid)
         if item is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Help request not found")
-        circle = await self.circle_service.require_access(current_user, str(item.care_circle_id))
+        circle = await self.circle_service.require_access(current_user, str(item.care_circle_id), scope="family")
         item.status = "completed"
         item.updated_at = utc_now()
         await item.save()

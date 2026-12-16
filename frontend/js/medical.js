@@ -313,10 +313,13 @@ window.LanApp = window.LanApp || {};
           ? "vault"
           : mode === "clinician"
             ? "clinician"
-            : "today";
+            : mode === "admin"
+              ? "admin"
+              : "today";
     const hudEl = document.getElementById("medical-hud-view");
     const chatEl = document.getElementById("chat-active");
     const emptyEl = document.getElementById("empty-chat");
+    const adminBtn = document.getElementById("mode-admin-btn");
     const clinBtn = document.getElementById("mode-clinician-btn");
     const hudBtn = document.getElementById("mode-hud-btn");
     const chatBtn = document.getElementById("mode-chat-btn");
@@ -324,6 +327,7 @@ window.LanApp = window.LanApp || {};
     const shell = document.getElementById("app-shell");
 
     const isHud = activeSpace !== "chat";
+    if (adminBtn) adminBtn.classList.toggle("active", activeSpace === "admin");
     if (clinBtn) clinBtn.classList.toggle("active", activeSpace === "clinician");
     if (hudBtn) hudBtn.classList.toggle("active", activeSpace === "today");
     if (chatBtn) chatBtn.classList.toggle("active", activeSpace === "chat");
@@ -360,6 +364,13 @@ window.LanApp = window.LanApp || {};
     const isInitialLoad = !hudEl.querySelector(".hud-container, .clin-desk");
     if (isInitialLoad && ns.craft?.renderSkeletonHud) {
       ns.craft.renderSkeletonHud(hudEl, activeSpace === "clinician" ? "clinician" : "patient");
+    }
+    if (activeSpace === "admin" && ns.admin) {
+      await ns.admin.loadWorkspace(activeCircleId);
+      if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
+        ns.craft.markSkeletonHandoff(hudEl.querySelector(".admin-desk"));
+      }
+      return;
     }
     if (activeSpace === "clinician" && ns.clinician) {
       try {
@@ -410,7 +421,18 @@ window.LanApp = window.LanApp || {};
       activeCircleId = circles[0].id;
     }
     const c = activeCircle();
+    const me = ns.chat.getCurrentUser();
     const restricted = { symptoms: false, meds: false, reports: false, visit: false };
+    if (me?.role === "family") {
+      const helpRequests = await safeGet(`/api/care-circles/${c.id}/help-requests`, []);
+      hudState = { ...hudState, helpRequests, alerts: [], restricted };
+      syncChatRoomChrome(ns.chat.getActiveConversation());
+      renderFamilyHud(c);
+      if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
+        ns.craft.markSkeletonHandoff(hudEl.querySelector(".hud-container"));
+      }
+      return;
+    }
     async function safeGet(url, fallback, restrictKey = null) {
       try {
         return await ns.api.get(url);
@@ -448,6 +470,105 @@ window.LanApp = window.LanApp || {};
     if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
       ns.craft.markSkeletonHandoff(hudEl.querySelector(".hud-container"));
     }
+  }
+
+  function renderFamilyHud(circle) {
+    const hudEl = document.getElementById("medical-hud-view");
+    if (!hudEl) return;
+    const esc = ns.api.escapeHtml;
+    const patName = circle.patient?.display_name || "Patient";
+    const items = hudState.helpRequests || [];
+    hudEl.innerHTML = `
+      <div class="hud-container">
+        <section class="patient-context-bar" aria-label="Family support summary">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:1.05rem;font-weight:800;">Supporting ${esc(patName)}</span>
+              <span class="role-pill">FAMILY &amp; FRIENDS SUPPORT</span>
+            </div>
+            <div style="font-size:0.82rem;color:var(--text-secondary);margin-top:4px;">
+              <strong>Patient Status:</strong> ${esc(circle.status_broadcast || "No pinned status update right now — send a warm note in Family Room.")}
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="fam-open-room-btn" class="btn btn-primary" style="min-height:36px;">Open Family &amp; Friends Chat</button>
+          </div>
+        </section>
+
+        <div class="hud-bento-grid">
+          <article class="hud-card bento-span-12">
+            <div class="hud-card-header">
+              <div>
+                <h3 class="hud-card-title">Family Help Request Board</h3>
+                <div style="font-size:0.78rem;color:var(--text-muted);">Claim practical errands (rides, meals, groceries). Clinical chats and lab files stay strictly private to ${esc(patName)}'s medical team.</div>
+              </div>
+            </div>
+            <form id="fam-help-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <input id="fam-help-title" class="input" required placeholder="Offer or add a helpful errand (e.g. Drop off dinner on Thursday)..." style="flex:1;min-width:220px;" />
+              <select id="fam-help-cat" class="input" style="max-width:130px;">
+                <option value="ride">Ride</option>
+                <option value="meal">Meal</option>
+                <option value="groceries">Groceries</option>
+                <option value="errand">Errand</option>
+              </select>
+              <button type="submit" class="btn btn-primary">Post Support Item</button>
+            </form>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              ${
+                items.length
+                  ? items
+                      .map(
+                        (h) => `
+                      <div class="med-row">
+                        <div>
+                          <strong>${esc(h.title)}</strong>
+                          <div style="font-size:0.76rem;color:var(--text-muted);">${esc(h.category)} · Posted by ${esc(h.created_by_name)}${h.claimed_by_name ? ` · Claimed by ${esc(h.claimed_by_name)}` : ""}</div>
+                        </div>
+                        <div style="display:flex;gap:6px;align-items:center;">
+                          <span class="role-pill">${esc(h.status)}</span>
+                          ${h.status === "open" ? `<button type="button" class="btn btn-primary fam-claim-btn" data-id="${h.id}" style="min-height:30px;padding:4px 10px;font-size:0.76rem;">Claim Task</button>` : ""}
+                        </div>
+                      </div>`
+                      )
+                      .join("")
+                  : `<div class="muted-state" style="padding:12px 0;">No help requests open right now.</div>`
+              }
+            </div>
+          </article>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("fam-open-room-btn")?.addEventListener("click", () => {
+      setMode("chat");
+      if (circle.family_conversation_id) {
+        ns.chat.selectConversation(circle.family_conversation_id);
+      }
+    });
+    document.getElementById("fam-help-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await ns.api.post(`/api/care-circles/${circle.id}/help-requests`, {
+          title: document.getElementById("fam-help-title").value.trim(),
+          category: document.getElementById("fam-help-cat").value,
+        });
+        ns.notify.toast("Support item posted", "success");
+        refreshHud();
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    });
+    hudEl.querySelectorAll(".fam-claim-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          await ns.api.post(`/api/help-requests/${btn.dataset.id}/claim`, {});
+          ns.notify.toast("Task claimed — thank you!", "success");
+          refreshHud();
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
   }
 
   const PACK_LABELS = {
@@ -2271,14 +2392,15 @@ window.LanApp = window.LanApp || {};
     const p = circlePerms(circle);
     const me = p.me;
     const isPatient = p.isPatient;
-    const existingIds = new Set([circle.patient_id, ...circle.caregivers.map((x) => x.id), ...circle.clinicians.map((x) => x.id)]);
-    const candidates = users.filter((u) => !existingIds.has(u.id) && (u.role === "caregiver" || u.role === "clinician"));
+    const existingIds = new Set([circle.patient_id, ...circle.caregivers.map((x) => x.id), ...(circle.family_members || []).map((x) => x.id), ...circle.clinicians.map((x) => x.id)]);
+    const candidates = users.filter((u) => !existingIds.has(u.id) && (u.role === "caregiver" || u.role === "clinician" || u.role === "family"));
     const teamMembersHtml = `
       <div class="form-group">
         <label>Linked Care Circle Members</label>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
           <span class="role-pill">Patient: ${esc(circle.patient?.display_name || "Patient")}</span>
           ${circle.caregivers.map((g) => `<span class="role-pill">Caregiver: ${esc(g.display_name)}</span>`).join("")}
+          ${(circle.family_members || []).map((f) => `<span class="role-pill">Family: ${esc(f.display_name)}</span>`).join("")}
           ${circle.clinicians.map((d) => `<span class="role-pill">Clinician: ${esc(d.display_name)}</span>`).join("")}
         </div>
       </div>
@@ -2303,7 +2425,7 @@ window.LanApp = window.LanApp || {};
         <label for="cc-add-user">Add Caregiver or Clinician</label>
         <div style="display:flex;gap:6px;">
           <select id="cc-add-user" class="input">${candidates.map((u) => `<option value="${u.id}" data-role="${esc(u.role)}">${esc(u.display_name)} (${esc(u.role)})</option>`).join("")}</select>
-          <select id="cc-add-role" class="input" style="max-width:125px;"><option value="caregiver">Caregiver</option><option value="clinician">Clinician</option></select>
+          <select id="cc-add-role" class="input" style="max-width:125px;"><option value="caregiver">Caregiver</option><option value="family">Family</option><option value="clinician">Clinician</option></select>
           <button type="button" id="cc-add-btn" class="btn btn-primary">Add</button>
         </div>
       </div>` : `<div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:10px;">No unlinked caregiver or clinician accounts available yet.</div>`}` : `
@@ -2313,9 +2435,10 @@ window.LanApp = window.LanApp || {};
       </div>`}
       ${isPatient ? `
       <div style="display:flex;flex-direction:column;gap:6px;margin:10px 0;">
-        <label class="toggle-row"><span>Caregivers can view lab reports</span><input class="cc-consent" data-key="caregiver_reports" type="checkbox" ${circle.consent_settings.caregiver_reports ? "checked" : ""} /></label>
-        <label class="toggle-row"><span>Caregivers can view symptom logs</span><input class="cc-consent" data-key="caregiver_symptoms" type="checkbox" ${circle.consent_settings.caregiver_symptoms ? "checked" : ""} /></label>
-        <label class="toggle-row"><span>Caregivers receive medication alerts</span><input class="cc-consent" data-key="caregiver_meds" type="checkbox" ${circle.consent_settings.caregiver_meds ? "checked" : ""} /></label>
+        <label class="toggle-row"><span>Caregivers can view lab reports</span><input class="cc-consent craft-switch" data-key="caregiver_reports" type="checkbox" ${circle.consent_settings.caregiver_reports ? "checked" : ""} /></label>
+        <label class="toggle-row"><span>Caregivers can view symptom logs</span><input class="cc-consent craft-switch" data-key="caregiver_symptoms" type="checkbox" ${circle.consent_settings.caregiver_symptoms ? "checked" : ""} /></label>
+        <label class="toggle-row"><span>Caregivers receive medication alerts</span><input class="cc-consent craft-switch" data-key="caregiver_meds" type="checkbox" ${circle.consent_settings.caregiver_meds ? "checked" : ""} /></label>
+        <label class="toggle-row"><span>Hospital Admin Upload-Only Drop-Box Mode (hide translated labs)</span><input class="cc-consent craft-switch" data-key="hospital_admin_dropbox_only" type="checkbox" ${circle.consent_settings.hospital_admin_dropbox_only ? "checked" : ""} /></label>
       </div>` : ""}
       <div style="font-size:0.8rem;font-weight:700;margin-top:8px;">Recent PHI Access Audit Trail</div>
       <div class="list-scroll" style="max-height:150px;">
@@ -2329,7 +2452,7 @@ window.LanApp = window.LanApp || {};
     if (userSel && roleSel) {
       const syncRole = () => {
         const chosenRole = userSel.options[userSel.selectedIndex]?.dataset.role;
-        if (chosenRole === "caregiver" || chosenRole === "clinician") roleSel.value = chosenRole;
+        if (chosenRole === "caregiver" || chosenRole === "clinician" || chosenRole === "family") roleSel.value = chosenRole;
       };
       syncRole();
       userSel.addEventListener("change", syncRole);
@@ -2521,6 +2644,7 @@ window.LanApp = window.LanApp || {};
     requestAnimationFrame(updatePillGlider);
     setTimeout(updatePillGlider, 120);
     window.addEventListener("resize", () => requestAnimationFrame(updatePillGlider));
+    document.getElementById("mode-admin-btn")?.addEventListener("click", () => setMode("admin"));
     document.getElementById("mode-clinician-btn")?.addEventListener("click", () => setMode("clinician"));
     document.getElementById("mode-hud-btn")?.addEventListener("click", () => setMode("today"));
     document.getElementById("mode-chat-btn")?.addEventListener("click", () => setMode("chat"));

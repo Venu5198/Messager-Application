@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from backend.app.config import get_settings
 from backend.app.dependencies import SESSION_COOKIE_NAME, get_current_token, get_current_user, rate_limit
 from backend.app.models.user import User
-from backend.app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest, SessionInfo, UserSummary
+from backend.app.schemas.auth import AuthResponse, ClaimAccountRequest, LoginRequest, RegisterRequest, SessionInfo, UserSummary
 from backend.app.services.auth_service import AuthService
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -47,6 +47,19 @@ async def login(payload: LoginRequest, request: Request, response: Response) -> 
     service = AuthService()
     device_info = request.headers.get("user-agent")
     auth_res = await service.login(payload, device_info=device_info)
+    _set_session_cookie(response, auth_res.access_token)
+    return auth_res
+
+
+@router.post(
+    "/claim",
+    response_model=AuthResponse,
+    dependencies=[Depends(rate_limit("auth_claim", max_requests=20, window_seconds=60))],
+)
+async def claim_account(payload: ClaimAccountRequest, request: Request, response: Response) -> AuthResponse:
+    service = AuthService()
+    device_info = request.headers.get("user-agent")
+    auth_res = await service.claim_patient_account(payload, device_info=device_info)
     _set_session_cookie(response, auth_res.access_token)
     return auth_res
 

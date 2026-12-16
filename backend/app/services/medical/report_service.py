@@ -438,6 +438,12 @@ class ReportService:
         out = self.to_out(rep)
         recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(recipients, WSEventType.REPORT_ANALYZED, out.model_dump(mode="json"))
+        if circle.clinician_ids:
+            await ws_manager.broadcast_to_users(
+                [str(uid) for uid in circle.clinician_ids],
+                WSEventType.CLINICAL_UPDATED,
+                {"care_circle_id": str(circle.id), "kind": "report", "report_id": out.id},
+            )
         return out
 
     async def list_reports(
