@@ -343,10 +343,18 @@
         ["mode-vault-btn", "agent-btn", "sos-trigger-btn", "neuropathy-toggle-btn", "chat-quick-bar", "chat-copy-ai-btn", "chat-status-edit-btn", "chat-help-btn", "empty-ai-btn"].forEach((id) => {
           document.getElementById(id)?.classList.add("hidden");
         });
-        const hudBtn = document.getElementById("mode-hud-btn");
-        if (hudBtn) hudBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg> Family Support`;
-        const chatBtn = document.getElementById("mode-chat-btn");
-        if (chatBtn) chatBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Family Room`;
+      }
+      if (window.LanApp.i18n) {
+        if (me.preferred_language) {
+          await window.LanApp.i18n.setLang(me.preferred_language, false, false);
+        } else {
+          window.LanApp.i18n.applyStaticTranslations(me);
+        }
+        const langSel = document.getElementById("lang-select");
+        if (langSel) {
+          langSel.value = window.LanApp.i18n.getLang();
+          langSel.addEventListener("change", (e) => window.LanApp.i18n.setLang(e.target.value, true, true));
+        }
       }
       api.renderAvatar(document.getElementById("my-avatar"), me.display_name, me.avatar);
 

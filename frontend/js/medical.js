@@ -17,6 +17,11 @@ window.LanApp = window.LanApp || {};
     visitSummary: null,
     helpRequests: [],
     appointments: [],
+    labOrders: [],
+    prescriptions: [],
+    discharges: [],
+    timeline: [],
+    billingOverview: null,
     photos: [],
     surveillance: [],
     painPins: [],
@@ -25,8 +30,10 @@ window.LanApp = window.LanApp || {};
   let activeSosAlert = null;
   let speechRec = null;
   let vaultFilter = "all";
+  let vaultSubTab = "reports";
   let vaultQuery = "";
   let selectedReportIds = new Set();
+  const t = (k) => (ns.i18n ? ns.i18n.t(k) : k);
 
   function activeCircle() {
     return circles.find((c) => c.id === activeCircleId) || circles[0] || null;
@@ -466,7 +473,7 @@ window.LanApp = window.LanApp || {};
       }
     }
 
-    const [cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests, appointments, photos, surveillance, painPins] =
+    const [cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests, appointments, labOrders, prescriptions, discharges, timeline, billingOverview, photos, surveillance, painPins] =
       await Promise.all([
         safeGet(`/api/care-circles/${c.id}/cycles`, []),
         safeGet(`/api/care-circles/${c.id}/symptoms?limit=14`, [], "symptoms"),
@@ -479,12 +486,17 @@ window.LanApp = window.LanApp || {};
         activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/visit-summary?days=28`, null, "visit") : Promise.resolve(null),
         safeGet(`/api/care-circles/${c.id}/help-requests`, []),
         safeGet(`/api/care-circles/${c.id}/appointments`, []),
+        safeGet(`/api/care-circles/${c.id}/lab-bookings`, []),
+        activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/prescriptions`, [], "meds") : Promise.resolve([]),
+        activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/discharge-summaries`, [], "reports") : Promise.resolve([]),
+        activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/timeline`, [], "reports") : Promise.resolve([]),
+        activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/billing`, null) : Promise.resolve(null),
         activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/photos`, []) : Promise.resolve([]),
         activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/surveillance`, []) : Promise.resolve([]),
         safeGet(`/api/care-circles/${c.id}/pain-pins`, []),
       ]);
 
-    hudState = { cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests, appointments, photos, surveillance, painPins, restricted };
+    hudState = { cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests, appointments, labOrders, prescriptions, discharges, timeline, billingOverview, photos, surveillance, painPins, restricted };
     renderSosBanner();
     syncChatRoomChrome(ns.chat.getActiveConversation());
     if (activeSpace === "vault") renderVaultHud(c);
@@ -895,7 +907,7 @@ window.LanApp = window.LanApp || {};
         <div class="hud-bento-grid">
           <article class="hud-card bento-span-4">
             <div class="hud-card-header">
-              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>Daily Activity &amp; Hydration</h3>
+              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>${esc(t("hydration_title"))}</h3>
               <button type="button" id="hud-log-act-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Activity</button>
             </div>
             ${renderHydrationRing(sum)}
@@ -909,7 +921,7 @@ window.LanApp = window.LanApp || {};
 
           <article class="hud-card bento-span-4">
             <div class="hud-card-header">
-              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Cycle &amp; Immunity Watch</h3>
+              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>${esc(t("cycle_title"))}</h3>
               <button type="button" id="hud-add-cycle-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Cycle</button>
             </div>
             ${renderCycleRing(activeCycle, sum?.cycle_phase)}
@@ -917,7 +929,7 @@ window.LanApp = window.LanApp || {};
 
           <article class="hud-card bento-span-4">
             <div class="hud-card-header">
-              <h3 class="hud-card-title"><span class="hud-icon-badge danger"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>Triage &amp; SOS Queue</h3>
+              <h3 class="hud-card-title"><span class="hud-icon-badge danger"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>${esc(t("triage_title"))}</h3>
               <div style="display:flex;gap:4px;align-items:center;">
                 <button type="button" class="copy-ai-btn" data-copy-ai="triage">✨ Ask AI ▾</button>
                 <span class="role-pill">${hudState.alerts.length} Open</span>
@@ -928,7 +940,7 @@ window.LanApp = window.LanApp || {};
 
           <article class="hud-card bento-span-6 bento-checkin-tall" id="checkin-card">
             <div class="hud-card-header" style="flex-wrap:wrap;">
-              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>1-Min Cancer Check-In (${esc(PACK_LABELS[pack?.pack_key] || "General Care")})</h3>
+              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>${esc(t("checkin_title"))} (${esc(PACK_LABELS[pack?.pack_key] || "General Care")})</h3>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 <div class="checkin-mode-tabs" role="tablist" aria-label="Check-in mode">
                   <button type="button" id="dc-mode-full" class="checkin-mode-tab ${checkinMode === "full" ? "active" : ""}">Full Form</button>
@@ -950,6 +962,13 @@ window.LanApp = window.LanApp || {};
                 </div>
                 <div><label for="dc-sleep" style="font-size:0.74rem;color:var(--text-muted);">Sleep (hrs)</label><input id="dc-sleep" class="input" type="number" step="0.5" min="0" max="24" placeholder="7.5" /></div>
                 <div><label for="dc-water" style="font-size:0.74rem;color:var(--text-muted);">Fluids (ml)</label><input id="dc-water" class="input" type="number" min="0" max="3000" value="250" /></div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:6px;">
+                <div><label for="dc-weight" style="font-size:0.71rem;color:var(--text-muted);">Weight (kg)</label><input id="dc-weight" class="input" type="number" step="0.1" min="15" max="300" placeholder="62" /></div>
+                <div><label for="dc-bp-sys" style="font-size:0.71rem;color:var(--text-muted);">BP Sys</label><input id="dc-bp-sys" class="input" type="number" min="50" max="260" placeholder="118" /></div>
+                <div><label for="dc-bp-dia" style="font-size:0.71rem;color:var(--text-muted);">BP Dia</label><input id="dc-bp-dia" class="input" type="number" min="30" max="160" placeholder="76" /></div>
+                <div><label for="dc-spo2" style="font-size:0.71rem;color:var(--text-muted);">SpO2 (%)</label><input id="dc-spo2" class="input" type="number" min="50" max="100" placeholder="98" /></div>
+                <div><label for="dc-urine" style="font-size:0.71rem;color:var(--text-muted);">Urine (ml)</label><input id="dc-urine" class="input" type="number" min="0" max="10000" placeholder="1200" /></div>
               </div>
               <label class="slider-row"><span>Energy</span><input id="dc-energy" type="range" min="1" max="10" value="6" /><strong id="dc-energy-v">6</strong></label>
               <label class="slider-row"><span>Pain</span><input id="dc-pain" type="range" min="0" max="10" value="1" /><strong id="dc-pain-v">1</strong></label>
@@ -993,14 +1012,14 @@ window.LanApp = window.LanApp || {};
                 ${cancerQuestions.map((q) => `<button type="button" class="flag-chip" data-flag="${esc(q.flag)}">${esc(q.prompt)}</button>`).join("")}
               </div>
               <input id="dc-notes" class="input" maxlength="500" placeholder="Anything else to tell your nurse or caregiver..." />
-              <button type="submit" class="btn btn-primary btn-full">${p.isPatient ? "Complete 1-Min Check-In" : `Log Check-In for ${esc(circle.patient?.display_name || "Patient")}`}</button>
+              <button type="submit" class="btn btn-primary btn-full">${p.isPatient ? esc(t("checkin_submit")) : `Log Check-In for ${esc(circle.patient?.display_name || "Patient")}`}</button>
             </form>`
             }
           </article>
 
           <article class="hud-card bento-span-6">
             <div class="hud-card-header">
-              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 20.5 19 12a4.95 4.95 0 1 0-7-7L3.5 13.5a4.95 4.95 0 1 0 7 7Z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg></span>Today's Meds &amp; Comfort Tips</h3>
+              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.5 20.5 19 12a4.95 4.95 0 1 0-7-7L3.5 13.5a4.95 4.95 0 1 0 7 7Z"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg></span>${esc(t("meds_title"))}</h3>
               <div style="display:flex;gap:4px;align-items:center;">
                 <button type="button" class="copy-ai-btn" data-copy-ai="meds">✨ Ask AI ▾</button>
                 ${!hudState.restricted?.meds ? `<button type="button" id="hud-add-med-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Medication</button>` : ""}
@@ -1021,17 +1040,20 @@ window.LanApp = window.LanApp || {};
           </article>
 
           <article class="hud-card bento-span-6">
-            <div class="hud-card-header">
-              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>Upcoming Appointments &amp; Infusions</h3>
-              <button type="button" id="hud-add-appt-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Appointment</button>
+            <div class="hud-card-header" style="flex-wrap:wrap;">
+              <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>${esc(t("appts_title"))}</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" id="hud-book-lab-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.75rem;">${esc(t("book_lab"))}</button>
+                <button type="button" id="hud-add-appt-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.75rem;">${esc(t("req_appt"))}</button>
+              </div>
             </div>
-            ${apptsHtml}
+            ${ns.ops?.renderPatientQueueAndApptsHtml ? ns.ops.renderPatientQueueAndApptsHtml(hudState.appointments, hudState.labOrders) : apptsHtml}
           </article>
 
           <article class="hud-card bento-span-12">
             <div class="hud-card-header">
               <div>
-                <h3 class="hud-card-title">Interactive 3D Body Map · Pin Pain or Tingling</h3>
+                <h3 class="hud-card-title">${esc(t("bodymap_title"))}</h3>
                 <div style="font-size:0.76rem;color:var(--text-muted);">Rotate, zoom, or tap Front / Back / Hands to place a pin — OncoCircle translates each pin into calm guidance for you and clinical localization notes for your oncologist.</div>
               </div>
               <span class="badge-pill" id="patient-bm3d-count">${(hudState.painPins || []).length} Pin(s)</span>
@@ -1304,14 +1326,57 @@ window.LanApp = window.LanApp || {};
       ? `<div style="font-size:0.84rem;color:var(--text-muted);padding:6px 0;">🔒 Restricted by patient's privacy consent settings.</div>`
       : renderReportCardsHtml(filteredReps, circle);
 
+    const subtabBarHtml = `
+      <div class="ops-subtab-bar" role="tablist" aria-label="Vault Sections">
+        ${[
+          ["reports", t("vault_reports_tab")],
+          ["rx", `${t("vault_rx_tab")} (${(hudState.prescriptions || []).length})`],
+          ["timeline", `${t("vault_timeline_tab")} (${(hudState.discharges || []).length})`],
+          ["billing", t("vault_billing_tab")],
+        ]
+          .map(
+            ([k, lbl]) =>
+              `<button type="button" class="vault-filter-pill ops-subtab-btn ${vaultSubTab === k ? "active" : ""}" data-vtab="${k}">${esc(lbl)}</button>`
+          )
+          .join("")}
+      </div>
+    `;
+
+    const meRole = ns.chat.getCurrentUser()?.role || "patient";
+    let vaultBodyHtml = "";
+    if (vaultSubTab === "rx") {
+      vaultBodyHtml = `
+        <div class="hud-bento-grid">
+          <article class="hud-card bento-span-12">
+            <div class="hud-card-header">
+              <h3 class="hud-card-title">${esc(t("vault_rx_tab"))}</h3>
+              <span class="role-pill">${(hudState.prescriptions || []).length} e-Rx</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              ${ns.ops?.renderRxListHtml ? ns.ops.renderRxListHtml(hudState.prescriptions || [], meRole, t) : `<div class="muted-state">Loading e-Prescriptions...</div>`}
+            </div>
+          </article>
+        </div>
+      `;
+    } else if (vaultSubTab === "timeline") {
+      vaultBodyHtml = ns.ops?.renderTimelineAndDischargeHtml
+        ? ns.ops.renderTimelineAndDischargeHtml(hudState.timeline || [], hudState.discharges || [], circle.id, meRole, t)
+        : "";
+    } else if (vaultSubTab === "billing") {
+      vaultBodyHtml = ns.ops?.renderBillingAndPreAuthHtml
+        ? ns.ops.renderBillingAndPreAuthHtml(hudState.billingOverview, circle.id, meRole)
+        : "";
+    }
+
     hudEl.innerHTML = `
       <div class="hud-container">
         ${renderHudHeader(circle)}
-
+        ${subtabBarHtml}
+        ${vaultSubTab !== "reports" ? vaultBodyHtml : `
         <div class="hud-bento-grid">
           <article class="hud-card bento-span-6">
             <div class="hud-card-header">
-              <h3 class="hud-card-title">${p.isPatient ? "Digital ER Emergency Card" : `Patient ER Card · ${esc(circle.patient?.display_name || "Patient")}`}</h3>
+              <h3 class="hud-card-title">${p.isPatient ? esc(t("er_card_title")) : `Patient ER Card · ${esc(circle.patient?.display_name || "Patient")}`}</h3>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" class="copy-ai-btn" data-copy-ai="er">✨ Ask AI ▾</button>
                 ${p.canEditMedicalMeta ? `<button type="button" id="er-edit-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">Edit ER Info</button>` : ""}
@@ -1426,7 +1491,8 @@ window.LanApp = window.LanApp || {};
                 : `<div class="muted-state">Surveillance follow-up scans and tumor-marker blood draws auto-populate upon cycle completion or manual add.</div>`
             }
           </article>
-        </div>
+        </div>`}
+        <div class="clinical-disclaimer" style="margin-top:10px;">${esc(t("no_dx_note"))}</div>
       </div>
     `;
     bindVaultListeners(circle);
@@ -1637,6 +1703,15 @@ window.LanApp = window.LanApp || {};
       }
     });
 
+    document.getElementById("hud-book-lab-btn")?.addEventListener("click", () => {
+      if (ns.ops?.openLabBookingModal) ns.ops.openLabBookingModal(circle.id, refreshHud);
+    });
+    document.querySelectorAll(".appt-resched-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (ns.ops?.openRescheduleModal) ns.ops.openRescheduleModal(btn.dataset.id, refreshHud);
+      });
+    });
+
     document.querySelectorAll(".quick-water-hud").forEach((btn) => {
       btn.addEventListener("click", () => {
         ns.craft?.spawnParticleBurst?.(btn);
@@ -1720,10 +1795,20 @@ window.LanApp = window.LanApp || {};
       const temp = document.getElementById("dc-temp").value;
       const sleep = document.getElementById("dc-sleep").value;
       const stools = document.getElementById("dc-stools")?.value;
+      const wt = document.getElementById("dc-weight")?.value;
+      const bpSys = document.getElementById("dc-bp-sys")?.value;
+      const bpDia = document.getElementById("dc-bp-dia")?.value;
+      const spo2 = document.getElementById("dc-spo2")?.value;
+      const urine = document.getElementById("dc-urine")?.value;
       await submitCheckinPayload(circle, {
         energy_score: parseInt(document.getElementById("dc-energy").value, 10),
         fever_or_chills: flags.includes("fever"),
         temperature_c: temp ? parseFloat(temp) : null,
+        weight_kg: wt ? parseFloat(wt) : null,
+        systolic_bp: bpSys ? parseInt(bpSys, 10) : null,
+        diastolic_bp: bpDia ? parseInt(bpDia, 10) : null,
+        spo2: spo2 ? parseInt(spo2, 10) : null,
+        urine_output_ml: urine ? parseInt(urine, 10) : null,
         pain_score: parseInt(document.getElementById("dc-pain").value, 10),
         nausea_score: parseInt(document.getElementById("dc-nausea").value, 10),
         neuropathy_score: parseInt(document.getElementById("dc-neuro").value, 10),
@@ -1780,6 +1865,15 @@ window.LanApp = window.LanApp || {};
 
   function bindVaultListeners(circle) {
     bindCommonHudListeners(circle);
+    document.querySelectorAll(".ops-subtab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        vaultSubTab = btn.dataset.vtab || "reports";
+        renderVaultHud(circle);
+      });
+    });
+    if (ns.ops?.bindOpsActions) {
+      ns.ops.bindOpsActions(document.getElementById("medical-hud-view"), circle.id, refreshHud);
+    }
     document.getElementById("hud-upload-report-btn")?.addEventListener("click", () => openUploadReportModal(circle));
     document.getElementById("er-edit-btn")?.addEventListener("click", () => openErEditModal(circle));
     document.getElementById("er-copy-btn")?.addEventListener("click", () => {
@@ -2796,6 +2890,15 @@ window.LanApp = window.LanApp || {};
       if (activeSpace !== "chat") refreshHud();
     });
     ns.ws.on("clinical.updated", () => {
+      if (activeSpace !== "chat") refreshHud();
+    });
+    ns.ws.on("rx.updated", () => {
+      if (activeSpace !== "chat") refreshHud();
+    });
+    ns.ws.on("queue.updated", () => {
+      if (activeSpace !== "chat") refreshHud();
+    });
+    ns.ws.on("billing.updated", () => {
       if (activeSpace !== "chat") refreshHud();
     });
   }

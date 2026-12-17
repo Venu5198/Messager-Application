@@ -6,6 +6,7 @@ window.LanApp = window.LanApp || {};
   let selectedCircleId = null;
   let registryQuery = "";
   let registryFilter = "all"; // "all" | "pending" | "claimed"
+  let adminSubTab = "intake"; // "intake" | "queue" | "billing" | "discharge"
   let lastClaimInfo = null;
   const ADM_RECENT_KEY = "oncocircle_recent_admin";
 
@@ -55,10 +56,25 @@ window.LanApp = window.LanApp || {};
     let reports = [];
     let reportsRestricted = false;
     let auditLogs = [];
+    let adminQueue = [];
+    let pendingRefills = [];
+    let billingOverview = null;
+    let discharges = [];
+    let labOrders = [];
+    const [qRes, refRes] = await Promise.allSettled([
+      ns.api.get("/api/admin/queue"),
+      ns.api.get("/api/prescriptions/refills/pending"),
+    ]);
+    if (qRes.status === "fulfilled") adminQueue = qRes.value || [];
+    if (refRes.status === "fulfilled") pendingRefills = refRes.value || [];
+
     if (selectedCircleId) {
-      const [repRes, audRes] = await Promise.allSettled([
+      const [repRes, audRes, billRes, dsRes, labRes] = await Promise.allSettled([
         ns.api.get(`/api/admin/patients/${selectedCircleId}/reports`),
         ns.api.get(`/api/admin/patients/${selectedCircleId}/audit-logs`),
+        ns.api.get(`/api/care-circles/${selectedCircleId}/billing`),
+        ns.api.get(`/api/care-circles/${selectedCircleId}/discharge-summaries`),
+        ns.api.get(`/api/care-circles/${selectedCircleId}/lab-bookings`),
       ]);
       if (repRes.status === "fulfilled") {
         reports = repRes.value || [];
@@ -68,9 +84,12 @@ window.LanApp = window.LanApp || {};
       if (audRes.status === "fulfilled") {
         auditLogs = audRes.value || [];
       }
+      if (billRes.status === "fulfilled") billingOverview = billRes.value;
+      if (dsRes.status === "fulfilled") discharges = dsRes.value || [];
+      if (labRes.status === "fulfilled") labOrders = labRes.value || [];
     }
 
-    renderAdminDesk(hudEl, { reports, reportsRestricted, auditLogs });
+    renderAdminDesk(hudEl, { reports, reportsRestricted, auditLogs, adminQueue, pendingRefills, billingOverview, discharges, labOrders });
   }
 
   function filteredPatients() {
@@ -175,9 +194,112 @@ window.LanApp = window.LanApp || {};
       ...dir.family_members.map((u) => `<option value="${u.id}" data-role="family">Family/Friend: ${esc(u.display_name)}</option>`),
     ].join("");
 
-    const detailHtml = sel
-      ? `
+    const subTabsHtml = `
+      <div class="ops-subtab-bar" role="tablist" aria-label="Hospital Desk Views">
+        ${[
+          ["intake", "Intake & Documents"],
+          ["queue", `OPD Queue & Labs (${(extra.adminQueue || []).length})`],
+          ["billing", "Billing & Cashless Pre-Auth"],
+          ["discharge", `Refills & Discharge (${(extra.pendingRefills || []).length})`],
+        ]
+          .map(
+            ([k, lbl]) =>
+              `<button type="button" class="vault-filter-pill adm-subtab-btn ${adminSubTab === k ? "active" : ""}" data-atab="${k}">${esc(lbl)}</button>`
+          )
+          .join("")}
+      </div>
+    `;
+
+    let opsPaneHtml = "";
+    if (adminSubTab === "queue") {
+      const qRows = extra.adminQueue || [];
+      const labRows = extra.labOrders || [];
+      opsPaneHtml = `
+        <article class="hud-card">
+          <div class="hud-card-header">
+            <h3 class="hud-card-title">Live Hospital OPD, Chemo Chair &amp; Reschedule Queue</h3>
+            <span class="badge-pill">${qRows.length} Active Visit(s)</span>
+          </div>
+          ${
+            qRows.length
+              ? qRows
+                  .map(
+                    (q) => `
+                  <div class="med-row">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;flex-wrap:wrap;">
+                      <div>
+                        <strong>${esc(q.patient_name)}</strong> · ${esc(q.title)}
+                        ${q.queue_token ? `<span class="ops-token-badge sm">#${esc(q.queue_token)}</span>` : ""}
+                      </div>
+                      <span class="triage-badge ${q.status === "completed" ? "green" : "amber"}">${esc(q.status)} · ${esc(q.queue_stage)}</span>
+                    </div>
+                    <div style="font-size:0.76rem;color:var(--text-secondary);">Slot: ${esc(ns.api.formatDateTime(q.scheduled_at))}${q.requested_slot_at ? ` · <strong>Requested: ${esc(ns.api.formatDateTime(q.requested_slot_at))}</strong>` : ""}${q.chair_or_room ? ` · ${esc(q.chair_or_room)}` : ""}</div>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                      <button type="button" class="btn btn-primary adm-q-btn" data-id="${esc(q.appointment_id)}" data-stage="checked_in" data-req="${esc(q.requested_slot_at || "")}" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">Confirm &amp; Issue Token</button>
+                      <button type="button" class="btn btn-secondary adm-q-btn" data-id="${esc(q.appointment_id)}" data-stage="vitals_done" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">Vitals Done</button>
+                      <button type="button" class="btn btn-secondary adm-q-btn" data-id="${esc(q.appointment_id)}" data-stage="in_chair" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">In Chair / MD</button>
+                      <button type="button" class="btn btn-secondary adm-q-btn" data-id="${esc(q.appointment_id)}" data-stage="completed" style="min-height:28px;padding:3px 9px;font-size:0.73rem;">Complete</button>
+                    </div>
+                  </div>`
+                  )
+                  .join("")
+              : `<div class="muted-state">No appointments or queue entries across patients yet.</div>`
+          }
+        </article>
+        ${
+          sel
+            ? `<article class="hud-card" style="margin-top:12px;">
+                 <div class="hud-card-header">
+                   <h3 class="hud-card-title">Lab Sample Collection Pipeline · ${esc(sel.display_name)}</h3>
+                   <button type="button" id="adm-book-lab-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.76rem;">+ Book Lab Draw</button>
+                 </div>
+                 ${
+                   labRows.length
+                     ? labRows
+                         .map(
+                           (lo) => `
+                         <div class="med-row">
+                           <div style="display:flex;justify-content:space-between;gap:8px;width:100%;flex-wrap:wrap;">
+                             <strong>${esc(lo.title)} <span class="role-pill">${esc(lo.sample_mode.replace(/_/g, " "))}</span></strong>
+                             <span class="triage-badge ${lo.tracking_stage === "report_ready" ? "green" : "amber"}">${esc(lo.tracking_stage.replace(/_/g, " "))}</span>
+                           </div>
+                           <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                             <button type="button" class="btn btn-secondary adm-lab-stage-btn" data-id="${esc(lo.id)}" data-st="sample_collected" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Sample Collected</button>
+                             <button type="button" class="btn btn-secondary adm-lab-stage-btn" data-id="${esc(lo.id)}" data-st="processing" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Processing</button>
+                             <button type="button" class="btn btn-primary adm-lab-stage-btn" data-id="${esc(lo.id)}" data-st="report_ready" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Report Ready</button>
+                           </div>
+                         </div>`
+                         )
+                         .join("")
+                     : `<div class="muted-state">No lab bookings for ${esc(sel.display_name)}.</div>`
+                 }
+               </article>`
+            : ""
+        }
+      `;
+    } else if (adminSubTab === "billing" && sel) {
+      opsPaneHtml = ns.ops?.renderBillingAndPreAuthHtml ? ns.ops.renderBillingAndPreAuthHtml(extra.billingOverview, sel.care_circle_id, "hospital_admin") : "";
+    } else if (adminSubTab === "discharge" && sel) {
+      opsPaneHtml = `
+        <article class="hud-card" style="margin-bottom:12px;">
+          <div class="hud-card-header"><h3 class="hud-card-title">Pending Pharmacy Refill Requests (${(extra.pendingRefills || []).length})</h3></div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${ns.ops?.renderRxListHtml ? ns.ops.renderRxListHtml(extra.pendingRefills || [], "hospital_admin") : ""}
+          </div>
+        </article>
+        ${ns.ops?.renderTimelineAndDischargeHtml ? ns.ops.renderTimelineAndDischargeHtml([], extra.discharges || [], sel.care_circle_id, "hospital_admin") : ""}
+      `;
+    }
+
+    const detailHtml =
+      adminSubTab === "queue"
+        ? `<div style="display:flex;flex-direction:column;gap:14px;min-width:0;">${subTabsHtml}${opsPaneHtml}</div>`
+        : sel
+        ? adminSubTab !== "intake"
+        ? `<div style="display:flex;flex-direction:column;gap:14px;min-width:0;">${subTabsHtml}${opsPaneHtml}</div>`
+        : `
       <div style="display:flex;flex-direction:column;gap:14px;min-width:0;">
+        ${subTabsHtml}
         ${claimBanner}
 
         <article class="hud-card">
@@ -320,7 +442,7 @@ window.LanApp = window.LanApp || {};
           </div>
         </article>
       </div>`
-      : `<div class="hud-card"><div class="muted-state">Select a patient from the intake registry or click <strong>+ New Patient</strong> to onboard a new chart.</div></div>`;
+      : `<div style="display:flex;flex-direction:column;gap:14px;min-width:0;">${subTabsHtml}<div class="hud-card"><div class="muted-state">Select a patient from the intake registry or click <strong>+ New Patient</strong> to onboard a new chart.</div></div></div>`;
 
     hudEl.innerHTML = `<div class="hud-container">${kpiHtml}<div class="admin-desk">${rosterHtml}<main class="clin-main">${detailHtml}</main></div></div>`;
     bindAdminListeners(hudEl, sel, extra);
@@ -345,6 +467,46 @@ window.LanApp = window.LanApp || {};
         renderAdminDesk(hudEl, extra);
       });
     });
+    hudEl.querySelectorAll(".adm-subtab-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        adminSubTab = b.dataset.atab || "intake";
+        renderAdminDesk(hudEl, extra);
+      });
+    });
+    hudEl.querySelectorAll(".adm-q-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        try {
+          const reqSlot = b.dataset.req;
+          await ns.api.patch(`/api/appointments/${b.dataset.id}/queue`, {
+            queue_stage: b.dataset.stage,
+            scheduled_at: reqSlot ? reqSlot : undefined,
+            estimated_wait_min: b.dataset.stage === "completed" ? 0 : 15,
+            chair_or_room: b.dataset.stage === "in_chair" ? "Suite / Bay 2" : "OPD Wing A",
+          });
+          ns.notify.toast(`Queue updated (${b.dataset.stage})`, "success");
+          loadWorkspace(sel?.care_circle_id);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+    hudEl.querySelectorAll(".adm-lab-stage-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        try {
+          await ns.api.patch(`/api/clinician/orders/${b.dataset.id}`, { tracking_stage: b.dataset.st });
+          ns.notify.toast(`Lab stage -> ${b.dataset.st}`, "success");
+          loadWorkspace(sel?.care_circle_id);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+    document.getElementById("adm-book-lab-btn")?.addEventListener("click", () => {
+      if (sel && ns.ops?.openLabBookingModal) ns.ops.openLabBookingModal(sel.care_circle_id, () => loadWorkspace(sel.care_circle_id));
+    });
+    if (sel && ns.ops?.bindOpsActions) {
+      ns.ops.bindOpsActions(hudEl, sel.care_circle_id, () => loadWorkspace(sel.care_circle_id));
+    }
     hudEl.querySelectorAll(".clin-roster-item, .adm-recent-pick").forEach((btn) => {
       btn.addEventListener("click", () => loadWorkspace(btn.dataset.cid));
     });

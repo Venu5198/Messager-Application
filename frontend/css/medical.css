@@ -3183,3 +3183,111 @@ body.neuropathy-mode .craft-elastic-target {
   }
 }
 
+/* Hospital Operations Sub-Tabs, Queue Token Badges, Lab Tracker & Timeline */
+.lang-select-pill {
+  min-height: 34px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ops-subtab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.ops-queue-live-banner {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(13, 148, 136, 0.08);
+  border: 1px solid rgba(13, 148, 136, 0.3);
+  margin-bottom: 8px;
+}
+
+.ops-token-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+}
+
+.ops-token-badge.sm {
+  padding: 2px 7px;
+  font-size: 0.7rem;
+  margin-left: 6px;
+}
+
+.lab-stage-track {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.lab-stage-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: var(--bg-surface);
+}
+
+.lab-stage-pill.done {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #047857;
+}
+
+.lab-stage-pill.current {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.ops-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-left: 2px solid var(--border);
+  padding-left: 14px;
+  margin-left: 6px;
+}
+
+.ops-tl-item {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.ops-tl-dot {
+  position: absolute;
+  left: -20px;
+  top: 4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #0d9488;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.ops-tl-discharge { background: #dc2626; }
+.ops-tl-prescription { background: #0284c7; }
+.ops-tl-cycle { background: #d97706; }
+.ops-table-wrap { overflow-x: auto; width: 100%; }
+

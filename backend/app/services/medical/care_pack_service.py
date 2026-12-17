@@ -95,6 +95,12 @@ class CarePackService:
             SymptomLogCreateRequest(
                 care_circle_id=str(circle.id),
                 temperature_c=payload.temperature_c,
+                spo2=payload.spo2,
+                heart_rate=payload.heart_rate,
+                systolic_bp=payload.systolic_bp,
+                diastolic_bp=payload.diastolic_bp,
+                weight_kg=payload.weight_kg,
+                urine_output_ml=payload.urine_output_ml,
                 pain_score=payload.pain_score,
                 nausea_score=payload.nausea_score,
                 fatigue_score=max(0, 10 - payload.energy_score),

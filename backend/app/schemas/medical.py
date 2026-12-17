@@ -434,6 +434,12 @@ class DailyCheckinRequest(BaseModel):
     energy_score: int = Field(default=5, ge=1, le=10)
     fever_or_chills: bool = False
     temperature_c: Optional[float] = Field(default=None, ge=33.0, le=43.0)
+    spo2: Optional[int] = Field(default=None, ge=50, le=100)
+    heart_rate: Optional[int] = Field(default=None, ge=30, le=240)
+    systolic_bp: Optional[int] = Field(default=None, ge=50, le=260)
+    diastolic_bp: Optional[int] = Field(default=None, ge=30, le=160)
+    weight_kg: Optional[float] = Field(default=None, ge=15.0, le=300.0)
+    urine_output_ml: Optional[int] = Field(default=None, ge=0, le=10000)
     pain_score: int = Field(default=0, ge=0, le=10)
     nausea_score: int = Field(default=0, ge=0, le=10)
     neuropathy_score: int = Field(default=0, ge=0, le=10)

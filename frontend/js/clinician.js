@@ -5,6 +5,7 @@ window.LanApp = window.LanApp || {};
   let roster = [];
   let selectedCircleId = null;
   let detail = null;
+  let clinOps = { prescriptions: [], discharges: [], timeline: [] };
   let rosterFilter = "all"; // "all" | "red" | "amber" | "pending"
   let rosterQuery = "";
   const RECENT_KEY = "oncocircle_recent_clinician";
@@ -138,7 +139,19 @@ window.LanApp = window.LanApp || {};
     pushRecentCircle(selectedCircleId);
 
     try {
-      detail = await ns.api.get(`/api/clinician/patients/${selectedCircleId}/workspace`);
+      const [detRes, rxRes, dsRes, tlRes] = await Promise.allSettled([
+        ns.api.get(`/api/clinician/patients/${selectedCircleId}/workspace`),
+        ns.api.get(`/api/care-circles/${selectedCircleId}/prescriptions`),
+        ns.api.get(`/api/care-circles/${selectedCircleId}/discharge-summaries`),
+        ns.api.get(`/api/care-circles/${selectedCircleId}/timeline`),
+      ]);
+      if (detRes.status !== "fulfilled") throw detRes.reason;
+      detail = detRes.value;
+      clinOps = {
+        prescriptions: rxRes.status === "fulfilled" ? rxRes.value || [] : [],
+        discharges: dsRes.status === "fulfilled" ? dsRes.value || [] : [],
+        timeline: tlRes.status === "fulfilled" ? tlRes.value || [] : [],
+      };
     } catch (err) {
       hudEl.innerHTML = `<div class="hud-container"><div class="error-banner">${esc(err.message)}</div></div>`;
       return;
@@ -277,7 +290,9 @@ window.LanApp = window.LanApp || {};
               </div>
               <div style="display:flex;gap:7px;flex-wrap:wrap;">
                 <button type="button" id="clin-roster-toggle" class="btn btn-secondary clin-drawer-only" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Patients (${roster.length})</button>
-                <button type="button" id="clin-open-chat-btn" class="btn btn-primary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Open Clinical Room</button>
+                <button type="button" id="clin-write-rx-btn" class="btn btn-primary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">+ Write e-Rx</button>
+                <button type="button" id="clin-write-ds-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Discharge</button>
+                <button type="button" id="clin-open-chat-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Open Clinical Room</button>
                 <button type="button" id="clin-open-vault-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Vault &amp; ER</button>
               </div>
             </div>
@@ -355,9 +370,15 @@ window.LanApp = window.LanApp || {};
 
           <!-- Row 3 Full: Vitals Sparklines + Feature 2 CTCAE -->
           <article class="hud-card clin-span-12">
-            <div class="hud-card-header">
+            <div class="hud-card-header" style="flex-wrap:wrap;">
               <h3 class="hud-card-title">Vitals Sparklines &amp; CTCAE v5 Toxicity</h3>
-              <span style="font-size:0.74rem;color:var(--text-muted);">Last ${d.vitals_series.length} check-ins</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                ${bio.weight_kg != null ? `<span class="badge-pill">Wt: ${esc(bio.weight_kg)} kg</span>` : ""}
+                ${bio.systolic_bp != null ? `<span class="badge-pill">BP: ${esc(bio.systolic_bp)}/${esc(bio.diastolic_bp || "-")}</span>` : ""}
+                ${bio.heart_rate != null ? `<span class="badge-pill">HR: ${esc(bio.heart_rate)} bpm</span>` : ""}
+                ${bio.urine_output_ml != null ? `<span class="badge-pill">Urine: ${esc(bio.urine_output_ml)} ml</span>` : ""}
+                <span style="font-size:0.74rem;color:var(--text-muted);">Last ${d.vitals_series.length} check-ins</span>
+              </div>
             </div>
             <div class="clin-spark-grid">
               <div class="clin-spark-box">
@@ -672,6 +693,20 @@ window.LanApp = window.LanApp || {};
                   : `<div style="font-size:0.75rem;color:var(--text-muted);">No surveillance milestones yet (auto-seeded on cycle completion or added in Vault).</div>`
               }
             </div>
+              </div>
+            </details>
+          </article>
+
+          <!-- Row 7 Full: e-Prescriptions, Refills, Discharge Summaries & Care Timeline -->
+          <article class="hud-card clin-span-12">
+            <details class="clin-accordion" open>
+              <summary class="hud-card-header clin-acc-summary">
+                <h3 class="hud-card-title">Hospital e-Prescriptions, Pharmacy Refills &amp; Discharge Continuity</h3>
+                <span class="badge-pill">${clinOps.prescriptions.length} e-Rx · ${clinOps.discharges.length} Discharge</span>
+              </summary>
+              <div class="clin-acc-body" style="display:flex;flex-direction:column;gap:12px;">
+                ${ns.ops?.renderRxListHtml ? ns.ops.renderRxListHtml(clinOps.prescriptions, "clinician") : ""}
+                ${ns.ops?.renderTimelineAndDischargeHtml ? ns.ops.renderTimelineAndDischargeHtml(clinOps.timeline, clinOps.discharges, p.care_circle_id, "clinician") : ""}
               </div>
             </details>
           </article>
@@ -1076,6 +1111,17 @@ window.LanApp = window.LanApp || {};
         ns.notify.toast(err.message, "error");
       }
     });
+
+    document.getElementById("clin-write-rx-btn")?.addEventListener("click", () => {
+      if (ns.ops?.openWriteRxModal) ns.ops.openWriteRxModal(p.care_circle_id, d.er_allergies || [], () => loadWorkspace(selectedCircleId));
+    });
+    document.getElementById("clin-write-ds-btn")?.addEventListener("click", () => {
+      const dx = `${p.cancer_type || "Oncology Care"}${p.stage ? ` (${p.stage})` : ""}`;
+      if (ns.ops?.openWriteDischargeModal) ns.ops.openWriteDischargeModal(p.care_circle_id, dx, () => loadWorkspace(selectedCircleId));
+    });
+    if (ns.ops?.bindOpsActions) {
+      ns.ops.bindOpsActions(hudEl, p.care_circle_id, () => loadWorkspace(selectedCircleId));
+    }
 
     hudEl.querySelectorAll(".clin-del-note").forEach((btn) => {
       const doDeleteNote = async () => {
