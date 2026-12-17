@@ -274,30 +274,26 @@
       .get("/api/auth/portal-info", { skipAuthRedirect: true })
       .catch(() => null);
 
-    if (!api.getToken()) {
-      // Also check cookie-based session via /api/auth/me before redirecting
-      try {
-        const me = await api.get("/api/auth/me", { skipAuthRedirect: true });
-        if (portalInfo?.is_locked && portalInfo.portal_role && me.role !== portalInfo.portal_role) {
-          api.setToken(null);
-          window.location.href = "/login";
-          return;
-        }
-        chat.setCurrentUser(me);
-      } catch (_) {
-        window.location.href = portalInfo?.is_locked ? "/login" : "/welcome";
-        return;
-      }
-    }
-
     try {
-      const me = chat.getCurrentUser() || (await api.get("/api/auth/me", { skipAuthRedirect: true }));
+      const me = await api.get("/api/auth/me", { skipAuthRedirect: true });
       if (portalInfo?.is_locked && portalInfo.portal_role && me.role !== portalInfo.portal_role) {
         api.setToken(null);
-        window.location.href = "/login";
+        window.location.replace("/login");
         return;
       }
       chat.setCurrentUser(me);
+    } catch (err) {
+      if (!err || err.status === 401 || err.status === 403 || !api.getToken()) {
+        api.setToken(null);
+        window.location.replace(portalInfo?.is_locked ? "/login" : "/welcome");
+        return;
+      }
+      notify.toast(err.message, "error");
+      return;
+    }
+
+    try {
+      const me = chat.getCurrentUser();
       if (typeof me.easy_read_mode === "boolean") {
         document.body.classList.toggle("easy-read-mode", me.easy_read_mode);
         localStorage.setItem("oncocircle_easy_read", me.easy_read_mode ? "true" : "false");
