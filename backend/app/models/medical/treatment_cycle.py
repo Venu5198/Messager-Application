@@ -42,5 +42,9 @@ class TreatmentCycle(Document):
                 [("care_circle_id", pymongo.ASCENDING), ("status", pymongo.ASCENDING)],
                 name="idx_cycles_circle_status",
             ),
+            IndexModel(
+                [("care_circle_id", pymongo.ASCENDING), ("status", pymongo.ASCENDING), ("created_at", pymongo.DESCENDING)],
+                name="idx_cycles_circle_status_created",
+            ),
             IndexModel([("next_infusion_at", pymongo.ASCENDING)], name="idx_cycles_next_infusion"),
         ]

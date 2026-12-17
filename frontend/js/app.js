@@ -270,9 +270,7 @@
   }
 
   async function init() {
-    const portalInfo = await api
-      .get("/api/auth/portal-info", { skipAuthRedirect: true })
-      .catch(() => null);
+    const portalInfo = await api.getPortalInfo().catch(() => null);
 
     try {
       const me = await api.get("/api/auth/me", { skipAuthRedirect: true });

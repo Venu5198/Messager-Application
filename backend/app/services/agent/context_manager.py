@@ -109,12 +109,16 @@ class ContextManager:
         """Summarize unread counts and recent unread messages across authorized conversations."""
         convs = await self.conv_service.list_conversations(current_user)
         hidden_ids = await self.msg_repo.get_hidden_message_ids_for_user(current_user.id)
+        unread_convs = [c for c in convs if c.unread_count > 0]
+        conv_docs_by_id = {
+            doc.id: doc
+            for doc in await self.conv_repo.get_by_ids([parse_object_id(c.id) for c in unread_convs])
+        }
         overview: list[dict] = []
 
-        for c in convs:
-            if c.unread_count <= 0:
-                continue
-            conv_doc = await self.conv_repo.get_by_id(parse_object_id(c.id))
+        for c in unread_convs:
+            conv_oid = parse_object_id(c.id)
+            conv_doc = conv_docs_by_id.get(conv_oid)
             if conv_doc is None:
                 continue
             state = conv_doc.member_states.get(str(current_user.id))

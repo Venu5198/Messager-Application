@@ -5,7 +5,7 @@
 
   let portalInfo = null;
   const portalPromise = api
-    .get("/api/auth/portal-info", { skipAuthRedirect: true })
+    .getPortalInfo()
     .then((info) => {
       portalInfo = info;
       return info;

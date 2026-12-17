@@ -442,6 +442,7 @@ window.LanApp = window.LanApp || {};
   }
 
   function renderTick(status) {
+    if (status === "sending") return `<span class="message-tick" title="Sending..." style="opacity:0.65;">⏳</span>`;
     if (status === "read") return `<span class="message-tick read" title="Read">✓✓</span>`;
     if (status === "delivered") return `<span class="message-tick" title="Delivered">✓✓</span>`;
     return `<span class="message-tick" title="Sent">✓</span>`;
@@ -634,16 +635,8 @@ window.LanApp = window.LanApp || {};
           chip.type = "button";
           chip.className = "reaction-chip" + (r.reacted_by_me ? " mine" : "") + (shouldPop ? " reaction-pop" : "");
           chip.innerHTML = `<span class="reaction-emoji">${ns.api.escapeHtml(r.emoji)}</span><span class="reaction-count">${r.count}</span>`;
-          chip.addEventListener("click", async () => {
-            try {
-              if (r.reacted_by_me) {
-                await ns.api.del(`/api/messages/${msg.id}/reactions`);
-              } else {
-                await ns.api.post(`/api/messages/${msg.id}/reactions`, { emoji: r.emoji });
-              }
-            } catch (err) {
-              ns.notify.toast(err.message, "error");
-            }
+          chip.addEventListener("click", () => {
+            toggleReactionOptimistic(msg.id, r.emoji);
           });
           rBar.appendChild(chip);
           if (shouldPop) {
@@ -717,6 +710,70 @@ window.LanApp = window.LanApp || {};
         refreshPinnedBar(msg.conversation_id);
       }
     }
+  }
+
+  async function toggleReactionOptimistic(messageId, emoji) {
+    let targetMsg = null;
+    for (const list of messagesByConv.values()) {
+      const found = list.find((m) => m.id === messageId);
+      if (found) {
+        targetMsg = found;
+        break;
+      }
+    }
+    if (!targetMsg) return;
+
+    const prevReactions = (targetMsg.reactions || []).map((r) => Object.assign({}, r));
+    const alreadyMineSame = prevReactions.some((r) => r.emoji === emoji && r.reacted_by_me);
+
+    // Build next optimistic reactions array (user can have 1 active emoji reaction per message)
+    const nextReactions = [];
+    let addedTarget = false;
+    prevReactions.forEach((r) => {
+      if (r.reacted_by_me) {
+        const nextCount = r.count - 1;
+        if (nextCount > 0) {
+          nextReactions.push({ emoji: r.emoji, count: nextCount, reacted_by_me: false });
+        }
+      } else if (r.emoji === emoji && !alreadyMineSame) {
+        nextReactions.push({ emoji: r.emoji, count: r.count + 1, reacted_by_me: true });
+        addedTarget = true;
+      } else {
+        nextReactions.push(Object.assign({}, r));
+      }
+    });
+    if (!alreadyMineSame && !addedTarget) {
+      nextReactions.push({ emoji, count: 1, reacted_by_me: true });
+    }
+
+    targetMsg.reactions = nextReactions;
+    if (!alreadyMineSame) {
+      pendingReactionBurst = { messageId, emoji };
+    }
+    if (targetMsg.conversation_id === activeConversationId) {
+      renderMessages(targetMsg.conversation_id, false);
+    }
+
+    try {
+      if (alreadyMineSame) {
+        await ns.api.del(`/api/messages/${messageId}/reactions`);
+      } else {
+        await ns.api.post(`/api/messages/${messageId}/reactions`, { emoji });
+      }
+    } catch (err) {
+      targetMsg.reactions = prevReactions;
+      if (targetMsg.conversation_id === activeConversationId) {
+        renderMessages(targetMsg.conversation_id, false);
+      }
+      ns.notify.toast(err.message || "Failed to update reaction", "error");
+    }
+  }
+
+  function replaceOptimisticMessage(tempId, serverMsg) {
+    const list = messagesByConv.get(serverMsg.conversation_id) || [];
+    const cleaned = list.filter((m) => m.id !== tempId);
+    messagesByConv.set(serverMsg.conversation_id, cleaned);
+    upsertMessageLocally(serverMsg);
   }
 
   function removeMessageLocally(convId, messageId) {
@@ -818,29 +875,68 @@ window.LanApp = window.LanApp || {};
     const pending = ns.attachments.getPending();
     if (!content && pending.length === 0) return;
 
-    const attachmentIds = pending.map((a) => a.id);
+    const sendConvId = activeConversationId;
+    const draftReply = replyTarget;
+    const draftAttachments = pending.slice();
+    const attachmentIds = draftAttachments.map((a) => a.id);
     const msgType = attachmentIds.length > 0 ? "media" : "text";
     const proxyPatientId = ns.medical?.getProxyPatientId ? ns.medical.getProxyPatientId() : null;
+    const tempId = `opt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+    // Optimistically clear input & render bubble immediately
+    const optimisticMsg = {
+      id: tempId,
+      conversation_id: sendConvId,
+      sender_id: currentUser.id,
+      sender_name: currentUser.display_name || "You",
+      on_behalf_of_id: proxyPatientId,
+      on_behalf_of_name: null,
+      content,
+      message_type: msgType,
+      reply_to_id: draftReply ? draftReply.id : null,
+      reply_preview: draftReply
+        ? {
+            id: draftReply.id,
+            sender_name: draftReply.sender_name,
+            content: draftReply.content || `[${draftReply.message_type}]`,
+          }
+        : null,
+      attachments: draftAttachments,
+      reactions: [],
+      status: "sending",
+      created_at: new Date().toISOString(),
+      is_pinned: false,
+      is_starred: false,
+      _optimistic: true,
+    };
+
+    input.value = "";
+    input.style.height = "auto";
+    document.getElementById("msg-live-feedback")?.classList.add("hidden");
+    setReplyTarget(null);
+    ns.attachments.clearPending();
+    upsertMessageLocally(optimisticMsg);
+    if (isTypingSent) {
+      isTypingSent = false;
+      ns.ws.send("typing.stopped", { conversation_id: sendConvId });
+    }
+
     try {
-      const msg = await ns.api.post(`/api/conversations/${activeConversationId}/messages`, {
+      const msg = await ns.api.post(`/api/conversations/${sendConvId}/messages`, {
         content,
         message_type: msgType,
-        reply_to_id: replyTarget ? replyTarget.id : null,
+        reply_to_id: draftReply ? draftReply.id : null,
         attachment_ids: attachmentIds,
         on_behalf_of_id: proxyPatientId,
       });
-      input.value = "";
-      input.style.height = "auto";
-      document.getElementById("msg-live-feedback")?.classList.add("hidden");
-      setReplyTarget(null);
-      ns.attachments.clearPending();
-      upsertMessageLocally(msg);
-      if (isTypingSent) {
-        isTypingSent = false;
-        ns.ws.send("typing.stopped", { conversation_id: activeConversationId });
-      }
+      replaceOptimisticMessage(tempId, msg);
     } catch (err) {
-      ns.notify.toast(err.message, "error");
+      removeMessageLocally(sendConvId, tempId);
+      if (activeConversationId === sendConvId && !input.value.trim()) {
+        input.value = content;
+        if (draftReply && !replyTarget) setReplyTarget(draftReply);
+      }
+      ns.notify.toast(err.message || "Failed to send message", "error");
     }
   }
 
@@ -1395,6 +1491,7 @@ window.LanApp = window.LanApp || {};
     setReplyTarget,
     setEditTarget,
     updateLocalStar,
+    toggleReactionOptimistic,
     upsertMessageLocally,
     removeMessageLocally,
     openSidePanel,

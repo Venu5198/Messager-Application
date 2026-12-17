@@ -48,6 +48,7 @@ class EPrescription(Document):
         name = "eprescriptions"
         indexes = [
             IndexModel([("care_circle_id", pymongo.ASCENDING), ("issued_at", pymongo.DESCENDING)], name="idx_rx_circle_issued"),
+            IndexModel([("care_circle_id", pymongo.ASCENDING), ("refill_status", pymongo.ASCENDING), ("issued_at", pymongo.DESCENDING)], name="idx_rx_circle_refill_issued"),
             IndexModel([("rx_number", pymongo.ASCENDING)], unique=True, name="idx_rx_number_unique"),
         ]
 

@@ -15,6 +15,12 @@ class ConversationRepository:
     async def get_by_id(self, conversation_id: PydanticObjectId) -> Optional[Conversation]:
         return await Conversation.get(conversation_id)
 
+    async def get_by_ids(self, conversation_ids: list[PydanticObjectId]) -> list[Conversation]:
+        unique_ids = list({cid for cid in conversation_ids if cid is not None})
+        if not unique_ids:
+            return []
+        return await Conversation.find({"_id": {"$in": unique_ids}}).to_list()
+
     async def get_private_by_pair_key(self, pair_key: str) -> Optional[Conversation]:
         return await Conversation.find_one(Conversation.private_pair_key == pair_key)
 

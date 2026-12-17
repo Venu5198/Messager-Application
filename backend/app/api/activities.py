@@ -1,6 +1,6 @@
 """Daily patient activity monitoring, inline chat quick-logs, and verified comfort tips routes."""
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from backend.app.dependencies import get_current_user
 from backend.app.models.user import User
@@ -53,7 +53,9 @@ async def inline_chat_quick_log(
 
 @router.get("/comfort-tips")
 async def get_verified_comfort_tips(
+    response: Response,
     topic: str = Query(default="general"),
     _current_user: User = Depends(get_current_user),
 ) -> dict[str, object]:
+    response.headers["Cache-Control"] = "public, max-age=3600"
     return ComfortService.get_tips(topic)

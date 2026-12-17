@@ -78,4 +78,12 @@ class MedicalReport(Document):
                 [("care_circle_id", pymongo.ASCENDING), ("category", pymongo.ASCENDING)],
                 name="idx_reports_category",
             ),
+            IndexModel(
+                [("care_circle_id", pymongo.ASCENDING), ("reviewed_at", pymongo.ASCENDING)],
+                name="idx_reports_circle_reviewed",
+            ),
+            IndexModel(
+                [("reviewed_at", pymongo.ASCENDING), ("report_date", pymongo.DESCENDING)],
+                name="idx_reports_reviewed_date",
+            ),
         ]

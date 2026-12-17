@@ -1,6 +1,7 @@
 """Cancer-specific daily check-in packs, ER Emergency Wallet Card, and 2-4 week Doctor Visit Summary."""
 
 from datetime import timedelta
+from functools import lru_cache
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
@@ -39,6 +40,7 @@ class CarePackService:
         self.user_repo = UserRepository()
 
     @staticmethod
+    @lru_cache(maxsize=64)
     def _detect_cancer_profile(cancer_type: Optional[str]) -> tuple[str, list[dict[str, Any]]]:
         raw = (cancer_type or "").strip().lower()
         if any(k in raw for k in ("lung", "thorac", "mesotheli")):

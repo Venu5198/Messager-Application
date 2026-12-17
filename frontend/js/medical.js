@@ -864,13 +864,13 @@ window.LanApp = window.LanApp || {};
       ? hudState.meds
           .map(
             (m) => `
-          <div class="med-row">
+          <div class="med-row" data-med-id="${m.id}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
               <div>
                 <strong>${esc(m.name)}</strong> <span style="font-size:0.8rem;color:var(--text-secondary);">${highlightClinicalPhrases(m.dosage)}</span>
                 ${m.is_critical ? `<span class="triage-badge amber" style="margin-left:4px;">Critical</span>` : ""}
               </div>
-              <span class="triage-badge ${m.taken_today ? "green" : "amber"}">${m.taken_today ? `${SPRING_CHECK_SVG} Taken` : "Pending"}</span>
+              <span class="triage-badge med-status-badge ${m.taken_today ? "green" : "amber"}">${m.taken_today ? `${SPRING_CHECK_SVG} Taken` : "Pending"}</span>
             </div>
             <div style="font-size:0.76rem;color:var(--text-muted);">Times: ${esc((m.schedule_times || []).join(", "))}${m.instructions ? ` · ${highlightClinicalPhrases(m.instructions)}` : ""}</div>
             <div style="display:flex;gap:6px;margin-top:2px;">
@@ -927,7 +927,7 @@ window.LanApp = window.LanApp || {};
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></span>${esc(t("hydration_title"))}</h3>
               <button type="button" id="hud-log-act-btn" class="btn btn-secondary" style="min-height:30px;padding:4px 10px;font-size:0.78rem;">+ Activity</button>
             </div>
-            ${renderHydrationRing(sum)}
+            <div id="hud-hydration-ring-host">${renderHydrationRing(sum)}</div>
             <div class="activity-metrics-grid">
               <div class="metric-chip"><span class="metric-chip-label">Movement / Steps</span><span class="metric-chip-val">${sum?.steps_today || 0} steps · ${sum?.movement_minutes_today || 0}m</span></div>
               <div class="metric-chip"><span class="metric-chip-label">Sleep &amp; Energy</span><span class="metric-chip-val">${sum?.sleep_hours_latest ?? "—"}h · Energy ${sum?.energy_score_latest ?? "—"}/10</span></div>
@@ -1507,7 +1507,7 @@ window.LanApp = window.LanApp || {};
                       .map(
                         (ph) => `
                       <div class="photo-tile">
-                        <img data-photo-url="${esc(ph.download_url)}" alt="${esc(ph.body_site)}" />
+                        <img loading="lazy" decoding="async" data-photo-url="${esc(ph.download_url)}" alt="${esc(ph.body_site)}" />
                         <strong style="font-size:0.78rem;">${esc(ph.body_site)}</strong>
                         <span class="badge-pill">${esc(ph.lesion_category.replace(/_/g, " "))}</span>
                         <span style="font-size:0.7rem;color:var(--text-muted);">${esc(ns.api.formatDateTime(ph.captured_at))}</span>
@@ -1768,20 +1768,52 @@ window.LanApp = window.LanApp || {};
       });
     });
 
-    document.querySelectorAll(".quick-water-hud").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        ns.craft?.spawnParticleBurst?.(btn);
-        const ml = parseInt(btn.dataset.ml, 10) || 250;
-        if (ns.notify?.toastWithUndo) {
-          ns.notify.toastWithUndo(`Adding +${ml} ml hydration…`, async () => {
-            await ns.api.post(`/api/care-circles/${circle.id}/activities`, { water_ml: ml });
-            refreshHud();
+    function bindQuickWaterButtons(scopeEl = document) {
+      scopeEl.querySelectorAll(".quick-water-hud").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          ns.craft?.spawnParticleBurst?.(btn);
+          const ml = parseInt(btn.dataset.ml, 10) || 250;
+          const prevSummary = hudState.activitySummary ? Object.assign({}, hudState.activitySummary) : null;
+          const baseSummary = prevSummary || { water_ml_today: 0, water_goal_ml: 2000, water_pct: 0 };
+          const goal = Math.max(1, Number(baseSummary.water_goal_ml || 2000));
+          const nextMl = Number(baseSummary.water_ml_today || 0) + ml;
+          const nextSummary = Object.assign({}, baseSummary, {
+            water_ml_today: nextMl,
+            water_pct: Math.min(100, Math.round((nextMl / goal) * 100)),
           });
-        } else {
-          ns.api.post(`/api/care-circles/${circle.id}/activities`, { water_ml: ml }).then(() => refreshHud());
-        }
+
+          const renderOptimisticWater = (summaryVal) => {
+            hudState.activitySummary = summaryVal;
+            const host = document.getElementById("hud-hydration-ring-host");
+            if (host) {
+              host.innerHTML = renderHydrationRing(summaryVal);
+              bindQuickWaterButtons(host);
+            }
+          };
+          const rollbackWater = () => renderOptimisticWater(prevSummary);
+
+          // Optimistic UI update immediately before server answers
+          renderOptimisticWater(nextSummary);
+
+          const commitWater = async () => {
+            try {
+              await ns.api.post(`/api/care-circles/${circle.id}/activities`, { water_ml: ml });
+              refreshHud();
+            } catch (err) {
+              rollbackWater();
+              throw err;
+            }
+          };
+
+          if (ns.notify?.toastWithUndo) {
+            ns.notify.toastWithUndo(`Added +${ml} ml hydration`, commitWater, { onUndo: rollbackWater });
+          } else {
+            commitWater().catch((err) => ns.notify.toast(err.message || "Failed to log hydration", "error"));
+          }
+        });
       });
-    });
+    }
+    bindQuickWaterButtons(document);
 
     const tempInputEl = document.getElementById("dc-temp");
     const tempFeedbackEl = document.getElementById("dc-temp-feedback");
@@ -1885,13 +1917,33 @@ window.LanApp = window.LanApp || {};
 
     document.querySelectorAll(".med-log-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
+        const medId = btn.dataset.id;
+        const statusVal = btn.dataset.status;
+        const medRow = btn.closest(".med-row");
+        const badgeEl = medRow?.querySelector(".med-status-badge");
+        const medObj = (hudState.meds || []).find((m) => m.id === medId);
+        const prevTaken = medObj ? medObj.taken_today : null;
+        const prevBadgeClass = badgeEl ? badgeEl.className : "";
+        const prevBadgeHtml = badgeEl ? badgeEl.innerHTML : "";
+
+        // Optimistic update immediately
+        if (medObj) medObj.taken_today = statusVal === "taken";
+        if (badgeEl) {
+          badgeEl.className = `triage-badge med-status-badge ${statusVal === "taken" ? "green" : "amber"}`;
+          badgeEl.innerHTML = statusVal === "taken" ? `${SPRING_CHECK_SVG} Taken` : "Skipped";
+        }
         try {
-          if (btn.dataset.status === "taken") ns.craft?.spawnParticleBurst?.(btn);
-          await ns.api.post(`/api/medications/${btn.dataset.id}/log`, { status: btn.dataset.status });
-          ns.notify.toast(`Medication marked ${btn.dataset.status}`, "success");
+          if (statusVal === "taken") ns.craft?.spawnParticleBurst?.(btn);
+          await ns.api.post(`/api/medications/${medId}/log`, { status: statusVal });
+          ns.notify.toast(`Medication marked ${statusVal}`, "success");
           refreshHud();
         } catch (err) {
-          ns.notify.toast(err.message, "error");
+          if (medObj && prevTaken !== null) medObj.taken_today = prevTaken;
+          if (badgeEl) {
+            badgeEl.className = prevBadgeClass;
+            badgeEl.innerHTML = prevBadgeHtml;
+          }
+          ns.notify.toast(err.message || "Failed to update medication", "error");
         }
       });
     });
@@ -2032,18 +2084,10 @@ window.LanApp = window.LanApp || {};
       ns.agent.openWithPrompt(`Compare and explain these ${picked.length} health reports together in clear, calm terms and list key questions for the oncologist:\n${digest}`);
     });
 
-    // Hydrate authorized photo thumbnails in Vault & ER
+    // Lazy-hydrate authorized photo thumbnails in Vault & ER only as they enter the viewport
     const photoImgs = document.querySelectorAll("#vault-photo-grid img[data-photo-url]");
-    if (photoImgs.length) {
-      const token = ns.api.getToken();
-      photoImgs.forEach(async (img) => {
-        try {
-          const res = await fetch(img.dataset.photoUrl, {
-            headers: token ? { Authorization: `Bearer ${token}` } : {},
-          });
-          if (res.ok) img.src = URL.createObjectURL(await res.blob());
-        } catch (_) {}
-      });
+    if (photoImgs.length && ns.api?.hydrateLazyPhotoImg) {
+      photoImgs.forEach((img) => ns.api.hydrateLazyPhotoImg(img, img.dataset.photoUrl));
     }
 
     document.getElementById("vault-upload-photo-btn")?.addEventListener("click", () => {
@@ -2368,13 +2412,40 @@ window.LanApp = window.LanApp || {};
       body.querySelectorAll(".help-claim").forEach((b) => {
         b.onclick = () => {
           const rid = b.dataset.id;
-          if (ns.notify?.toastWithUndo) {
-            ns.notify.toastWithUndo("Claiming support task…", async () => {
+          const cardEl = b.closest(".med-row");
+          const prevCardHtml = cardEl ? cardEl.innerHTML : "";
+          const meName = ns.chat?.getCurrentUser?.()?.display_name || "You";
+
+          const applyOptimisticClaim = () => {
+            if (!cardEl) return;
+            const pill = cardEl.querySelector(".role-pill");
+            if (pill) pill.textContent = pill.textContent.replace(/open$/i, "claimed");
+            b.remove();
+            const metaLine = cardEl.querySelector("div:nth-child(2)");
+            if (metaLine && !metaLine.textContent.includes("Claimed by")) {
+              metaLine.textContent = `${metaLine.textContent} · Claimed by ${meName}`;
+            }
+          };
+          const restoreClaimCard = () => {
+            if (!cardEl) return;
+            cardEl.innerHTML = prevCardHtml;
+            openHelpBoardPanel();
+          };
+
+          applyOptimisticClaim();
+          const commitClaim = async () => {
+            try {
               await ns.api.post(`/api/help-requests/${rid}/claim`, {});
               openHelpBoardPanel();
-            });
+            } catch (err) {
+              restoreClaimCard();
+              throw err;
+            }
+          };
+          if (ns.notify?.toastWithUndo) {
+            ns.notify.toastWithUndo("Support task claimed", commitClaim, { onUndo: restoreClaimCard });
           } else {
-            ns.api.post(`/api/help-requests/${rid}/claim`, {}).then(() => openHelpBoardPanel());
+            commitClaim().catch((err) => ns.notify.toast(err.message || "Failed to claim task", "error"));
           }
         };
       });

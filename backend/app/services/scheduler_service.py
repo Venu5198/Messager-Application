@@ -96,10 +96,16 @@ class SchedulerService:
         due_items = await ScheduledMessage.find(
             {"status": "pending", "scheduled_for": {"$lte": now}}
         ).limit(50).to_list()
+        sender_ids = list({item.sender_id for item in due_items if item.sender_id is not None})
+        user_map = (
+            {u.id: u for u in await User.find({"_id": {"$in": sender_ids}}).to_list()}
+            if sender_ids
+            else {}
+        )
         sent_count = 0
         for item in due_items:
             try:
-                user = await User.get(item.sender_id)
+                user = user_map.get(item.sender_id)
                 if user is None or not user.is_active:
                     item.status = "cancelled"
                     await item.save()

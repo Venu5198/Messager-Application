@@ -282,13 +282,23 @@ window.LanApp = window.LanApp || {};
       img.className = "att-image";
       img.alt = att.original_filename;
       img.loading = "lazy";
-      fetchAuthorizedBlobUrl(att.download_url)
-        .then((u) => {
-          img.src = u;
-        })
-        .catch(() => {
-          img.alt = "Image unavailable";
-        });
+      img.decoding = "async";
+      const loadAttImg = () => {
+        fetchAuthorizedBlobUrl(att.download_url)
+          .then((u) => {
+            img.src = u;
+          })
+          .catch(() => {
+            img.alt = "Image unavailable";
+          });
+      };
+      if (blobCache.has(att.download_url)) {
+        img.src = blobCache.get(att.download_url);
+      } else if (ns.api?.observeLazyImage) {
+        ns.api.observeLazyImage(img, loadAttImg);
+      } else {
+        loadAttImg();
+      }
       img.addEventListener("click", () => {
         openImagePreview(att);
       });
@@ -337,7 +347,7 @@ window.LanApp = window.LanApp || {};
         <button type="button" class="icon-btn" id="modal-close-img">✕</button>
       </div>
       <div style="text-align:center;">
-        <img id="preview-full-img" style="max-width:100%;max-height:65dvh;border-radius:10px;" alt="${ns.api.escapeHtml(att.original_filename)}" />
+        <img id="preview-full-img" loading="lazy" decoding="async" style="max-width:100%;max-height:65dvh;border-radius:10px;" alt="${ns.api.escapeHtml(att.original_filename)}" />
       </div>
       <div style="margin-top:12px;display:flex;justify-content:flex-end;">
         <button type="button" class="btn btn-primary" id="preview-dl-btn">Download</button>

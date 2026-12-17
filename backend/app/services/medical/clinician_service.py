@@ -430,13 +430,25 @@ class ClinicianService:
             if cy.care_circle_id not in cycle_by_c:
                 cycle_by_c[cy.care_circle_id] = cy
 
+        circle_ids = [c.id for c in circles if c.id is not None]
+        latest_sym_by_c: dict[PydanticObjectId, SymptomLog] = {}
+        if circle_ids:
+            cursor = await SymptomLog.get_pymongo_collection().aggregate(
+                [
+                    {"$match": {"care_circle_id": {"$in": circle_ids}}},
+                    {"$sort": {"recorded_at": -1}},
+                    {"$group": {"_id": "$care_circle_id", "latest_id": {"$first": "$_id"}}},
+                ]
+            )
+            agg_rows = await cursor.to_list(length=len(circle_ids))
+            latest_ids = [r["latest_id"] for r in agg_rows if r.get("latest_id") is not None]
+            if latest_ids:
+                for sym in await SymptomLog.find({"_id": {"$in": latest_ids}}).to_list():
+                    latest_sym_by_c[sym.care_circle_id] = sym
+
         items: list[UrgencyRosterItemOut] = []
         for c in circles:
-            latest_sym = (
-                await SymptomLog.find(SymptomLog.care_circle_id == c.id)
-                .sort("-recorded_at")
-                .first_or_none()
-            )
+            latest_sym = latest_sym_by_c.get(c.id)
             items.append(
                 self._build_roster_item(
                     c,
@@ -1272,13 +1284,19 @@ class ClinicianService:
                 "notified_overdue_at": None,
             }
         ).limit(30).to_list()
+        circle_ids = list({row.care_circle_id for row in due_rows if row.care_circle_id is not None})
+        circle_map = (
+            {c.id: c for c in await CareCircle.find({"_id": {"$in": circle_ids}}).to_list()}
+            if circle_ids
+            else {}
+        )
         sent = 0
         for item in due_rows:
             item.status = "overdue"
             item.notified_overdue_at = now
             item.updated_at = now
             await item.save()
-            circle = await CareCircle.get(item.care_circle_id)
+            circle = circle_map.get(item.care_circle_id)
             if circle:
                 await ws_manager.broadcast_to_users(
                     [str(uid) for uid in {circle.patient_id, *circle.clinician_ids}],

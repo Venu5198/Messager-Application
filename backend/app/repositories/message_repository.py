@@ -5,6 +5,7 @@ from typing import Iterable, Optional
 
 from beanie import PydanticObjectId
 from beanie.operators import In
+from pymongo import UpdateOne
 
 from backend.app.models.message import Message
 from backend.app.models.message_state import MessageState
@@ -228,31 +229,80 @@ class MessageRepository:
         assert receipt is not None
         return receipt
 
+    async def upsert_delivered_batch(
+        self,
+        message_ids: list[PydanticObjectId],
+        user_id: PydanticObjectId,
+        when: Optional[datetime] = None,
+    ) -> dict[PydanticObjectId, datetime]:
+        unique_ids = list({mid for mid in message_ids if mid is not None})
+        if not unique_ids:
+            return {}
+        ts = when or utc_now()
+        collection = MessageReceipt.get_pymongo_collection()
+        existing_docs = await collection.find(
+            {"message_id": {"$in": unique_ids}, "user_id": user_id}
+        ).to_list(length=len(unique_ids))
+        existing_by_mid = {doc["message_id"]: doc for doc in existing_docs}
+
+        ops: list[UpdateOne] = []
+        delivered_map: dict[PydanticObjectId, datetime] = {}
+        for mid in unique_ids:
+            existing = existing_by_mid.get(mid)
+            prev_delivered = existing.get("delivered_at") if existing else None
+            delivered_val = prev_delivered if (prev_delivered is not None and prev_delivered <= ts) else ts
+            delivered_map[mid] = delivered_val
+            if existing is None or prev_delivered is None or ts < prev_delivered:
+                ops.append(
+                    UpdateOne(
+                        {"message_id": mid, "user_id": user_id},
+                        {
+                            "$set": {"delivered_at": delivered_val},
+                            "$setOnInsert": {"message_id": mid, "user_id": user_id, "read_at": None},
+                        },
+                        upsert=True,
+                    )
+                )
+        if ops:
+            await collection.bulk_write(ops, ordered=False)
+        return delivered_map
+
     async def upsert_read_batch(
         self,
         message_ids: list[PydanticObjectId],
         user_id: PydanticObjectId,
         when: Optional[datetime] = None,
     ) -> list[PydanticObjectId]:
-        if not message_ids:
+        unique_ids = list({mid for mid in message_ids if mid is not None})
+        if not unique_ids:
             return []
         ts = when or utc_now()
         collection = MessageReceipt.get_pymongo_collection()
+        existing_docs = await collection.find(
+            {"message_id": {"$in": unique_ids}, "user_id": user_id}
+        ).to_list(length=len(unique_ids))
+        existing_by_mid = {doc["message_id"]: doc for doc in existing_docs}
+
+        ops: list[UpdateOne] = []
         updated_ids: list[PydanticObjectId] = []
-        for mid in message_ids:
-            existing = await collection.find_one({"message_id": mid, "user_id": user_id})
+        for mid in unique_ids:
+            existing = existing_by_mid.get(mid)
             if existing and existing.get("read_at") is not None:
                 continue
             delivered_val = (existing.get("delivered_at") if existing else None) or ts
-            await collection.update_one(
-                {"message_id": mid, "user_id": user_id},
-                {
-                    "$set": {"delivered_at": delivered_val, "read_at": ts},
-                    "$setOnInsert": {"message_id": mid, "user_id": user_id},
-                },
-                upsert=True,
+            ops.append(
+                UpdateOne(
+                    {"message_id": mid, "user_id": user_id},
+                    {
+                        "$set": {"delivered_at": delivered_val, "read_at": ts},
+                        "$setOnInsert": {"message_id": mid, "user_id": user_id},
+                    },
+                    upsert=True,
+                )
             )
             updated_ids.append(mid)
+        if ops:
+            await collection.bulk_write(ops, ordered=False)
         return updated_ids
 
     async def find_expired_messages(self, limit: int = 100) -> list[Message]:

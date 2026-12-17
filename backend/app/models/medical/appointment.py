@@ -43,4 +43,6 @@ class CareAppointment(Document):
         name = "care_appointments"
         indexes = [
             IndexModel([("care_circle_id", pymongo.ASCENDING), ("scheduled_at", pymongo.ASCENDING)], name="idx_appt_circle_date"),
+            IndexModel([("scheduled_at", pymongo.ASCENDING)], name="idx_appt_scheduled_at"),
+            IndexModel([("queue_token", pymongo.ASCENDING), ("scheduled_at", pymongo.ASCENDING)], name="idx_appt_queue_token"),
         ]

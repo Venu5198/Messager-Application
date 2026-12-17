@@ -36,6 +36,11 @@ class Medication(Document):
                 [("care_circle_id", pymongo.ASCENDING), ("active", pymongo.ASCENDING)],
                 name="idx_meds_circle_active",
             ),
+            IndexModel([("active", pymongo.ASCENDING)], name="idx_meds_active"),
+            IndexModel(
+                [("care_circle_id", pymongo.ASCENDING), ("active", pymongo.ASCENDING), ("name", pymongo.ASCENDING)],
+                name="idx_meds_circle_active_name",
+            ),
         ]
 
 
@@ -63,5 +68,9 @@ class MedicationLog(Document):
             IndexModel(
                 [("medication_id", pymongo.ASCENDING), ("slot_key", pymongo.ASCENDING)],
                 name="idx_medlogs_med_slot",
+            ),
+            IndexModel(
+                [("medication_id", pymongo.ASCENDING), ("acted_at", pymongo.DESCENDING)],
+                name="idx_medlogs_med_acted",
             ),
         ]

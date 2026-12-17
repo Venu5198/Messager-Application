@@ -66,4 +66,7 @@ class CareCircle(Document):
             IndexModel([("patient_id", pymongo.ASCENDING)], unique=True, name="idx_cc_patient_unique"),
             IndexModel([("caregiver_ids", pymongo.ASCENDING)], name="idx_cc_caregivers"),
             IndexModel([("clinician_ids", pymongo.ASCENDING)], name="idx_cc_clinicians"),
+            IndexModel([("family_ids", pymongo.ASCENDING)], name="idx_cc_family"),
+            IndexModel([("updated_at", pymongo.DESCENDING)], name="idx_cc_updated_at"),
+            IndexModel([("share_for_peer_buddy", pymongo.ASCENDING)], name="idx_cc_peer_buddy"),
         ]

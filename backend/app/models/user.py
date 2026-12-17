@@ -44,4 +44,12 @@ class User(Document):
             IndexModel([("username", pymongo.ASCENDING)], unique=True, name="idx_users_username_unique"),
             IndexModel([("display_name", pymongo.ASCENDING)], name="idx_users_display_name"),
             IndexModel([("role", pymongo.ASCENDING)], name="idx_users_role"),
+            IndexModel(
+                [("is_active", pymongo.ASCENDING), ("display_name", pymongo.ASCENDING)],
+                name="idx_users_active_display",
+            ),
+            IndexModel(
+                [("role", pymongo.ASCENDING), ("is_active", pymongo.ASCENDING), ("display_name", pymongo.ASCENDING)],
+                name="idx_users_role_active_display",
+            ),
         ]

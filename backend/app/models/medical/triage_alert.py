@@ -51,4 +51,13 @@ class TriageAlert(Document):
                 [("care_circle_id", pymongo.ASCENDING), ("created_at", pymongo.DESCENDING)],
                 name="idx_alerts_circle_created",
             ),
+            IndexModel(
+                [
+                    ("care_circle_id", pymongo.ASCENDING),
+                    ("status", pymongo.ASCENDING),
+                    ("pinned_for_oncologist", pymongo.DESCENDING),
+                    ("created_at", pymongo.DESCENDING),
+                ],
+                name="idx_alerts_circle_status_pinned_created",
+            ),
         ]

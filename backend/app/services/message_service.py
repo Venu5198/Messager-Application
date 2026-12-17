@@ -66,11 +66,10 @@ class MessageService:
         convs_by_id: dict[PydanticObjectId, Conversation] = {}
         if conv is not None:
             convs_by_id[conv.id] = conv
-        for cid in conv_ids:
-            if cid not in convs_by_id:
-                loaded = await self.conv_repo.get_by_id(cid)
-                if loaded is not None:
-                    convs_by_id[cid] = loaded
+        missing_conv_ids = [cid for cid in conv_ids if cid not in convs_by_id]
+        if missing_conv_ids:
+            for loaded in await self.conv_repo.get_by_ids(missing_conv_ids):
+                convs_by_id[loaded.id] = loaded
 
         # Collect reply targets and attachment IDs
         reply_ids = [m.reply_to_id for m in messages if m.reply_to_id is not None]
@@ -261,6 +260,10 @@ class MessageService:
             return []
         msg_ids = [s.message_id for s in states]
         messages = await self.msg_repo.get_by_ids(msg_ids)
+        conv_by_id = {
+            c.id: c
+            for c in await self.conv_repo.get_by_ids([m.conversation_id for m in messages])
+        }
         now = utc_now()
         visible: list[Message] = []
         for m in messages:
@@ -269,7 +272,7 @@ class MessageService:
             exp = ensure_utc(m.expires_at)
             if exp is not None and exp <= now:
                 continue
-            conv = await self.conv_repo.get_by_id(m.conversation_id)
+            conv = conv_by_id.get(m.conversation_id)
             if conv is not None and current_user.id in conv.member_ids:
                 visible.append(m)
         visible.sort(key=lambda x: ensure_utc(x.created_at) or now, reverse=True)

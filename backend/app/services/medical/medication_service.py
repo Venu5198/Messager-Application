@@ -239,6 +239,24 @@ class MedicationService:
         hhmm_now = now.strftime("%H:%M")
         sent = 0
         meds = await Medication.find(Medication.active == True).to_list()  # noqa: E712
+        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        crit_meds = [m for m in meds if m.is_critical and m.frequency_type != "prn"]
+        logged_med_ids: set[PydanticObjectId] = set()
+        circle_map: dict[PydanticObjectId, object] = {}
+        if crit_meds:
+            from backend.app.models.medical.care_circle import CareCircle
+
+            crit_med_ids = [m.id for m in crit_meds if m.id is not None]
+            crit_circle_ids = list({m.care_circle_id for m in crit_meds if m.care_circle_id is not None})
+            if crit_med_ids:
+                today_logs = await MedicationLog.find(
+                    {"medication_id": {"$in": crit_med_ids}, "acted_at": {"$gte": day_start}}
+                ).to_list()
+                logged_med_ids = {lg.medication_id for lg in today_logs}
+            if crit_circle_ids:
+                circles = await CareCircle.find({"_id": {"$in": crit_circle_ids}}).to_list()
+                circle_map = {c.id: c for c in circles}
+
         for med in meds:
             if med.frequency_type == "prn":
                 continue
@@ -271,15 +289,8 @@ class MedicationService:
                     and (now - sched_dt) >= timedelta(minutes=60)
                     and med.last_escalated_slot != slot
                 ):
-                    day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-                    logged = await MedicationLog.find_one(
-                        MedicationLog.medication_id == med.id,
-                        MedicationLog.acted_at >= day_start,
-                    )
-                    if logged is None:
-                        from backend.app.models.medical.care_circle import CareCircle
-
-                        circle = await CareCircle.get(med.care_circle_id)
+                    if med.id not in logged_med_ids:
+                        circle = circle_map.get(med.care_circle_id)
                         if circle and circle.caregiver_ids:
                             await ws_manager.broadcast_to_users(
                                 [str(cid) for cid in circle.caregiver_ids],

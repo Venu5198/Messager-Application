@@ -67,6 +67,73 @@ window.LanApp = window.LanApp || {};
   }
 
   const avatarBlobCache = new Map();
+  const authImageBlobCache = new Map();
+  const lazyImgCallbacks = new WeakMap();
+  let lazyImgObserver = null;
+
+  function getLazyImgObserver() {
+    if (lazyImgObserver || typeof IntersectionObserver === "undefined") return lazyImgObserver;
+    lazyImgObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const target = entry.target;
+          const cb = lazyImgCallbacks.get(target);
+          lazyImgObserver.unobserve(target);
+          lazyImgCallbacks.delete(target);
+          if (typeof cb === "function") cb();
+        });
+      },
+      { rootMargin: "160px 0px", threshold: 0.01 }
+    );
+    return lazyImgObserver;
+  }
+
+  function observeLazyImage(el, loadFn) {
+    if (!el || typeof loadFn !== "function") return;
+    const obs = getLazyImgObserver();
+    if (!obs) {
+      loadFn();
+      return;
+    }
+    lazyImgCallbacks.set(el, loadFn);
+    obs.observe(el);
+  }
+
+  async function fetchAuthorizedImageBlobUrl(url) {
+    if (!url) return null;
+    if (authImageBlobCache.has(url)) return authImageBlobCache.get(url);
+    const token = getToken();
+    const res = await fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: "same-origin",
+    });
+    if (!res.ok) return null;
+    const objUrl = URL.createObjectURL(await res.blob());
+    if (authImageBlobCache.size > 200) {
+      const oldestKey = authImageBlobCache.keys().next().value;
+      authImageBlobCache.delete(oldestKey);
+    }
+    authImageBlobCache.set(url, objUrl);
+    return objUrl;
+  }
+
+  function hydrateLazyPhotoImg(img, url) {
+    if (!img || !url) return;
+    img.loading = "lazy";
+    img.decoding = "async";
+    if (authImageBlobCache.has(url)) {
+      img.src = authImageBlobCache.get(url);
+      return;
+    }
+    observeLazyImage(img, () => {
+      fetchAuthorizedImageBlobUrl(url)
+        .then((objUrl) => {
+          if (objUrl) img.src = objUrl;
+        })
+        .catch(() => {});
+    });
+  }
 
   function renderAvatar(el, displayName, avatarUrl, extraHtml = "") {
     if (!el) return;
@@ -77,25 +144,27 @@ window.LanApp = window.LanApp || {};
     }
     el.innerHTML = `${escapeHtml(initials(displayName))}${extraHtml}`;
     const applyImg = (srcUrl) => {
-      el.innerHTML = `<img class="avatar-img" src="${srcUrl}" alt="${escapeHtml(displayName)}" />${extraHtml}`;
+      el.innerHTML = `<img class="avatar-img" loading="lazy" decoding="async" src="${srcUrl}" alt="${escapeHtml(displayName)}" />${extraHtml}`;
     };
     if (avatarBlobCache.has(avatarUrl)) {
       applyImg(avatarBlobCache.get(avatarUrl));
       return;
     }
-    const token = getToken();
-    fetch(avatarUrl, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      credentials: "same-origin",
-    })
-      .then((res) => (res.ok ? res.blob() : null))
-      .then((blob) => {
-        if (!blob) return;
-        const objUrl = URL.createObjectURL(blob);
-        avatarBlobCache.set(avatarUrl, objUrl);
-        applyImg(objUrl);
+    observeLazyImage(el, () => {
+      const token = getToken();
+      fetch(avatarUrl, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "same-origin",
       })
-      .catch(() => {});
+        .then((res) => (res.ok ? res.blob() : null))
+        .then((blob) => {
+          if (!blob) return;
+          const objUrl = URL.createObjectURL(blob);
+          avatarBlobCache.set(avatarUrl, objUrl);
+          applyImg(objUrl);
+        })
+        .catch(() => {});
+    });
   }
 
   function applyWallpaper(preset) {
@@ -168,6 +237,39 @@ window.LanApp = window.LanApp || {};
     return data;
   }
 
+  const PORTAL_CACHE_KEY = `oncocircle_portal_info_v1_${window.location.origin}`;
+  let portalInfoMem = null;
+  let portalInfoPromise = null;
+
+  async function getPortalInfo(force = false) {
+    if (!force && portalInfoMem) return portalInfoMem;
+    if (!force) {
+      try {
+        const raw = sessionStorage.getItem(PORTAL_CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.ts && Date.now() - parsed.ts < 300000 && parsed.data) {
+            portalInfoMem = parsed.data;
+            return portalInfoMem;
+          }
+        }
+      } catch (_) {}
+    }
+    if (portalInfoPromise && !force) return portalInfoPromise;
+    portalInfoPromise = request("/api/auth/portal-info", { skipAuthRedirect: true })
+      .then((info) => {
+        portalInfoMem = info;
+        try {
+          sessionStorage.setItem(PORTAL_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: info }));
+        } catch (_) {}
+        return info;
+      })
+      .finally(() => {
+        portalInfoPromise = null;
+      });
+    return portalInfoPromise;
+  }
+
   ns.api = {
     getToken,
     setToken,
@@ -178,6 +280,9 @@ window.LanApp = window.LanApp || {};
     initials,
     avatarColor,
     renderAvatar,
+    observeLazyImage,
+    hydrateLazyPhotoImg,
+    getPortalInfo,
     applyWallpaper,
     formatTime,
     formatDateTime,

@@ -178,6 +178,8 @@ def create_app() -> FastAPI:
         if p in ("/", "/login", "/login.html", "/welcome", "/welcome.html") or p.startswith(("/css/", "/js/")):
             response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
             response.headers["Pragma"] = "no-cache"
+        elif p.startswith(("/static/", "/assets/")) and response.status_code == 200:
+            response.headers.setdefault("Cache-Control", "public, max-age=604800")
         return response
 
     # API routers (register search & starred before /{message_id} dynamic routes!)

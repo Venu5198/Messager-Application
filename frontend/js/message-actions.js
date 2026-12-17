@@ -169,17 +169,10 @@ window.LanApp = window.LanApp || {};
         b.type = "button";
         b.className = "context-emoji-btn";
         b.textContent = emoji;
-        b.addEventListener("click", async () => {
+        b.addEventListener("click", () => {
           closeContextMenu();
-          const alreadyMine = msg.reactions.some((r) => r.emoji === emoji && r.reacted_by_me);
-          try {
-            if (alreadyMine) {
-              await ns.api.del(`/api/messages/${msg.id}/reactions`);
-            } else {
-              await ns.api.post(`/api/messages/${msg.id}/reactions`, { emoji });
-            }
-          } catch (err) {
-            ns.notify.toast(err.message, "error");
+          if (ns.chat?.toggleReactionOptimistic) {
+            ns.chat.toggleReactionOptimistic(msg.id, emoji);
           }
         });
         reactBar.appendChild(b);

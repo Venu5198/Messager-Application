@@ -1,5 +1,6 @@
 """Curated non-medical verified comfort tips engine for cancer symptom support."""
 
+from functools import lru_cache
 from typing import Literal
 
 ComfortTopic = Literal["nausea", "fatigue", "pain", "mouth_sores", "radiation_throat", "neuropathy", "dehydration", "appetite", "general"]
@@ -87,6 +88,7 @@ class ComfortService:
     """Provides safe, non-medical comfort tips grounded in oncology supportive-care guidance."""
 
     @staticmethod
+    @lru_cache(maxsize=32)
     def get_tips(topic: str = "general") -> dict[str, object]:
         key = topic.strip().lower()
         entry = _VERIFIED_TIPS.get(key, _VERIFIED_TIPS["general"])

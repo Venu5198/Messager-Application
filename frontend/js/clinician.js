@@ -83,19 +83,10 @@ window.LanApp = window.LanApp || {};
     `;
   }
 
-  async function hydrateAuthorizedPhotos(container) {
+  function hydrateAuthorizedPhotos(container) {
     const imgs = container.querySelectorAll("img[data-photo-url]");
-    const token = ns.api.getToken();
-    for (const img of imgs) {
-      try {
-        const res = await fetch(img.dataset.photoUrl, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        if (!res.ok) continue;
-        const blob = await res.blob();
-        img.src = URL.createObjectURL(blob);
-      } catch (_) {}
-    }
+    if (!ns.api?.hydrateLazyPhotoImg) return;
+    imgs.forEach((img) => ns.api.hydrateLazyPhotoImg(img, img.dataset.photoUrl));
   }
 
   async function loadWorkspace(preferredCircleId = null) {
@@ -682,7 +673,7 @@ window.LanApp = window.LanApp || {};
                               .map(
                                 (ph) => `
                               <div class="photo-tile">
-                                <img data-photo-url="${esc(ph.download_url)}" alt="${esc(ph.body_site)}" />
+                                <img loading="lazy" decoding="async" data-photo-url="${esc(ph.download_url)}" alt="${esc(ph.body_site)}" />
                                 <strong style="font-size:0.76rem;">${esc(ph.body_site)}</strong>
                                 <span class="badge-pill">${esc(ph.lesion_category.replace(/_/g, " "))}</span>
                                 <span style="font-size:0.69rem;color:var(--text-muted);">${esc(ns.api.formatDateTime(ph.captured_at))}</span>

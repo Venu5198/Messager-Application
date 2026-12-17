@@ -58,6 +58,8 @@ class ClinicalOrder(Document):
         name = "clinical_orders"
         indexes = [
             IndexModel([("care_circle_id", pymongo.ASCENDING), ("status", pymongo.ASCENDING), ("created_at", pymongo.DESCENDING)], name="idx_clin_orders_circle_status"),
+            IndexModel([("care_circle_id", pymongo.ASCENDING), ("created_at", pymongo.DESCENDING)], name="idx_clin_orders_circle_created"),
+            IndexModel([("care_circle_id", pymongo.ASCENDING), ("order_type", pymongo.ASCENDING), ("tracking_stage", pymongo.ASCENDING)], name="idx_clin_orders_circle_type_stage"),
         ]
 
 
@@ -132,6 +134,10 @@ class SurveillanceItem(Document):
             IndexModel(
                 [("care_circle_id", pymongo.ASCENDING), ("due_at", pymongo.ASCENDING)],
                 name="idx_surv_circle_due",
+            ),
+            IndexModel(
+                [("status", pymongo.ASCENDING), ("due_at", pymongo.ASCENDING), ("notified_overdue_at", pymongo.ASCENDING)],
+                name="idx_surv_status_due_notified",
             ),
         ]
 

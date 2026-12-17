@@ -39,15 +39,38 @@ class ReceiptService:
         if not message_ids:
             return
         messages = await self.msg_repo.get_by_ids(message_ids)
+        if not messages:
+            return
         now = utc_now()
-        for msg in messages:
-            if msg.sender_id == user_id:
-                continue
-            conv = await self.conv_repo.get_by_id(msg.conversation_id)
-            if conv is None or user_id not in conv.member_ids:
-                continue
-            receipt = await self.msg_repo.upsert_delivered(msg.id, user_id, when=now)
-            out = (await self.msg_service.build_message_outputs([msg], msg.sender_id, conv=conv))[0]
+        conv_by_id = {
+            c.id: c
+            for c in await self.conv_repo.get_by_ids([m.conversation_id for m in messages])
+        }
+        deliverable = [
+            (msg, conv_by_id.get(msg.conversation_id))
+            for msg in messages
+            if msg.sender_id != user_id
+        ]
+        deliverable = [
+            (msg, conv)
+            for msg, conv in deliverable
+            if conv is not None and user_id in conv.member_ids
+        ]
+        if not deliverable:
+            return
+        delivered_map = await self.msg_repo.upsert_delivered_batch(
+            [msg.id for msg, _ in deliverable], user_id, when=now
+        )
+        by_sender: dict[PydanticObjectId, list] = {}
+        for msg, _ in deliverable:
+            by_sender.setdefault(msg.sender_id, []).append(msg)
+        status_by_mid: dict[str, str] = {}
+        for sender_id, sender_msgs in by_sender.items():
+            outs = await self.msg_service.build_message_outputs(sender_msgs, sender_id)
+            for out in outs:
+                status_by_mid[out.id] = out.status
+        for msg, conv in deliverable:
+            delivered_at = delivered_map.get(msg.id, now)
             await ws_manager.broadcast_to_users(
                 [str(uid) for uid in conv.member_ids],
                 WSEventType.MESSAGE_DELIVERED,
@@ -55,8 +78,8 @@ class ReceiptService:
                     "message_id": str(msg.id),
                     "conversation_id": str(conv.id),
                     "user_id": str(user_id),
-                    "delivered_at": (receipt.delivered_at or now).isoformat(),
-                    "status": out.status,
+                    "delivered_at": delivered_at.isoformat(),
+                    "status": status_by_mid.get(str(msg.id), "delivered"),
                 },
             )
 

@@ -1,5 +1,6 @@
 """Authentication, active session, and dedicated role-portal API routes."""
 
+from functools import lru_cache
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -35,10 +36,8 @@ def _set_session_cookie(response: Response, token: str, portal_role: Optional[st
     )
 
 
-@router.get("/portal-info")
-async def get_portal_info(request: Request) -> dict[str, Any]:
-    """Return active role lock (ports 8001-8005) and full role-to-port directory."""
-    port_num, portal_role = resolve_portal_port_and_role(request)
+@lru_cache(maxsize=8)
+def _portal_info_payload(port_num: Optional[int], portal_role: Optional[str]) -> dict[str, Any]:
     return {
         "portal_role": portal_role,
         "portal_label": PORTAL_LABELS.get(portal_role, "Shared Portal (All Roles)") if portal_role else "Shared Portal (All Roles)",
@@ -47,6 +46,14 @@ async def get_portal_info(request: Request) -> dict[str, Any]:
         "role_ports": PORT_BY_ROLE,
         "portal_labels": PORTAL_LABELS,
     }
+
+
+@router.get("/portal-info")
+async def get_portal_info(request: Request, response: Response) -> dict[str, Any]:
+    """Return active role lock (ports 8001-8005) and full role-to-port directory."""
+    port_num, portal_role = resolve_portal_port_and_role(request)
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return _portal_info_payload(port_num, portal_role)
 
 
 @router.post(
