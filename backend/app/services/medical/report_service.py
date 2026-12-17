@@ -801,9 +801,12 @@ class ReportService:
             rep.auto_actions = [*auto_actions, *order_actions, *safety_actions]
             await rep.save()
 
-        if localization is not None or auto_filled:
+        if not hold_for_clinician_review and (localization is not None or auto_filled):
             if localization is not None:
                 circle.cancer_localization = localization
+            circle.updated_at = now
+            await circle.save()
+        elif auto_filled:
             circle.updated_at = now
             await circle.save()
         out = self.to_out(rep)
@@ -916,6 +919,10 @@ class ReportService:
             rep.hold_for_clinician_review = False
             rep.released_to_patient_at = rep.reviewed_at
             rep.released_by_name = current_user.display_name
+            if getattr(rep, "cancer_localization", None) is not None:
+                circle.cancer_localization = rep.cancer_localization
+                circle.updated_at = rep.reviewed_at
+                await circle.save()
         await rep.save()
         out = self.to_out(rep)
         recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]

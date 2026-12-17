@@ -109,7 +109,7 @@ NEGATED_LINE_PREFIXES = ("no ", "without ", "negative for ", "absence of ", "unr
 def _extract_lesion_summary(text: str, diagnosis_hint: Optional[str] = None) -> Optional[str]:
     """Extract a concise clinical measurement or lesion summary sentence."""
     if text:
-        lines = [re.sub(r"^[\-\*\u2022\d\.\)\s]+", "", ln).strip() for ln in re.split(r"[\r\n]+", text)]
+        lines = [re.sub(r"^(?:[\-\*\u2022]+\s*|\d{1,2}[\.\)]\s+)", "", ln).strip() for ln in re.split(r"[\r\n]+", text)]
         # Also split long single-line paragraphs into sentences
         candidates: list[str] = []
         for ln in lines:

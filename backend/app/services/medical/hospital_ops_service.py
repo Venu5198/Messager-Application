@@ -216,7 +216,8 @@ class HospitalOpsService:
             from backend.app.services.message_service import MessageService
 
             drug_summary = ", ".join(f"{i.drug_name} {i.strength} ({i.frequency_code})".strip() for i in items[:4])
-            msg = f"[e-Prescription {rx_number}] Dr. {clinician.display_name}: {drug_summary}"
+            doc_lbl = clinician.display_name if clinician.display_name.lower().startswith("dr.") else f"Dr. {clinician.display_name}"
+            msg = f"[e-Prescription {rx_number}] {doc_lbl}: {drug_summary}"
             await MessageService().send_message(
                 str(circle.clinical_conversation_id),
                 clinician,
@@ -365,7 +366,7 @@ class HospitalOpsService:
   <div class="no-print" style="margin-bottom:12px;"><button onclick="window.print()">Print / Save PDF</button></div>
   <div class="hdr">
     <div><div class="brand">OncoCircle AI Hospital Portal · e-Prescription</div><div class="meta">Rx No: <strong>{e(rx.rx_number)}</strong> · Issued: {e(rx.issued_at.strftime('%Y-%m-%d %H:%M UTC'))}</div></div>
-    <div style="text-align:right;font-size:13px;"><strong>Dr. {e(rx.doctor_name)}</strong><br/>{e(rx.doctor_specialty or 'Oncology')}<br/>Reg: {e(rx.doctor_reg_no or 'N/A')}</div>
+    <div style="text-align:right;font-size:13px;"><strong>{e(rx.doctor_name if rx.doctor_name.lower().startswith('dr.') else f'Dr. {rx.doctor_name}')}</strong><br/>{e(rx.doctor_specialty or 'Oncology')}<br/>Reg: {e(rx.doctor_reg_no or 'N/A')}</div>
   </div>
   <div class="grid">
     <div><strong>Patient:</strong> {e(patient.display_name if patient else 'Patient')}<br/><strong>Diagnosis:</strong> {e(rx.diagnosis_snapshot or '-')}</div>
@@ -467,7 +468,7 @@ class HospitalOpsService:
                 appointment_id=str(a.id),
                 care_circle_id=str(a.care_circle_id),
                 patient_id=str(a.patient_id),
-                patient_name=umap.get(a.patient_id, "Patient"),
+                patient_name=umap[a.patient_id],
                 title=a.title,
                 appointment_type=a.appointment_type,
                 scheduled_at=ensure_utc(a.scheduled_at) or utc_now(),
@@ -480,6 +481,7 @@ class HospitalOpsService:
                 estimated_wait_min=getattr(a, "estimated_wait_min", None),
             )
             for a in appts
+            if a.patient_id in umap
         ]
 
     async def book_lab_sample(
@@ -928,11 +930,12 @@ class HospitalOpsService:
 
         rxs = await EPrescription.find(EPrescription.care_circle_id == circle.id).to_list()
         for rx in rxs:
+            doc_lbl = rx.doctor_name if rx.doctor_name.lower().startswith("dr.") else f"Dr. {rx.doctor_name}"
             events.append(
                 TreatmentTimelineEventOut(
                     event_id=f"rx-{rx.id}",
                     event_type="prescription",
-                    title=f"e-Prescription {rx.rx_number} (Dr. {rx.doctor_name})",
+                    title=f"e-Prescription {rx.rx_number} ({doc_lbl})",
                     subtitle=", ".join(i.drug_name for i in rx.items[:3]),
                     status=rx.refill_status if rx.refill_status != "none" else rx.status,
                     occurred_at=ensure_utc(rx.issued_at) or utc_now(),

@@ -231,19 +231,22 @@ class ClinicianService:
         plt_val: Optional[float] = None
 
         if reports_desc:
+            seen_labs: set[str] = set()
+            for rep in reports_desc:
+                for b in rep.biomarkers:
+                    if b.name == "ANC" and anc_val is None:
+                        anc_val = b.value
+                        if b.value < 1.5:
+                            hold_flags.append(f"Low ANC {b.value} x10^9/L (< 1.5 threshold)")
+                    elif b.name == "Platelets" and plt_val is None:
+                        plt_val = b.value
+                        if b.value < 75.0:
+                            hold_flags.append(f"Low Platelets {b.value} x10^9/L (< 75 threshold)")
+                    elif b.name not in ("ANC", "Platelets") and b.name not in seen_labs and b.flag in ("critical", "high", "low"):
+                        seen_labs.add(b.name)
+                        prefix = "Renal Check: " if b.name == "Creatinine" else ""
+                        reasons.append(f"{prefix}{b.name}: {b.value} {b.unit} ({b.flag})")
             latest_rep = reports_desc[0]
-            for b in latest_rep.biomarkers:
-                if b.name == "ANC":
-                    anc_val = b.value
-                    if b.value < 1.5:
-                        hold_flags.append(f"Low ANC {b.value} x10^9/L (< 1.5 threshold)")
-                elif b.name == "Platelets":
-                    plt_val = b.value
-                    if b.value < 75.0:
-                        hold_flags.append(f"Low Platelets {b.value} x10^9/L (< 75 threshold)")
-                elif b.flag in ("critical", "high", "low"):
-                    prefix = "Renal Check: " if b.name == "Creatinine" else ""
-                    reasons.append(f"{prefix}{b.name}: {b.value} {b.unit} ({b.flag})")
             from backend.app.services.medical.report_service import ReportService
 
             rep_text = getattr(latest_rep, "extracted_text", None) or getattr(latest_rep, "extracted_text_preview", "") or ""

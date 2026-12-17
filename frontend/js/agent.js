@@ -296,6 +296,10 @@ window.LanApp = window.LanApp || {};
           try {
             await ns.api.post(`/api/agent/executions/${ex.id}/approve`, {});
             pendingApprovals = pendingApprovals.filter((p) => p.id !== ex.id);
+            const confirmMsg = `Approved and completed: ${previewText}`;
+            if (activeSession && Array.isArray(activeSession.turns)) {
+              activeSession.turns.push({ role: "assistant", content: confirmMsg });
+            }
             ns.notify.toast("Action approved and executed", "success");
             if (ns.medical?.refreshHud) ns.medical.refreshHud();
             renderTurns();

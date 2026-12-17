@@ -62,6 +62,9 @@
     if (low.includes("invalid username") || low.includes("incorrect") || low.includes("credentials")) {
       return "Incorrect username or password — check Caps Lock, or switch to the Hospital Claim tab if onboarding with a Claim PIN.";
     }
+    if (low.includes("already activated") || low.includes("use normal sign in")) {
+      return raw;
+    }
     if (low.includes("claim")) {
       return "Check your username & 8-character Claim Code (no spaces), or ask Hospital Intake for a new Claim PIN.";
     }

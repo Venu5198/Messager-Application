@@ -492,7 +492,7 @@ window.LanApp = window.LanApp || {};
                       <label>Weight (kg)<input id="cc-wt" class="input" type="number" step="0.1" min="15" max="350" required value="${esc(bio.weight_kg || "")}" placeholder="kg" /></label>
                       <label>Height (cm)<input id="cc-ht" class="input" type="number" step="0.1" min="50" max="260" required value="${esc(bio.height_cm || "")}" placeholder="cm" /></label>
                       <label>Age (yrs)<input id="cc-age" class="input" type="number" min="1" max="125" required value="${esc(bio.age_years || "")}" placeholder="yrs" /></label>
-                      <label>SCr (mg/dL)<input id="cc-scr" class="input" type="number" step="0.01" min="0.1" max="25" required value="${esc(bio.creatinine_mg_dl || "0.9")}" placeholder="mg/dL" /></label>
+                      <label>SCr (mg/dL)<input id="cc-scr" class="input" type="number" step="0.01" min="0.1" max="25" required value="${esc(bio.creatinine_mg_dl != null ? Number(bio.creatinine_mg_dl).toFixed(2) : "0.90")}" placeholder="mg/dL" /></label>
                     </div>
                     <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;">
                       <label style="display:flex;flex-direction:column;gap:3px;font-size:0.71rem;font-weight:700;color:var(--text-muted);">

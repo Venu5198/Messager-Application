@@ -437,7 +437,7 @@ class AIOrchestrator:
 
         wants_hydration = bool(re.search(r"\b(log|add|record)\b.{0,24}\b(\d{2,4})\s*ml\b", lower))
         wants_comfort = any(k in lower for k in ("comfort tip", "radiation throat", "throat irritation", "mouth sore", "soothing"))
-        wants_status = "status update" in lower or "status banner" in lower or "status that " in lower
+        wants_status = any(k in lower for k in ("status update", "status banner", "status that ", "update status", "status to "))
         if wants_hydration or wants_comfort or wants_status:
             sections: list[str] = []
             if wants_comfort:

@@ -138,7 +138,7 @@ window.LanApp = window.LanApp || {};
         <div class="med-row" style="gap:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;flex-wrap:wrap;">
             <div>
-              <strong>${esc(rx.rx_number)}</strong> · Dr. ${esc(rx.doctor_name)}
+              <strong>${esc(rx.rx_number)}</strong> · ${esc(/^dr\.?\s/i.test(rx.doctor_name || "") ? rx.doctor_name : `Dr. ${rx.doctor_name || "Oncologist"}`)}
               ${rx.doctor_reg_no ? `<span class="role-pill">${esc(rx.doctor_reg_no)}</span>` : ""}
             </div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -334,10 +334,10 @@ window.LanApp = window.LanApp || {};
                     <div style="font-size:0.78rem;">Requested: <strong>${esc(fmt(pa.requested_amount))}</strong> · Approved: <strong>${esc(fmt(pa.approved_amount))}</strong></div>
                     ${pa.remarks ? `<div style="font-size:0.74rem;color:var(--text-muted);">${esc(pa.remarks)}</div>` : ""}
                     ${
-                      role === "hospital_admin"
+                      role === "hospital_admin" && pa.status !== "approved" && pa.status !== "disbursed"
                         ? `<div style="display:flex;gap:5px;flex-wrap:wrap;">
                              <button type="button" class="btn btn-primary ops-pa-status-btn" data-id="${esc(pa.id)}" data-req="${pa.requested_amount}" data-st="approved" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Approve Cashless</button>
-                             <button type="button" class="btn btn-secondary ops-pa-status-btn" data-id="${esc(pa.id)}" data-req="${pa.requested_amount}" data-st="query_raised" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Query</button>
+                             ${pa.status !== "query_raised" ? `<button type="button" class="btn btn-secondary ops-pa-status-btn" data-id="${esc(pa.id)}" data-req="${pa.requested_amount}" data-st="query_raised" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Query</button>` : ""}
                            </div>`
                         : ""
                     }
