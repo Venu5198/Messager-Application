@@ -839,19 +839,23 @@ class ClinicianService:
                 f"Subjective context: {subj}\nObjective vitals/labs: {obj}\nAssessment context: {assess}\n"
                 "Do NOT invent medications or doses."
             )
-            reply = await self.model_router.complete([{"role": "user", "content": prompt}], tools=None)
-            if reply.content and not reply.content.startswith("LLM request failed"):
-                lines = {k: "" for k in ("S", "O", "A", "P")}
-                for ln in reply.content.splitlines():
-                    s_ln = ln.strip()
-                    for prefix in ("S", "O", "A", "P"):
-                        if s_ln.upper().startswith(f"{prefix}:"):
-                            lines[prefix] = s_ln[2:].strip()
-                if any(lines.values()):
-                    subj = lines["S"] or subj
-                    obj = lines["O"] or obj
-                    assess = lines["A"] or assess
-                    plan = lines["P"] or plan
+            try:
+                reply = await self.model_router.complete([{"role": "user", "content": prompt}], tools=None)
+                if reply.content and not reply.content.startswith("LLM request failed"):
+                    lines = {k: "" for k in ("S", "O", "A", "P")}
+                    for ln in reply.content.splitlines():
+                        s_ln = ln.strip()
+                        for prefix in ("S", "O", "A", "P"):
+                            if s_ln.upper().startswith(f"{prefix}:"):
+                                lines[prefix] = s_ln[2:].strip()
+                    if any(lines.values()):
+                        subj = lines["S"] or subj
+                        obj = lines["O"] or obj
+                        assess = lines["A"] or assess
+                        plan = lines["P"] or plan
+            except Exception:
+                # Fall back to deterministic SOAP draft on provider rate limits/timeouts
+                pass
 
         return SoapDraftOut(subjective=subj, objective=obj, assessment=assess, plan=plan)
 

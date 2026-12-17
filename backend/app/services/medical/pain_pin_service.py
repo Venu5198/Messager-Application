@@ -310,12 +310,16 @@ class PainPinService:
                 f"Baseline Clinician Note: {doc_note}\n"
                 "Rules: NEVER state a definitive diagnosis. Keep 'PATIENT:' empathetic (2 sentences) and 'DOCTOR:' concise anatomical localization + differential considerations (2 sentences)."
             )
-            reply = await self.model_router.complete([{"role": "user", "content": prompt}], tools=None)
-            p_clean, d_clean = self.parse_dual_llm_reply(reply.content)
-            if p_clean:
-                pat_sum = p_clean[:1400]
-            if d_clean:
-                doc_note = f"{d_clean[:1300]} [Localization support only — not an independent diagnosis.]"
+            try:
+                reply = await self.model_router.complete([{"role": "user", "content": prompt}], tools=None)
+                p_clean, d_clean = self.parse_dual_llm_reply(reply.content)
+                if p_clean:
+                    pat_sum = p_clean[:1400]
+                if d_clean:
+                    doc_note = f"{d_clean[:1300]} [Localization support only — not an independent diagnosis.]"
+            except Exception:
+                # Fall back to deterministic dual clinical/patient notes on rate limit or timeout
+                pass
 
         clean_coords = {
             "x": round(float(payload.coordinates.get("x", 0.0)), 4),

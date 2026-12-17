@@ -302,11 +302,15 @@ class ReportService:
                 f"Extracted Biomarkers:\n{biomarker_lines or 'None automatically parsed'}\n\n"
                 f"Excerpt:\n{text[:3000]}"
             )
-            reply = await self.model_router.complete(
-                [{"role": "user", "content": prompt}], tools=None
-            )
-            if reply.content and not reply.content.startswith("LLM request failed"):
-                return reply.content.strip(), questions
+            try:
+                reply = await self.model_router.complete(
+                    [{"role": "user", "content": prompt}], tools=None
+                )
+                if reply.content and not reply.content.startswith("LLM request failed"):
+                    return reply.content.strip(), questions
+            except Exception:
+                # Fall back cleanly to deterministic radiology/biomarker translation
+                pass
 
         summary_sections: list[str] = []
         if rad_patient_notes:
