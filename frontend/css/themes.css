@@ -18,10 +18,13 @@
 [data-theme="dark"] {
   --bg-app: #f8fafc;
   --bg-surface: #ffffff;
-  --bg-surface-alt: rgba(255, 255, 255, 0.86);
-  --spotlight-glow: rgba(13, 148, 136, 0.1);
-  --glass-rim: rgba(255, 255, 255, 0.95);
-  --line: rgba(15, 23, 42, 0.1);
+  --bg-surface-alt: rgba(255, 255, 255, 0.82);
+  --glass-bg: rgba(255, 255, 255, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.88);
+  --bento-radius: 20px;
+  --spotlight-glow: rgba(13, 148, 136, 0.08);
+  --glass-rim: rgba(255, 255, 255, 0.96);
+  --line: rgba(15, 23, 42, 0.09);
   --apricot: #0d9488;
   --cream: #0f766e;
   --cream-ink: #ffffff;
