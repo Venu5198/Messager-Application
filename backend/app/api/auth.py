@@ -1,9 +1,19 @@
-"""Authentication and active session API routes."""
+"""Authentication, active session, and dedicated role-portal API routes."""
+
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, Request, Response, status
 
-from backend.app.config import get_settings
-from backend.app.dependencies import SESSION_COOKIE_NAME, get_current_token, get_current_user, rate_limit
+from backend.app.config import PORTAL_LABELS, PORT_BY_ROLE, get_settings
+from backend.app.dependencies import (
+    SESSION_COOKIE_NAME,
+    get_current_token,
+    get_current_user,
+    portal_cookie_name,
+    rate_limit,
+    resolve_portal_port_and_role,
+    resolve_portal_role,
+)
 from backend.app.models.user import User
 from backend.app.schemas.auth import AuthResponse, ClaimAccountRequest, LoginRequest, RegisterRequest, SessionInfo, UserSummary
 from backend.app.services.auth_service import AuthService
@@ -11,10 +21,11 @@ from backend.app.services.auth_service import AuthService
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-def _set_session_cookie(response: Response, token: str) -> None:
+def _set_session_cookie(response: Response, token: str, portal_role: Optional[str] = None) -> None:
     settings = get_settings()
+    cookie_key = portal_cookie_name(portal_role)
     response.set_cookie(
-        key=SESSION_COOKIE_NAME,
+        key=cookie_key,
         value=token,
         httponly=True,
         samesite="lax",
@@ -24,6 +35,20 @@ def _set_session_cookie(response: Response, token: str) -> None:
     )
 
 
+@router.get("/portal-info")
+async def get_portal_info(request: Request) -> dict[str, Any]:
+    """Return active role lock (ports 8001-8005) and full role-to-port directory."""
+    port_num, portal_role = resolve_portal_port_and_role(request)
+    return {
+        "portal_role": portal_role,
+        "portal_label": PORTAL_LABELS.get(portal_role, "Shared Portal (All Roles)") if portal_role else "Shared Portal (All Roles)",
+        "portal_port": port_num,
+        "is_locked": bool(portal_role),
+        "role_ports": PORT_BY_ROLE,
+        "portal_labels": PORTAL_LABELS,
+    }
+
+
 @router.post(
     "/register",
     response_model=AuthResponse,
@@ -31,10 +56,11 @@ def _set_session_cookie(response: Response, token: str) -> None:
     dependencies=[Depends(rate_limit("auth_register", max_requests=20, window_seconds=60))],
 )
 async def register(payload: RegisterRequest, request: Request, response: Response) -> AuthResponse:
+    portal_role = resolve_portal_role(request)
     service = AuthService()
     device_info = request.headers.get("user-agent")
-    auth_res = await service.register(payload, device_info=device_info)
-    _set_session_cookie(response, auth_res.access_token)
+    auth_res = await service.register(payload, device_info=device_info, required_role=portal_role)
+    _set_session_cookie(response, auth_res.access_token, portal_role=portal_role)
     return auth_res
 
 
@@ -44,10 +70,11 @@ async def register(payload: RegisterRequest, request: Request, response: Respons
     dependencies=[Depends(rate_limit("auth_login", max_requests=30, window_seconds=60))],
 )
 async def login(payload: LoginRequest, request: Request, response: Response) -> AuthResponse:
+    portal_role = resolve_portal_role(request)
     service = AuthService()
     device_info = request.headers.get("user-agent")
-    auth_res = await service.login(payload, device_info=device_info)
-    _set_session_cookie(response, auth_res.access_token)
+    auth_res = await service.login(payload, device_info=device_info, required_role=portal_role)
+    _set_session_cookie(response, auth_res.access_token, portal_role=portal_role)
     return auth_res
 
 
@@ -57,22 +84,27 @@ async def login(payload: LoginRequest, request: Request, response: Response) -> 
     dependencies=[Depends(rate_limit("auth_claim", max_requests=20, window_seconds=60))],
 )
 async def claim_account(payload: ClaimAccountRequest, request: Request, response: Response) -> AuthResponse:
+    portal_role = resolve_portal_role(request)
     service = AuthService()
     device_info = request.headers.get("user-agent")
-    auth_res = await service.claim_patient_account(payload, device_info=device_info)
-    _set_session_cookie(response, auth_res.access_token)
+    auth_res = await service.claim_patient_account(payload, device_info=device_info, required_role=portal_role)
+    _set_session_cookie(response, auth_res.access_token, portal_role=portal_role)
     return auth_res
 
 
 @router.post("/logout")
 async def logout(
+    request: Request,
     response: Response,
     token: str = Depends(get_current_token),
     _user: User = Depends(get_current_user),
 ) -> dict[str, str]:
+    portal_role = resolve_portal_role(request)
     service = AuthService()
     await service.logout(token)
-    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    response.delete_cookie(key=portal_cookie_name(portal_role), path="/")
+    if portal_role is None:
+        response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
     return {"status": "logged_out"}
 
 

@@ -25,13 +25,13 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 
 ## Who It Is Designed For
 
-| Role | Access Scope | Key Capabilities |
-| :--- | :--- | :--- |
-| **Hospital Admin** (`hospital_admin`) | **Hospital Intake Desk** (admin-only portal) | Onboards patients, issues 8-char one-time claim codes, links clinicians/caregivers/family, batch-uploads CT/MRI/Pathology/CBC files triggering automatic **3D cancerous organ localization**, and audits PHI intake logs. |
-| **Patient** (`patient`) | Full personal Care Circle + consent toggles | Daily check-ins, hydration & meds tracking, 3D multi-organ X-Ray & symptom pinning, lab vault (with multi-report AI comparison stacking) & ER card, Care Rooms + **Peer Buddy**, OncoGuide AI, and granular PHI consent switches. |
-| **Primary Caregiver** (`caregiver`) | Authorized Care Rooms + consent-gated clinical tabs | **Caregiver Proxy Posting** (`Post on behalf of patient` when resting), Status Broadcast updates, live SOS alerts, delegated tracking & appointment prep. |
-| **Family & Friends** (`family`) | Isolated to **Family Support** & **Family Room** only | Emotional support, `❤️` care reactions, claiming practical **Help Requests** (rides, meals, groceries) — zero access to sensitive Clinical Room chats, 3D pins, or Vault labs. |
-| **Clinician / Oncologist** (`clinician`) | **Clinician Desk** + Clinical Rooms + authorized Vault | **Urgency Roster (`RED / AMBER / Labs`)**, **Pre-Chemo Clearance** (`Sign Off` / Hold-to-Defer), 3D Doctor View (CTCAE pins + organ isolation + cycle scrub), Quick Report Sign-Off, Private **SOAP Notes** (+ AI Draft), BSA/CrCl calculators, and Clinical Orders. |
+| Role | Dedicated Port | Access Scope | Key Capabilities |
+| :--- | :--- | :--- | :--- |
+| **Hospital Admin** (`hospital_admin`) | **`:8005`** | **Hospital Intake Desk** (admin-only portal) | Onboards patients, issues 8-char one-time claim codes, links clinicians/caregivers/family, batch-uploads CT/MRI/Pathology/CBC files triggering automatic **3D cancerous organ localization**, and audits PHI intake logs. |
+| **Patient** (`patient`) | **`:8001`** | Full personal Care Circle + consent toggles | Daily check-ins, hydration & meds tracking, 3D multi-organ X-Ray & symptom pinning, lab vault (with multi-report AI comparison stacking) & ER card, Care Rooms + **Peer Buddy**, OncoGuide AI, and granular PHI consent switches. |
+| **Primary Caregiver** (`caregiver`) | **`:8002`** | Authorized Care Rooms + consent-gated clinical tabs | **Caregiver Proxy Posting** (`Post on behalf of patient` when resting), Status Broadcast updates, live SOS alerts, delegated tracking & appointment prep. |
+| **Family & Friends** (`family`) | **`:8003`** | Isolated to **Family Support** & **Family Room** only | Emotional support, `❤️` care reactions, claiming practical **Help Requests** (rides, meals, groceries) — zero access to sensitive Clinical Room chats, 3D pins, or Vault labs. |
+| **Clinician / Oncologist** (`clinician`) | **`:8004`** | **Clinician Desk** + Clinical Rooms + authorized Vault | **Urgency Roster (`RED / AMBER / Labs`)**, **Pre-Chemo Clearance** (`Sign Off` / Hold-to-Defer), 3D Doctor View (CTCAE pins + organ isolation + cycle scrub), Quick Report Sign-Off, Private **SOAP Notes** (+ AI Draft), BSA/CrCl calculators, and Clinical Orders. |
 
 ---
 
@@ -286,18 +286,23 @@ chmod +x scripts/run_linux.sh
 ./scripts/run_linux.sh
 ```
 
-**Access URLs:**
-- **Host Desktop:** `http://localhost:8000` (or `https://localhost:8443`)
-- **Mobile / Other LAN Devices:** `https://<HOST_LAN_IP>:8443` *(HTTPS recommended on phones for WebRTC calling & Voice Dictation)* or `http://<HOST_LAN_IP>:8000`
+**Access URLs (Shared + Dedicated Role-Locked Ports):**
+- **Dedicated Role Portals (Run all 5 simultaneously in normal Chrome tabs — isolated `lan_session_<role>` cookies, strict `403` role lock + shared live WebSockets & MongoDB):**
+  - `http://localhost:8001` — **Patient Portal** (`patient`)
+  - `http://localhost:8002` — **Caregiver Portal** (`caregiver`)
+  - `http://localhost:8003` — **Family Support Portal** (`family`)
+  - `http://localhost:8004` — **Clinician Portal** (`clinician`)
+  - `http://localhost:8005` — **Hospital Admin Portal** (`hospital_admin`)
+- **Shared All-Roles Portal:** `http://localhost:8000` (HTTP) or `https://<HOST_LAN_IP>:8443` *(HTTPS recommended on phones for WebRTC calling & Voice Dictation)*
 - **Optional Public HTTPS Tunnel:** `cloudflared tunnel --url http://localhost:8000`
 
-*(Find your LAN IP via `ipconfig` or `.\.venv\Scripts\python.exe scripts\get_lan_ip.py` on Windows, `hostname -I` on Linux/macOS.)*
+*(Find your LAN IP & all role URLs via `ipconfig` or `.\.venv\Scripts\python.exe scripts\get_lan_ip.py` on Windows, `hostname -I` on Linux/macOS.)*
 
 ---
 
 ## Automated Tests & CI/CD Pipeline
 
-Run all **43** automated tests across authentication, messaging, attachments/waveforms, WebSockets, OncoGuide AI, Hospital Admin intake, Unified 3D Atlas localization, clinician workspace, 3D pain pins, appointments, and Cancer-Care workflows:
+Run all **47** automated tests across authentication, role-dedicated ports, messaging, attachments/waveforms, WebSockets, OncoGuide AI, Hospital Admin intake, Unified 3D Atlas localization, clinician workspace, 3D pain pins, appointments, and Cancer-Care workflows:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v

@@ -3,16 +3,31 @@
   const { api } = window.LanApp;
   api.applyTheme("light");
 
-  // Redirect if already signed in
+  let portalInfo = null;
+  const portalPromise = api
+    .get("/api/auth/portal-info", { skipAuthRedirect: true })
+    .then((info) => {
+      portalInfo = info;
+      return info;
+    })
+    .catch(() => null);
+
+  // Redirect if already signed in (and matches this portal's role when locked)
   if (api.getToken()) {
-    api
-      .get("/api/auth/me", { skipAuthRedirect: true })
-      .then(() => {
-        window.location.href = "/";
-      })
-      .catch(() => {
+    Promise.all([
+      portalPromise,
+      api.get("/api/auth/me", { skipAuthRedirect: true }).catch(() => null),
+    ]).then(([portal, me]) => {
+      if (!me) {
         api.setToken(null);
-      });
+        return;
+      }
+      if (portal?.is_locked && portal.portal_role && me.role !== portal.portal_role) {
+        api.setToken(null);
+        return;
+      }
+      window.location.href = "/";
+    });
   }
 
   const tabs = document.querySelectorAll(".auth-tab");
@@ -56,13 +71,27 @@
     return raw;
   }
 
-  function showError(msg) {
+  function showError(msg, requiredPort = null) {
     if (!msg) {
       errorBanner.classList.add("hidden");
       errorBanner.textContent = "";
       return;
     }
     errorBanner.textContent = formatAuthError(msg);
+    if (requiredPort) {
+      const jumpBtn = document.createElement("button");
+      jumpBtn.type = "button";
+      jumpBtn.textContent = `Open Port ${requiredPort} →`;
+      jumpBtn.style.cssText =
+        "margin-left:8px;padding:3px 9px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font-size:0.76rem;font-weight:700;cursor:pointer;vertical-align:middle;";
+      jumpBtn.addEventListener("click", () => {
+        const u = new URL(window.location.href);
+        u.port = String(requiredPort);
+        u.pathname = "/login";
+        window.location.href = u.toString();
+      });
+      errorBanner.appendChild(jumpBtn);
+    }
     errorBanner.classList.remove("hidden");
   }
 
@@ -120,7 +149,7 @@
       api.setToken(res.access_token);
       window.location.href = "/";
     } catch (err) {
-      showError(err.message);
+      showError(err.message, err.requiredPort);
     } finally {
       btn.disabled = false;
       setBtnLabel(btn, "Sign In");
@@ -131,14 +160,87 @@
   const roleInput = document.getElementById("reg-role");
   const specWrap = document.getElementById("reg-specialty-wrap");
   const patientWrap = document.getElementById("reg-patient-wrap");
+  function selectRegistrationRole(role) {
+    roleBtns.forEach((x) => x.classList.toggle("active", x.dataset.role === role));
+    if (roleInput) roleInput.value = role;
+    if (specWrap) specWrap.classList.toggle("hidden", role === "patient");
+    if (patientWrap) patientWrap.classList.toggle("hidden", role !== "patient");
+  }
   roleBtns.forEach((b) => {
     b.addEventListener("click", () => {
-      roleBtns.forEach((x) => x.classList.toggle("active", x === b));
-      if (roleInput) roleInput.value = b.dataset.role;
-      if (specWrap) specWrap.classList.toggle("hidden", b.dataset.role === "patient");
-      if (patientWrap) patientWrap.classList.toggle("hidden", b.dataset.role !== "patient");
+      if (b.disabled) return;
+      selectRegistrationRole(b.dataset.role);
     });
   });
+
+  function renderPortalUI(portal) {
+    if (!portal) return;
+    const strip = document.getElementById("portal-switch-strip");
+    if (strip && portal.role_ports) {
+      const shortNames = {
+        patient: "Patient",
+        caregiver: "Caregiver",
+        family: "Family",
+        clinician: "Clinician",
+        hospital_admin: "Admin",
+      };
+      const labelEl = document.createElement("span");
+      labelEl.textContent = "Role Portals:";
+      labelEl.style.fontWeight = "600";
+      strip.replaceChildren(labelEl);
+      const entries = [
+        ...Object.entries(portal.role_ports).map(([r, p]) => [shortNames[r] || r, p, portal.portal_role === r]),
+        ["Shared", 8000, !portal.is_locked],
+      ];
+      entries.forEach(([label, port, isCurrent]) => {
+        const a = document.createElement("a");
+        const u = new URL(window.location.href);
+        u.port = String(port);
+        u.pathname = "/login";
+        a.href = u.toString();
+        a.textContent = `${port} ${label}`;
+        a.style.cssText = isCurrent
+          ? "padding:2px 7px;border-radius:999px;background:rgba(13,148,136,0.14);color:#0f766e;font-weight:700;text-decoration:none;border:1px solid rgba(13,148,136,0.35);"
+          : "padding:2px 7px;border-radius:999px;background:var(--bg-surface);color:var(--text-muted);text-decoration:none;border:1px solid var(--border);";
+        strip.appendChild(a);
+      });
+    }
+
+    if (portal.is_locked && portal.portal_role) {
+      const banner = document.getElementById("portal-banner");
+      if (banner) {
+        banner.innerHTML = "";
+        const left = document.createElement("span");
+        left.textContent = `${portal.portal_label} · Port ${portal.portal_port}`;
+        const right = document.createElement("span");
+        right.textContent = "Role-locked";
+        right.style.cssText = "font-size:0.72rem;opacity:0.8;font-weight:500;";
+        banner.append(left, right);
+        banner.classList.remove("hidden");
+        banner.style.display = "flex";
+      }
+      document.title = `${portal.portal_label} — OncoCircle AI`;
+      const subtitle = document.querySelector(".auth-subtitle");
+      if (subtitle) {
+        subtitle.textContent = `Sign in or create a ${portal.portal_label} account on Port ${portal.portal_port}`;
+      }
+      selectRegistrationRole(portal.portal_role);
+      roleBtns.forEach((b) => {
+        const match = b.dataset.role === portal.portal_role;
+        b.disabled = !match;
+        b.style.opacity = match ? "1" : "0.4";
+        b.style.cursor = match ? "pointer" : "not-allowed";
+      });
+      const claimTab = document.querySelector('.auth-tab[data-tab="claim"]');
+      if (claimTab && portal.portal_role !== "patient") {
+        claimTab.classList.add("hidden");
+        if (claimTab.classList.contains("active")) {
+          setActiveTab("login");
+        }
+      }
+    }
+  }
+  portalPromise.then(renderPortalUI);
 
   registerForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -184,7 +286,7 @@
       }
       window.location.href = "/";
     } catch (err) {
-      showError(err.message);
+      showError(err.message, err.requiredPort);
     } finally {
       btn.disabled = false;
       setBtnLabel(btn, "Create Account");
@@ -210,7 +312,7 @@
       api.setToken(res.access_token);
       window.location.href = "/";
     } catch (err) {
-      showError(err.message);
+      showError(err.message, err.requiredPort);
     } finally {
       btn.disabled = false;
       setBtnLabel(btn, "Activate Care Circle");

@@ -162,6 +162,7 @@ window.LanApp = window.LanApp || {};
         `Request failed (${res.status})`;
       const err = new Error(Array.isArray(detail) ? detail.map((d) => d.msg || d).join(", ") : detail);
       err.status = res.status;
+      err.requiredPort = res.headers.get("X-Required-Port");
       throw err;
     }
     return data;

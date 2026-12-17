@@ -40,7 +40,7 @@ Every entry below is verified directly against [requirements.txt](requirements.t
 | Layer | Technology | Exact Role in OncoCircle AI |
 | :--- | :--- | :--- |
 | **API Framework** | **Python 3.12+ / FastAPI** | `fastapi>=0.115.0`, `pydantic>=2.9.0`, `pydantic-settings>=2.6.0` — Modular monolith across **18 API routers** (**119 OpenAPI endpoints** + `/api/health` + `/ws`) |
-| **ASGI Server** | **Uvicorn (standard)** | `uvicorn[standard]>=0.32.0` — Single-worker async HTTP + WebSocket server (`0.0.0.0:8000`) |
+| **ASGI Server** | **Uvicorn (standard)** | `uvicorn[standard]>=0.32.0` — Multi-port async HTTP + WebSocket runtime (`backend.app.portal_runner`: shared `:8000` + role-locked `:8001–:8005` in one shared event loop) |
 | **Database & ODM** | **MongoDB 7 + Beanie + PyMongo Async** | `mongo:7`, `beanie>=2.0.0`, `pymongo>=4.10.0` (`AsyncMongoClient`, zero SQLite/Motor) across **32 collections** |
 | **Auth & Sessions** | **Argon2id + Revocable Tokens** | `argon2-cffi>=23.1.0` password hashes + hashed tokens in `user_sessions` (`ACCESS_TOKEN_EXPIRE_MINUTES=1440`) |
 | **Real-Time & Calls** | **FastAPI WebSockets + WebRTC** | `websockets>=13.1` on `/ws` for instant messages, presence, typing, receipts, SOS banners, 3D updates, and P2P audio/video signaling |
@@ -48,8 +48,8 @@ Every entry below is verified directly against [requirements.txt](requirements.t
 | **Document Parsing** | **pypdf + aiofiles + stdlib** | `pypdf>=5.0.0`, `aiofiles>=24.1.0`, deterministic biomarker & anatomy localization rules, optional `PIL`/`pytesseract` image OCR, WAV waveform bar extraction |
 | **Frontend Stack** | **HTML5 + CSS3 + Vanilla JS** | Zero-build responsive multi-page UI (`/welcome`, `/login`, `/`), unified clinical light theme, **A+ Easy-Read**, **Big Tap** neuropathy mode, Web Speech dictation & read-aloud |
 | **AI Provider Router** | **ModelRouter** | Supports offline **deterministic** rules, local **Ollama** (`http://127.0.0.1:11434`), or **xAI Grok** (`https://api.x.ai/v1`) via `httpx>=0.27.2` |
-| **LAN HTTPS Proxy** | **Nginx Alpine (`https-proxy`)** | TLS 1.2/1.3 reverse proxy on `:8443` forwarding REST + WSS (`/ws`) to `backend:8000` (required on mobile browsers for mic & camera) |
-| **CI/CD & Testing** | **Pytest + GitHub Actions** | `pytest>=8.3.0`, `pytest-asyncio>=0.24.0`, `node --check`, `python -m compileall`, Docker smoke checks (**43 automated tests** across **12 test files**) |
+| **LAN HTTPS Proxy** | **Nginx Alpine (`https-proxy`)** | TLS 1.2/1.3 reverse proxy on `:8443` + role-locked HTTP virtual hosts on `:8001–:8005` forwarding REST & WS/WSS to `backend:8000` |
+| **CI/CD & Testing** | **Pytest + GitHub Actions** | `pytest>=8.3.0`, `pytest-asyncio>=0.24.0`, `node --check`, `python -m compileall`, Docker smoke checks (**47 automated tests** across **13 test files**) |
 
 ---
 
@@ -218,15 +218,15 @@ sequenceDiagram
 
 ## 5. Five Role-Based Portals & Access Isolation
 
-OncoCircle AI strictly isolates UI controls and backend endpoints across **5 roles**. Unnecessary global messenger chrome is pruned per role so each user sees only what belongs to their job.
+OncoCircle AI strictly isolates UI controls, session cookies (`lan_session_<role>`), and backend/WebSocket access across **5 dedicated role ports (`8001–8005`)** while keeping shared `:8000` (HTTP) and `:8443` (HTTPS). Unnecessary global messenger chrome is pruned per role so each user sees only what belongs to their job.
 
-| Role | Navigation Tabs | Allowed Actions & Exclusive Scope | Strictly Hidden / Blocked |
-| :--- | :--- | :--- | :--- |
-| **`hospital_admin`** | `Hospital Intake Desk` | Onboard patients, reissue 8-char claim codes, edit diagnosis/regimen/starter meds, link/unlink clinicians/caregivers/family, batch-upload medical reports, view Hospital PHI Audit Trail. | Patient check-ins, SOS button, Big Tap, Search, Care Rooms chat, OncoGuide AI, reading Drop-Box private reports if enabled. |
-| **`clinician`** | `Clinician Desk`, `Care Rooms`, `Vault & ER`, `OncoGuide AI` (`Clinical AI`) | Urgency Roster (`RED / AMBER / Labs`), Pre-Chemo Clearance (`Sign Off` / Hold-to-Defer), CTCAE v5 sparklines, 3D Doctor View + cycle scrub, private SOAP notes (+ AI Draft), Clinical Orders, BSA/CrCl calculators, Quick Report Review, Clinical Room chat & `🔍 Search`. | `Today & Activity`, `Big Tap`, `A+`, `SOS`, patient hydration quick-log bar, Family Help Board, Care Status Note / wallpaper picker. |
-| **`patient`** | `Today & Activity`, `Care Rooms`, `Vault & ER`, `OncoGuide AI` | Full personal HUD, 1-Min Check-In (`Full Form` / `Guided Steps`), hydration & medication logs, 3D Symptom Pinning, **Peer Buddy** matching, ER Card, 28-Day Visit Summary, multi-report Vault stacking, granular PHI Consent & Hospital Drop-Box privacy toggles, **`A+`**, **`Big Tap`**, **`SOS`**. | Hospital Intake Desk, Clinician Roster, Private Clinician SOAP Notes. |
-| **`caregiver`** | `Today & Activity`, `Care Rooms`, `Vault & ER`, `OncoGuide AI` | Caregiver Proxy Posting (`Post on behalf of patient`), Status Broadcast Banner updates, live SOS banners, appointment & medication tracking, consent-gated clinical tabs (`reports`, `symptoms`, `meds`), **`A+`**, **`Big Tap`**, **`SOS`**. | Unconsented patient data, Clinician Private SOAP Notes, Hospital Intake Desk. |
-| **`family`** | `Family Support`, `Family Room` | View patient's public Status Banner, coordinate rides/meals/groceries on **Family Help Request Board** (`Post Support Item` / `Claim Task`), warm messaging & `❤️` reactions in **Family & Friends Room**, **`A+`**, **`🔍 Search`**. | `Clinical Room`, `Vault & ER`, `OncoGuide AI`, `SOS`, `Big Tap`, symptoms, 3D pins, lab reports. |
+| Role | Dedicated Port | Navigation Tabs | Allowed Actions & Exclusive Scope | Strictly Hidden / Blocked |
+| :--- | :--- | :--- | :--- | :--- |
+| **`hospital_admin`** | **`:8005`** | `Hospital Intake Desk` | Onboard patients, reissue 8-char claim codes, edit diagnosis/regimen/starter meds, link/unlink clinicians/caregivers/family, batch-upload medical reports, view Hospital PHI Audit Trail. | Patient check-ins, SOS button, Big Tap, Search, Care Rooms chat, OncoGuide AI, reading Drop-Box private reports if enabled. |
+| **`clinician`** | **`:8004`** | `Clinician Desk`, `Care Rooms`, `Vault & ER`, `OncoGuide AI` (`Clinical AI`) | Urgency Roster (`RED / AMBER / Labs`), Pre-Chemo Clearance (`Sign Off` / Hold-to-Defer), CTCAE v5 sparklines, 3D Doctor View + cycle scrub, private SOAP notes (+ AI Draft), Clinical Orders, BSA/CrCl calculators, Quick Report Review, Clinical Room chat & `🔍 Search`. | `Today & Activity`, `Big Tap`, `A+`, `SOS`, patient hydration quick-log bar, Family Help Board, Care Status Note / wallpaper picker. |
+| **`patient`** | **`:8001`** | `Today & Activity`, `Care Rooms`, `Vault & ER`, `OncoGuide AI` | Full personal HUD, 1-Min Check-In (`Full Form` / `Guided Steps`), hydration & medication logs, 3D Symptom Pinning, **Peer Buddy** matching, ER Card, 28-Day Visit Summary, multi-report Vault stacking, granular PHI Consent & Hospital Drop-Box privacy toggles, **`A+`**, **`Big Tap`**, **`SOS`**. | Hospital Intake Desk, Clinician Roster, Private Clinician SOAP Notes. |
+| **`caregiver`** | **`:8002`** | `Today & Activity`, `Care Rooms`, `Vault & ER`, `OncoGuide AI` | Caregiver Proxy Posting (`Post on behalf of patient`), Status Broadcast Banner updates, live SOS banners, appointment & medication tracking, consent-gated clinical tabs (`reports`, `symptoms`, `meds`), **`A+`**, **`Big Tap`**, **`SOS`**. | Unconsented patient data, Clinician Private SOAP Notes, Hospital Intake Desk. |
+| **`family`** | **`:8003`** | `Family Support`, `Family Room` | View patient's public Status Banner, coordinate rides/meals/groceries on **Family Help Request Board** (`Post Support Item` / `Claim Task`), warm messaging & `❤️` reactions in **Family & Friends Room**, **`A+`**, **`🔍 Search`**. | `Clinical Room`, `Vault & ER`, `OncoGuide AI`, `SOS`, `Big Tap`, symptoms, 3D pins, lab reports. |
 
 ---
 
@@ -401,15 +401,20 @@ Expected health JSON: `{"status":"ok","mongodb":"connected","active_ws_connectio
   ./scripts/run_linux.sh
   ```
 
-### Multi-Device LAN / Mobile Browser URLs
+### Multi-Device LAN, Role Ports (`8001–8005`) & Mobile Browser URLs
 
-- **Find Host LAN IP:** `.\.venv\Scripts\python.exe scripts\get_lan_ip.py` (or `ipconfig` / `hostname -I`).
-- **Desktop Browser:** `http://localhost:8000/welcome` or `http://localhost:8000`
+- **Find Host LAN IP & All Portal URLs:** `.\.venv\Scripts\python.exe scripts\get_lan_ip.py` (or `ipconfig` / `hostname -I`).
+- **Dedicated Role Portals (Run all 5 simultaneously in normal Chrome tabs — isolated `lan_session_<role>` cookies & strict `403` role lock):**
+  - `http://localhost:8001` — **Patient Portal** (`patient`)
+  - `http://localhost:8002` — **Caregiver Portal** (`caregiver`)
+  - `http://localhost:8003` — **Family Support Portal** (`family`)
+  - `http://localhost:8004` — **Clinician Portal** (`clinician`)
+  - `http://localhost:8005` — **Hospital Admin Portal** (`hospital_admin`)
+- **Shared All-Roles Portal:** `http://localhost:8000/welcome` or `http://localhost:8000`
 - **Mobile Phone on Wi-Fi (Full Voice Dictation + WebRTC Video):** **`https://<HOST_LAN_IP>:8443`** *(accept the one-time self-signed TLS warning so Chrome grants microphone & camera permissions)*.
 - **Windows Firewall (Admin PowerShell if phone cannot reach host):**
   ```powershell
-  New-NetFirewallRule -DisplayName "OncoCircle HTTP 8000" -Direction Inbound -LocalPort 8000 -Protocol TCP -Action Allow -Profile Private
-  New-NetFirewallRule -DisplayName "OncoCircle HTTPS 8443" -Direction Inbound -LocalPort 8443 -Protocol TCP -Action Allow -Profile Private
+  New-NetFirewallRule -DisplayName "OncoCircle Role & Shared Ports" -Direction Inbound -LocalPort 8000-8005,8443 -Protocol TCP -Action Allow -Profile Private
   ```
 
 ---
@@ -460,7 +465,7 @@ Get-ChildItem frontend\js -Filter *.js | ForEach-Object { node --check $_.FullNa
 # 2. Verify Python compilation
 .\.venv\Scripts\python.exe -m compileall -q backend scripts
 
-# 3. Run full 43-test suite against MongoDB
+# 3. Run full 47-test suite against MongoDB
 .\.venv\Scripts\pytest.exe backend/tests -v --tb=short
 ```
 

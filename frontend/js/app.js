@@ -270,19 +270,33 @@
   }
 
   async function init() {
+    const portalInfo = await api
+      .get("/api/auth/portal-info", { skipAuthRedirect: true })
+      .catch(() => null);
+
     if (!api.getToken()) {
       // Also check cookie-based session via /api/auth/me before redirecting
       try {
         const me = await api.get("/api/auth/me", { skipAuthRedirect: true });
+        if (portalInfo?.is_locked && portalInfo.portal_role && me.role !== portalInfo.portal_role) {
+          api.setToken(null);
+          window.location.href = "/login";
+          return;
+        }
         chat.setCurrentUser(me);
       } catch (_) {
-        window.location.href = "/welcome";
+        window.location.href = portalInfo?.is_locked ? "/login" : "/welcome";
         return;
       }
     }
 
     try {
-      const me = chat.getCurrentUser() || (await api.get("/api/auth/me"));
+      const me = chat.getCurrentUser() || (await api.get("/api/auth/me", { skipAuthRedirect: true }));
+      if (portalInfo?.is_locked && portalInfo.portal_role && me.role !== portalInfo.portal_role) {
+        api.setToken(null);
+        window.location.href = "/login";
+        return;
+      }
       chat.setCurrentUser(me);
       if (typeof me.easy_read_mode === "boolean") {
         document.body.classList.toggle("easy-read-mode", me.easy_read_mode);
@@ -297,7 +311,16 @@
       api.applyWallpaper(me.chat_wallpaper);
       document.getElementById("my-display-name").textContent = me.display_name;
       const roleTag = document.getElementById("my-role-tag");
-      if (roleTag) roleTag.textContent = `${(me.role || "patient").replace("_", " ")} ·`;
+      const roleHuman = (me.role || "patient").replace("_", " ");
+      if (roleTag) {
+        roleTag.textContent =
+          portalInfo?.is_locked && portalInfo.portal_port
+            ? `${roleHuman} · Port ${portalInfo.portal_port} ·`
+            : `${roleHuman} ·`;
+      }
+      if (portalInfo?.is_locked && portalInfo.portal_label) {
+        document.title = `${portalInfo.portal_label} — OncoCircle AI`;
+      }
       const isAdmin = me.role === "hospital_admin";
       const isClinician = me.role === "clinician";
       const isFamily = me.role === "family";

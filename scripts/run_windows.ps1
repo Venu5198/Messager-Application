@@ -14,5 +14,5 @@ if (-not (Test-Path $PythonExe)) {
 
 Write-Host "LAN URLs for Android / other devices:"
 & $PythonExe "scripts\get_lan_ip.py"
-Write-Host "Starting OncoCircle AI on http://0.0.0.0:8000 ..."
-& $PythonExe -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000
+Write-Host "Starting OncoCircle AI on shared port 8000 + role ports 8001-8005 ..."
+& $PythonExe -m backend.app.portal_runner

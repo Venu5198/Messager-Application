@@ -32,17 +32,19 @@ curl.exe -s http://localhost:8000/api/health
 
 Expected response: `{"status":"ok","mongodb":"connected","active_ws_connections":0,"online_users":0}`.
 
-### Open 4 Live Sessions (Desktop + Optional Phone)
+### Open 5 Role-Dedicated Portals in Normal Chrome Tabs (No Incognito Needed!)
 
-Use separate Chrome profiles or Incognito windows so every role stays logged in simultaneously for live WebSocket demonstrations:
+Each role runs on its own isolated localhost port (`8001–8005`) with its own `lan_session_<role>` cookie and strict `403` role lock while sharing one real-time WebSocket & MongoDB backend:
 
-| Window | Device / Size | Role to Register (`/login?tab=register`) | Demo Persona |
-| :--- | :--- | :--- | :--- |
-| **Window 1** | Desktop `1440×900` | **Hospital Admin** (`hospital_admin`) | Hospital Coordinator (`demo_admin`) |
-| **Window 2** | Desktop `1440×900` | **Clinician** (`clinician`, Specialty: `Medical Oncology`) | Dr. Kavya Nair (`dr_kavya`) |
-| **Window 3** | Laptop / Tab `1440×900` | **Family** (`family`, Relationship: `Brother`) | Arjun (`arjun_fam`) |
-| **Window 4** | Laptop or Mobile (`375×812`) | **Caregiver** (`caregiver`, Relationship: `Spouse`) | Meera (`meera_cg`) |
-| **Window 5** | Activated via **Hospital Claim** | **Patient** (`patient`) created by Window 1 | Vikram (`vikram_demo`) |
+| Window | Dedicated URL | Device / Size | Role to Register (`/login?tab=register`) | Demo Persona |
+| :--- | :--- | :--- | :--- | :--- |
+| **Window 1** | `http://localhost:8005` | Desktop `1440×900` | **Hospital Admin** (`hospital_admin`) | Hospital Coordinator (`demo_admin`) |
+| **Window 2** | `http://localhost:8004` | Desktop `1440×900` | **Clinician** (`clinician`, Specialty: `Medical Oncology`) | Dr. Kavya Nair (`dr_kavya`) |
+| **Window 3** | `http://localhost:8003` | Laptop / Tab `1440×900` | **Family** (`family`, Relationship: `Brother`) | Arjun (`arjun_fam`) |
+| **Window 4** | `http://localhost:8002` | Laptop or Mobile (`375×812`) | **Caregiver** (`caregiver`, Relationship: `Spouse`) | Meera (`meera_cg`) |
+| **Window 5** | `http://localhost:8001` | Desktop Tab `1440×900` | **Patient** (`patient` — **`Hospital Claim`** tab) | Vikram (`vikram_demo`) |
+
+*(Shared all-roles entry remains available at `http://localhost:8000` HTTP and `https://localhost:8443` HTTPS.)*
 
 > **Tip for Microphone & Camera on Mobile (`Voice Dictation`, `🎤` Voice Notes, `📹` Video Call):** Open **`https://<HOST_LAN_IP>:8443`** on your phone (find IP via `.\.venv\Scripts\python.exe scripts\get_lan_ip.py`) and accept the one-time local certificate warning.
 

@@ -12,7 +12,7 @@ from beanie import PydanticObjectId
 from fastapi import HTTPException, status
 from pymongo.errors import DuplicateKeyError
 
-from backend.app.config import get_settings
+from backend.app.config import PORTAL_LABELS, PORT_BY_ROLE, get_settings
 from backend.app.models.user import User
 from backend.app.models.user_session import UserSession
 from backend.app.repositories.user_repository import UserRepository
@@ -88,7 +88,29 @@ class AuthService:
             user=self.to_user_summary(user),
         )
 
-    async def register(self, payload: RegisterRequest, device_info: Optional[str] = None) -> AuthResponse:
+    @staticmethod
+    def _assert_portal_role(actual_role: Optional[str], required_role: Optional[str]) -> None:
+        if not required_role:
+            return
+        role = actual_role or "patient"
+        if role != required_role:
+            req_port = PORT_BY_ROLE.get(required_role, 8000)
+            exp_port = PORT_BY_ROLE.get(role, 8000)
+            req_label = PORTAL_LABELS.get(required_role, required_role.replace("_", " ").title())
+            exp_label = PORTAL_LABELS.get(role, role.replace("_", " ").title())
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"This port ({req_port}) is dedicated to {req_label}. Your account is {exp_label} — please open port {exp_port}.",
+                headers={"X-Required-Port": str(exp_port)},
+            )
+
+    async def register(
+        self,
+        payload: RegisterRequest,
+        device_info: Optional[str] = None,
+        required_role: Optional[str] = None,
+    ) -> AuthResponse:
+        self._assert_portal_role(payload.role, required_role)
         existing = await self.user_repo.get_by_username(payload.username)
         if existing is not None:
             raise HTTPException(
@@ -121,7 +143,12 @@ class AuthService:
             await CareCircleService().ensure_patient_circle(user)
         return await self._issue_session(user, device_info=device_info)
 
-    async def login(self, payload: LoginRequest, device_info: Optional[str] = None) -> AuthResponse:
+    async def login(
+        self,
+        payload: LoginRequest,
+        device_info: Optional[str] = None,
+        required_role: Optional[str] = None,
+    ) -> AuthResponse:
         user = await self.user_repo.get_by_username(payload.username)
         if user is not None and not bool(getattr(user, "is_claimed", True)) and user.claim_code_hash:
             raise HTTPException(
@@ -138,13 +165,20 @@ class AuthService:
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="User account is disabled",
             )
+        self._assert_portal_role(user.role, required_role)
         if _password_hasher.check_needs_rehash(user.password_hash):
             user.password_hash = self.hash_password(payload.password)
             await user.save()
         await self.user_repo.update_last_seen(user.id)
         return await self._issue_session(user, device_info=device_info)
 
-    async def claim_patient_account(self, payload: ClaimAccountRequest, device_info: Optional[str] = None) -> AuthResponse:
+    async def claim_patient_account(
+        self,
+        payload: ClaimAccountRequest,
+        device_info: Optional[str] = None,
+        required_role: Optional[str] = None,
+    ) -> AuthResponse:
+        self._assert_portal_role("patient", required_role)
         user = await self.user_repo.get_by_username(payload.username)
         if user is None or not user.is_active:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient intake profile not found")

@@ -7,6 +7,22 @@ from typing import List
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+ROLE_PORT_MAP: dict[int, str] = {
+    8001: "patient",
+    8002: "caregiver",
+    8003: "family",
+    8004: "clinician",
+    8005: "hospital_admin",
+}
+PORT_BY_ROLE: dict[str, int] = {role: port for port, role in ROLE_PORT_MAP.items()}
+PORTAL_LABELS: dict[str, str] = {
+    "patient": "Patient Portal",
+    "caregiver": "Caregiver Portal",
+    "family": "Family Support Portal",
+    "clinician": "Clinician Portal",
+    "hospital_admin": "Hospital Admin Portal",
+}
+
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 

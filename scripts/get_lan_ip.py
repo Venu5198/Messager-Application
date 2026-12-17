@@ -30,4 +30,9 @@ if __name__ == "__main__":
         print("No non-loopback IPv4 address detected. Check Wi-Fi/Ethernet connection.")
     else:
         for addr in found:
-            print(f"http://{addr}:8000")
+            print(f"Shared All-Roles : http://{addr}:8000 (HTTPS: https://{addr}:8443)")
+            print(f"  Patient        : http://{addr}:8001")
+            print(f"  Caregiver      : http://{addr}:8002")
+            print(f"  Family         : http://{addr}:8003")
+            print(f"  Clinician      : http://{addr}:8004")
+            print(f"  Hospital Admin : http://{addr}:8005")

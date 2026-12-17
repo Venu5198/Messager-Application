@@ -6,7 +6,7 @@ from typing import Optional
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
-from backend.app.dependencies import SESSION_COOKIE_NAME
+from backend.app.dependencies import portal_cookie_name, resolve_portal_role
 from backend.app.repositories.conversation_repository import ConversationRepository
 from backend.app.repositories.message_repository import MessageRepository
 from backend.app.repositories.user_repository import UserRepository
@@ -20,14 +20,15 @@ logger = logging.getLogger(__name__)
 
 
 async def handle_websocket_connection(websocket: WebSocket) -> None:
-    """Authenticate, sync offline messages, and process incoming WS frames."""
+    """Authenticate, enforce portal-role lock, sync offline messages, and process incoming WS frames."""
+    portal_role = resolve_portal_role(websocket)
     token: Optional[str] = websocket.query_params.get("token")
     if not token:
         auth_header = websocket.headers.get("authorization", "")
         if auth_header.lower().startswith("bearer "):
             token = auth_header[7:].strip()
     if not token:
-        token = websocket.cookies.get(SESSION_COOKIE_NAME)
+        token = websocket.cookies.get(portal_cookie_name(portal_role))
 
     if not token:
         await websocket.close(code=4001, reason="Authentication required")
@@ -38,6 +39,9 @@ async def handle_websocket_connection(websocket: WebSocket) -> None:
     user = await auth_service.validate_token(token)
     if user is None or not user.is_active:
         await websocket.close(code=4001, reason="Invalid or expired session")
+        return
+    if portal_role and (user.role or "patient") != portal_role:
+        await websocket.close(code=4003, reason=f"Portal restricted to {portal_role}")
         return
 
     user_id_str = str(user.id)

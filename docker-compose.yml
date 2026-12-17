@@ -59,6 +59,11 @@ services:
       LAN_IP: ${LAN_IP:-127.0.0.1}
     ports:
       - "8443:8443"
+      - "8001:8001"
+      - "8002:8002"
+      - "8003:8003"
+      - "8004:8004"
+      - "8005:8005"
     volumes:
       - tls_certs:/etc/nginx/certs
     healthcheck:
