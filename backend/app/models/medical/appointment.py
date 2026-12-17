@@ -30,7 +30,13 @@ class CareAppointment(Document):
     location: Optional[str] = Field(default=None, max_length=140)
     doctor_name: Optional[str] = Field(default=None, max_length=100)
     prep_notes: Optional[str] = Field(default=None, max_length=500)
-    status: Literal["scheduled", "completed", "cancelled"] = "scheduled"
+    status: Literal["requested", "scheduled", "rescheduled", "completed", "cancelled"] = "scheduled"
+    requested_slot_at: Optional[datetime] = None
+    reschedule_reason: Optional[str] = Field(default=None, max_length=300)
+    queue_token: Optional[str] = Field(default=None, max_length=24)
+    queue_stage: Literal["none", "checked_in", "vitals_done", "with_doctor", "in_chair", "completed"] = "none"
+    chair_or_room: Optional[str] = Field(default=None, max_length=60)
+    estimated_wait_min: Optional[int] = Field(default=None, ge=0, le=600)
     created_at: datetime = Field(default_factory=utc_now)
 
     class Settings:

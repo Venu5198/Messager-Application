@@ -21,6 +21,7 @@ from backend.app.api import (
     care_pack,
     clinician,
     conversations,
+    hospital_ops,
     messages,
     reactions,
     reports,
@@ -197,6 +198,7 @@ def create_app() -> FastAPI:
     app.include_router(care_pack.router)
     app.include_router(clinician.router)
     app.include_router(clinician.extensions_router)
+    app.include_router(hospital_ops.router)
     app.include_router(admin.router)
 
     @app.get("/api/health", tags=["health"])

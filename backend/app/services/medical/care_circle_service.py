@@ -177,7 +177,7 @@ class CareCircleService:
         user: User,
         circle_id_str: str,
         *,
-        scope: Literal["general", "reports", "symptoms", "meds", "ai_briefs", "family", "admin_intake"] = "general",
+        scope: Literal["general", "reports", "symptoms", "meds", "ai_briefs", "family", "admin_intake", "hospital_ops"] = "general",
         audit_action: Optional[str] = None,
         ip_address: Optional[str] = None,
     ) -> CareCircle:
@@ -193,7 +193,7 @@ class CareCircleService:
         is_admin = getattr(user, "role", "patient") == "hospital_admin"
 
         if is_admin and not (is_patient or is_caregiver or is_clinician):
-            if scope not in ("reports", "admin_intake"):
+            if scope not in ("reports", "admin_intake", "hospital_ops"):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Hospital Admin access is limited to intake and document vault operations",

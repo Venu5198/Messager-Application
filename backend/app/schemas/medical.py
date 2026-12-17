@@ -493,13 +493,20 @@ class AppointmentCreateRequest(BaseModel):
     location: Optional[str] = Field(default=None, max_length=140)
     doctor_name: Optional[str] = Field(default=None, max_length=100)
     prep_notes: Optional[str] = Field(default=None, max_length=500)
+    is_request: bool = False
 
 
 class AppointmentUpdateRequest(BaseModel):
-    status: Optional[Literal["scheduled", "completed", "cancelled"]] = None
+    status: Optional[Literal["requested", "scheduled", "rescheduled", "completed", "cancelled"]] = None
     scheduled_at: Optional[datetime] = None
+    requested_slot_at: Optional[datetime] = None
+    reschedule_reason: Optional[str] = Field(default=None, max_length=300)
     location: Optional[str] = Field(default=None, max_length=140)
     prep_notes: Optional[str] = Field(default=None, max_length=500)
+    queue_token: Optional[str] = Field(default=None, max_length=24)
+    queue_stage: Optional[Literal["none", "checked_in", "vitals_done", "with_doctor", "in_chair", "completed"]] = None
+    chair_or_room: Optional[str] = Field(default=None, max_length=60)
+    estimated_wait_min: Optional[int] = Field(default=None, ge=0, le=600)
 
 
 class AppointmentOut(BaseModel):
@@ -513,6 +520,12 @@ class AppointmentOut(BaseModel):
     doctor_name: Optional[str] = None
     prep_notes: Optional[str] = None
     status: str
+    requested_slot_at: Optional[datetime] = None
+    reschedule_reason: Optional[str] = None
+    queue_token: Optional[str] = None
+    queue_stage: str = "none"
+    chair_or_room: Optional[str] = None
+    estimated_wait_min: Optional[int] = None
     created_at: datetime
 
 

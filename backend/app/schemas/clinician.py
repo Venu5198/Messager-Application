@@ -51,12 +51,20 @@ class ClinicalOrderCreateRequest(BaseModel):
     title: str = Field(..., min_length=2, max_length=180)
     instructions: Optional[str] = Field(default=None, max_length=1500)
     priority: Literal["routine", "urgent", "stat"] = "routine"
+    sample_mode: Literal["hospital_lab", "home_collection", "not_applicable"] = "hospital_lab"
+    collection_slot_at: Optional[datetime] = None
+    collection_address: Optional[str] = Field(default=None, max_length=240)
     due_at: Optional[datetime] = None
     notify_clinical_room: bool = True
 
 
 class ClinicalOrderUpdateRequest(BaseModel):
-    status: Literal["ordered", "in_progress", "completed", "cancelled"]
+    status: Optional[Literal["ordered", "in_progress", "completed", "cancelled"]] = None
+    tracking_stage: Optional[Literal["ordered", "scheduled", "sample_collected", "processing", "report_ready"]] = None
+    sample_mode: Optional[Literal["hospital_lab", "home_collection", "not_applicable"]] = None
+    collection_slot_at: Optional[datetime] = None
+    collection_address: Optional[str] = Field(default=None, max_length=240)
+    linked_report_id: Optional[str] = None
     instructions: Optional[str] = Field(default=None, max_length=1500)
 
 
@@ -71,6 +79,11 @@ class ClinicalOrderOut(BaseModel):
     instructions: Optional[str] = None
     priority: Literal["routine", "urgent", "stat"]
     status: Literal["ordered", "in_progress", "completed", "cancelled"]
+    sample_mode: str = "hospital_lab"
+    tracking_stage: str = "ordered"
+    collection_slot_at: Optional[datetime] = None
+    collection_address: Optional[str] = None
+    linked_report_id: Optional[str] = None
     due_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
     created_at: datetime

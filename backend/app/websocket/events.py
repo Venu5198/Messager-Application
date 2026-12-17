@@ -39,6 +39,8 @@ class WSEventType:
     CIRCLE_STATUS_UPDATED = "circle.status_updated"
     HELP_UPDATED = "help.updated"
     ACTIVITY_UPDATED = "activity.updated"
+    RX_UPDATED = "rx.updated"
+    QUEUE_UPDATED = "queue.updated"
     CALL_OFFER = "call.offer"
     CALL_ANSWER = "call.answer"
     CALL_ICE = "call.ice"

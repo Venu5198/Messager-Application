@@ -188,6 +188,11 @@ class ClinicianService:
             instructions=order.instructions,
             priority=order.priority,
             status=order.status,
+            sample_mode=getattr(order, "sample_mode", "hospital_lab") or "hospital_lab",
+            tracking_stage=getattr(order, "tracking_stage", "ordered") or "ordered",
+            collection_slot_at=ensure_utc(getattr(order, "collection_slot_at", None)),
+            collection_address=getattr(order, "collection_address", None),
+            linked_report_id=str(order.linked_report_id) if getattr(order, "linked_report_id", None) else None,
             due_at=ensure_utc(order.due_at),
             completed_at=ensure_utc(order.completed_at),
             created_at=ensure_utc(order.created_at) or utc_now(),
@@ -902,6 +907,10 @@ class ClinicianService:
             instructions=payload.instructions.strip() if payload.instructions else None,
             priority=payload.priority,
             status="ordered",
+            sample_mode=payload.sample_mode if payload.order_type == "lab" else "not_applicable",
+            tracking_stage="scheduled" if (payload.order_type == "lab" and payload.collection_slot_at) else "ordered",
+            collection_slot_at=ensure_utc(payload.collection_slot_at),
+            collection_address=payload.collection_address.strip() if payload.collection_address else None,
             due_at=ensure_utc(payload.due_at),
             created_at=now,
             updated_at=now,
@@ -952,13 +961,31 @@ class ClinicianService:
         order = await ClinicalOrder.get(oid)
         if order is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Clinical order not found")
-        circle = await self._require_assigned_circle(clinician, str(order.care_circle_id))
+        if getattr(clinician, "role", "") == "hospital_admin" and order.order_type == "lab":
+            circle = await self.circle_service.require_access(clinician, str(order.care_circle_id), scope="hospital_ops")
+        else:
+            circle = await self._require_assigned_circle(clinician, str(order.care_circle_id))
 
         now = utc_now()
-        order.status = payload.status
+        if payload.sample_mode is not None:
+            order.sample_mode = payload.sample_mode
+        if payload.tracking_stage is not None:
+            order.tracking_stage = payload.tracking_stage
+            if payload.tracking_stage in ("scheduled", "sample_collected", "processing") and (payload.status is None):
+                order.status = "in_progress"
+            elif payload.tracking_stage == "report_ready" and (payload.status is None):
+                order.status = "completed"
+        if payload.collection_slot_at is not None:
+            order.collection_slot_at = ensure_utc(payload.collection_slot_at)
+        if payload.collection_address is not None:
+            order.collection_address = payload.collection_address.strip() or None
+        if payload.linked_report_id is not None:
+            order.linked_report_id = parse_object_id(payload.linked_report_id, "linked_report_id") if payload.linked_report_id else None
+        if payload.status is not None:
+            order.status = payload.status
         if payload.instructions is not None:
             order.instructions = payload.instructions.strip() or None
-        order.completed_at = now if payload.status == "completed" else None
+        order.completed_at = now if order.status == "completed" else None
         order.updated_at = now
         await order.save()
         await self.audit.record(

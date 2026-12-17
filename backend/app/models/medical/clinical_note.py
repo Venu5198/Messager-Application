@@ -44,6 +44,11 @@ class ClinicalOrder(Document):
     instructions: Optional[str] = Field(default=None, max_length=1500)
     priority: Literal["routine", "urgent", "stat"] = "routine"
     status: Literal["ordered", "in_progress", "completed", "cancelled"] = "ordered"
+    sample_mode: Literal["hospital_lab", "home_collection", "not_applicable"] = "hospital_lab"
+    tracking_stage: Literal["ordered", "scheduled", "sample_collected", "processing", "report_ready"] = "ordered"
+    collection_slot_at: Optional[datetime] = None
+    collection_address: Optional[str] = Field(default=None, max_length=240)
+    linked_report_id: Optional[PydanticObjectId] = None
     due_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utc_now)
