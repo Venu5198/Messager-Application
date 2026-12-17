@@ -324,7 +324,10 @@ window.LanApp = window.LanApp || {};
     glider.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
   }
 
+  const SPACE_ORDER = { admin: 0, clinician: 1, today: 2, chat: 3, vault: 4 };
+
   function setMode(mode) {
+    const prevSpace = activeSpace;
     activeSpace =
       mode === "chat"
         ? "chat"
@@ -335,6 +338,7 @@ window.LanApp = window.LanApp || {};
             : mode === "admin"
               ? "admin"
               : "today";
+    const slideDir = (SPACE_ORDER[activeSpace] ?? 2) - (SPACE_ORDER[prevSpace] ?? 2);
     const hudEl = document.getElementById("medical-hud-view");
     const chatEl = document.getElementById("chat-active");
     const emptyEl = document.getElementById("empty-chat");
@@ -358,6 +362,9 @@ window.LanApp = window.LanApp || {};
       if (hudEl) {
         hudEl.classList.remove("hidden");
         hudEl.scrollTop = 0;
+        if (slideDir !== 0 && ns.craft?.animateSlideDirection) {
+          ns.craft.animateSlideDirection(hudEl, slideDir);
+        }
       }
       if (chatEl) chatEl.classList.add("hidden");
       if (emptyEl) emptyEl.classList.add("hidden");
@@ -368,6 +375,9 @@ window.LanApp = window.LanApp || {};
       const conv = ns.chat.getActiveConversation();
       if (conv && chatEl) {
         chatEl.classList.remove("hidden");
+        if (slideDir !== 0 && ns.craft?.animateSlideDirection) {
+          ns.craft.animateSlideDirection(chatEl, slideDir);
+        }
         if (emptyEl) emptyEl.classList.add("hidden");
         syncChatRoomChrome(conv);
       } else {
@@ -505,6 +515,8 @@ window.LanApp = window.LanApp || {};
     syncChatRoomChrome(ns.chat.getActiveConversation());
     if (activeSpace === "vault") renderVaultHud(c);
     else if (activeSpace === "today") renderTodayHud(c);
+    ns.craft?.animateCounters?.(hudEl);
+    ns.craft?.bindMagneticButtons?.(hudEl);
     restoreScroll();
     if (isInitialLoad && ns.craft?.markSkeletonHandoff) {
       ns.craft.markSkeletonHandoff(hudEl.querySelector(".hud-container"));
@@ -669,8 +681,8 @@ window.LanApp = window.LanApp || {};
           <circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--accent)" stroke-width="7"
             stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dash.toFixed(1)}"
             transform="rotate(-90 42 42)"/>
-          <text x="42" y="39" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700">${pct}%</text>
-          <text x="42" y="53" text-anchor="middle" fill="var(--text-muted)" font-size="9">${ml} ml</text>
+          <text x="42" y="39" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700" data-count-to="${pct}" data-count-suffix="%" data-count-key="hyd-pct">${pct}%</text>
+          <text x="42" y="53" text-anchor="middle" fill="var(--text-muted)" font-size="9" data-count-to="${ml}" data-count-suffix=" ml" data-count-key="hyd-ml">${ml} ml</text>
         </svg>
         <div style="display:flex;flex-direction:column;gap:6px;flex:1;">
           <div style="font-size:0.84rem;font-weight:700;">${ml} / ${goal} ml Daily Water</div>
@@ -698,7 +710,7 @@ window.LanApp = window.LanApp || {};
           <circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--accent)" stroke-width="7"
             stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dash.toFixed(1)}"
             transform="rotate(-90 42 42)"/>
-          <text x="42" y="39" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700">Day ${cycle.cycle_day}</text>
+          <text x="42" y="39" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700" data-count-to="${cycle.cycle_day}" data-count-prefix="Day " data-count-key="cyc-day">Day ${cycle.cycle_day}</text>
           <text x="42" y="53" text-anchor="middle" fill="var(--text-muted)" font-size="10">of ${cycle.cycle_length_days}</text>
         </svg>
         <div style="display:flex;flex-direction:column;gap:4px;">
@@ -1888,12 +1900,22 @@ window.LanApp = window.LanApp || {};
     });
   }
 
+  const VAULT_TABS = ["reports", "rx", "timeline", "billing"];
+
   function bindVaultListeners(circle) {
     bindCommonHudListeners(circle);
     document.querySelectorAll(".ops-subtab-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        vaultSubTab = btn.dataset.vtab || "reports";
+        const nextTab = btn.dataset.vtab || "reports";
+        const dir = VAULT_TABS.indexOf(nextTab) - VAULT_TABS.indexOf(vaultSubTab);
+        vaultSubTab = nextTab;
         renderVaultHud(circle);
+        const grid = document.querySelector("#medical-hud-view .hud-bento-grid");
+        if (dir !== 0 && grid && ns.craft?.animateSlideDirection) {
+          ns.craft.animateSlideDirection(grid, dir);
+        }
+        ns.craft?.animateCounters?.(document.getElementById("medical-hud-view"));
+        ns.craft?.bindMagneticButtons?.(document.getElementById("medical-hud-view"));
       });
     });
     if (ns.ops?.bindOpsActions) {
@@ -2640,12 +2662,20 @@ window.LanApp = window.LanApp || {};
       <form id="rep-form">
         <div class="form-group"><label>Report Title</label><input id="rep-title" class="input" required placeholder="e.g. Cycle 3 Pre-Chemo CBC" /></div>
         <div class="form-group"><label>Category</label><select id="rep-cat" class="input"><option value="cbc">CBC / Bloodwork</option><option value="cmp">CMP / Metabolic Panel</option><option value="pathology">Pathology</option><option value="imaging">CT / PET / MRI Imaging</option><option value="discharge">Discharge Summary</option><option value="prescription">Prescription</option></select></div>
-        <div class="form-group"><label>PDF, Text, or Image File</label><input id="rep-file" class="input" type="file" required accept=".pdf,.txt,.csv,.md,.png,.jpg,.jpeg,.webp" /></div>
+        <div class="form-group">
+          <label>PDF, Text, or Image File</label>
+          <div id="rep-dropzone" class="craft-dropzone">
+            <input id="rep-file" class="craft-dropzone-input" type="file" required accept=".pdf,.txt,.csv,.md,.png,.jpg,.jpeg,.webp" />
+            <span id="rep-drop-label" class="craft-dropzone-label">Drop PDF, TXT, or lab image here — or click to browse</span>
+          </div>
+        </div>
         <div class="form-group"><label>Key Numbers / Photo Notes <span style="font-weight:400;color:var(--text-muted);">(optional — helpful for lab photos)</span></label><textarea id="rep-notes" class="input" rows="2" maxlength="10000" placeholder="e.g. WBC 1.9, ANC 0.8, Hemoglobin 10.4, Platelets 115"></textarea></div>
-        <button type="submit" id="rep-submit" class="btn btn-primary btn-full">Upload &amp; Analyze</button>
+        <button type="submit" id="rep-submit" class="btn btn-primary btn-full craft-magnetic">Upload &amp; Analyze</button>
       </form>
     `;
     backdrop.classList.remove("hidden");
+    ns.craft?.bindFileDropzone?.(document.getElementById("rep-dropzone"), document.getElementById("rep-file"), document.getElementById("rep-drop-label"));
+    ns.craft?.bindMagneticButtons?.(card);
     document.getElementById("rep-close").onclick = () => backdrop.classList.add("hidden");
     document.getElementById("rep-form").onsubmit = async (e) => {
       e.preventDefault();

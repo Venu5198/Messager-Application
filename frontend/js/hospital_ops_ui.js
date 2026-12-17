@@ -190,7 +190,7 @@ window.LanApp = window.LanApp || {};
               <circle cx="30" cy="30" r="${r}" fill="none" stroke="rgba(15,23,42,0.08)" stroke-width="6" />
               <circle cx="30" cy="30" r="${r}" fill="none" stroke="${bandColor}" stroke-width="6" stroke-linecap="round"
                 stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${dash.toFixed(1)}" transform="rotate(-90 30 30)" />
-              <text x="30" y="34" text-anchor="middle" font-size="14" font-weight="800" fill="${bandColor}">${score}</text>
+              <text x="30" y="34" text-anchor="middle" font-size="14" font-weight="800" fill="${bandColor}" data-count-to="${score}" data-count-key="twin-${esc(circleId)}">${score}</text>
             </svg>
             <div>
               <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
@@ -210,7 +210,7 @@ window.LanApp = window.LanApp || {};
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
             <button type="button" class="btn btn-secondary ops-twin-speak-btn" data-speak="${esc(speakTxt)}" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">🔊 Read Brief</button>
-            <button type="button" class="btn btn-primary ops-fhir-export-btn" data-cid="${esc(circleId)}" style="min-height:32px;padding:4px 12px;font-size:0.76rem;">HL7 FHIR mCODE</button>
+            <button type="button" class="btn btn-primary ops-fhir-export-btn craft-magnetic" data-cid="${esc(circleId)}" style="min-height:32px;padding:4px 12px;font-size:0.76rem;">HL7 FHIR mCODE</button>
           </div>
         </div>
       </div>

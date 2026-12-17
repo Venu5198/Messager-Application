@@ -3321,3 +3321,156 @@ body.neuropathy-mode .craft-elastic-target {
   flex-shrink: 0;
 }
 
+/* 01 Button Press Feedback (Tactile GPU spring, zero shift in Big-Tap/reduced-motion) */
+.btn,
+.quick-pill,
+.mode-btn,
+.icon-btn,
+.flag-chip,
+.vault-filter-pill {
+  transition: transform 120ms var(--ease-out), background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.btn:not(:disabled):active,
+.quick-pill:not(:disabled):active,
+.mode-btn:not(:disabled):active,
+.icon-btn:not(:disabled):active,
+.flag-chip:active,
+.vault-filter-pill:active {
+  transform: scale(0.96);
+}
+
+body.neuropathy-mode .btn:active,
+body.neuropathy-mode .quick-pill:active,
+body.neuropathy-mode .mode-btn:active,
+body.neuropathy-mode .icon-btn:active,
+body.neuropathy-mode .flag-chip:active,
+body.neuropathy-mode .vault-filter-pill:active,
+body.neuropathy-mode .craft-magnetic {
+  transform: none !important;
+}
+
+/* 04 Smooth Expanding Clinician/Hospital Cards */
+details.clin-accordion[open] > .clin-acc-body {
+  animation: bentoCardEnter 220ms var(--ease-out) both;
+}
+
+/* 05 Magnetic CTA Buttons (desktop fine-pointer) */
+.craft-magnetic {
+  transition: transform 180ms var(--ease-out), background-color 180ms ease, box-shadow 180ms ease;
+}
+
+/* 07 Icon Morphing */
+@keyframes craftIconMorph {
+  from {
+    opacity: 0.4;
+    transform: scale(0.84) rotate(-14deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.craft-icon-morph {
+  animation: craftIconMorph 200ms var(--ease-out);
+}
+
+/* 11 Additive File Drag & Drop Zone */
+.craft-dropzone {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 64px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: rgba(13, 148, 136, 0.035);
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms var(--ease-out);
+  cursor: pointer;
+}
+
+.craft-dropzone:hover,
+.craft-dropzone.is-dragover {
+  border-color: var(--accent);
+  background: rgba(13, 148, 136, 0.09);
+  transform: scale(1.01);
+}
+
+.craft-dropzone.has-file {
+  border-style: solid;
+  border-color: var(--accent);
+  background: rgba(13, 148, 136, 0.07);
+}
+
+.craft-dropzone-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.craft-dropzone-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.craft-dropzone.has-file .craft-dropzone-label {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* 13 Animated Undo Toast Countdown Bar */
+.toast-has-undo {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+
+.toast-undo-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+@keyframes toastDrain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.toast-undo-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.88);
+  transform-origin: left center;
+  animation: toastDrain linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .craft-icon-morph,
+  details.clin-accordion[open] > .clin-acc-body,
+  .toast-undo-bar {
+    animation: none !important;
+  }
+  .btn:not(:disabled):active,
+  .quick-pill:not(:disabled):active,
+  .craft-dropzone:hover,
+  .craft-dropzone.is-dragover {
+    transform: none !important;
+  }
+}
+

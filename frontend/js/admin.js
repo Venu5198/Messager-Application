@@ -104,6 +104,8 @@ window.LanApp = window.LanApp || {};
   }
 
   function renderAdminDesk(hudEl, extra) {
+    const prevList = hudEl?.querySelector?.(".clin-roster-list");
+    if (prevList) ns.craft?.captureFlip?.("adm-roster", prevList);
     const prevScroll = hudEl ? hudEl.scrollTop : 0;
     const ov = overview;
     const rows = filteredPatients();
@@ -115,9 +117,9 @@ window.LanApp = window.LanApp || {};
 
     const kpiHtml = `
       <div class="admin-kpi-grid">
-        <div class="hud-card admin-kpi-card"><span class="admin-kpi-label">Onboarded Patients</span><strong class="admin-kpi-val">${ov.total_patients}</strong></div>
-        <div class="hud-card admin-kpi-card"><span class="admin-kpi-label">Pending Patient Claim</span><strong class="admin-kpi-val" style="color:var(--triage-amber);">${ov.pending_claim_patients}</strong></div>
-        <div class="hud-card admin-kpi-card"><span class="admin-kpi-label">Active Claimed Charts</span><strong class="admin-kpi-val" style="color:var(--accent);">${ov.claimed_patients}</strong></div>
+        <div class="hud-card admin-kpi-card"><span class="admin-kpi-label">Onboarded Patients</span><strong class="admin-kpi-val" data-count-to="${ov.total_patients}" data-count-key="adm-tot">${ov.total_patients}</strong></div>
+        <div class="hud-card admin-kpi-card"><span class="admin-kpi-label">Pending Patient Claim</span><strong class="admin-kpi-val" style="color:var(--triage-amber);" data-count-to="${ov.pending_claim_patients}" data-count-key="adm-pend">${ov.pending_claim_patients}</strong></div>
+        <div class="hud-card admin-kpi-card"><span class="admin-kpi-label">Active Claimed Charts</span><strong class="admin-kpi-val" style="color:var(--accent);" data-count-to="${ov.claimed_patients}" data-count-key="adm-claim">${ov.claimed_patients}</strong></div>
         <div class="hud-card admin-kpi-card"><span class="admin-kpi-label">Hospital Reports Synced</span><strong class="admin-kpi-val">${ov.total_reports} (${ov.unreviewed_reports} pending MD)</strong></div>
       </div>
     `;
@@ -129,7 +131,7 @@ window.LanApp = window.LanApp || {};
             <h3 class="hud-card-title" style="margin:0;">Patient Intake Registry</h3>
             <div style="font-size:0.74rem;color:var(--text-muted);">${ov.total_patients} patient chart(s)</div>
           </div>
-          <button type="button" id="adm-new-patient-btn" class="btn btn-primary" style="min-height:32px;padding:4px 10px;font-size:0.77rem;">+ New Patient</button>
+          <button type="button" id="adm-new-patient-btn" class="btn btn-primary craft-magnetic" style="min-height:32px;padding:4px 10px;font-size:0.77rem;">+ New Patient</button>
         </div>
         <input id="adm-roster-search" class="input" type="search" value="${esc(registryQuery)}" placeholder="Search patient, username, dx..." style="min-height:34px;font-size:0.8rem;" />
         <div class="clin-filter-pills">
@@ -154,7 +156,7 @@ window.LanApp = window.LanApp || {};
               ? rows
                   .map(
                     (p) => `
-                  <button type="button" class="clin-roster-item ${p.care_circle_id === selectedCircleId ? "active" : ""}" data-cid="${p.care_circle_id}">
+                  <button type="button" class="clin-roster-item ${p.care_circle_id === selectedCircleId ? "active" : ""}" data-cid="${p.care_circle_id}" data-flip-id="${p.care_circle_id}">
                     <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;">
                       <strong style="font-size:0.86rem;">${esc(p.display_name)}</strong>
                       <span class="triage-badge ${p.is_claimed ? "green" : "amber"}">${p.is_claimed ? "CLAIMED" : "PENDING PIN"}</span>
@@ -383,7 +385,10 @@ window.LanApp = window.LanApp || {};
               </div>
               <label class="ux-field">
                 <span class="ux-field-label">Report File <span class="ux-opt-tag">PDF, TXT, CSV, Image</span></span>
-                <input id="adm-rep-file" class="input" type="file" accept=".pdf,.txt,.csv,.md,image/*" required />
+                <div id="adm-dropzone" class="craft-dropzone">
+                  <input id="adm-rep-file" class="craft-dropzone-input" type="file" accept=".pdf,.txt,.csv,.md,image/*" required />
+                  <span id="adm-drop-label" class="craft-dropzone-label">Drop PDF, TXT, or lab image here — or click to browse</span>
+                </div>
               </label>
               <label class="ux-field">
                 <span class="ux-field-label">Clinical Summary Notes <span class="ux-opt-tag">Optional</span></span>
@@ -589,6 +594,15 @@ window.LanApp = window.LanApp || {};
         }
       });
     });
+
+    ns.craft?.bindFileDropzone?.(
+      document.getElementById("adm-dropzone"),
+      document.getElementById("adm-rep-file"),
+      document.getElementById("adm-drop-label")
+    );
+    ns.craft?.playFlip?.("adm-roster", hudEl.querySelector(".clin-roster-list"));
+    ns.craft?.animateCounters?.(hudEl);
+    ns.craft?.bindMagneticButtons?.(hudEl);
 
     const uploadForm = document.getElementById("adm-upload-form");
     uploadForm?.addEventListener("submit", async (e) => {

@@ -176,6 +176,8 @@ window.LanApp = window.LanApp || {};
   }
 
   function renderDesk(hudEl) {
+    const prevList = hudEl?.querySelector?.(".clin-roster-list");
+    if (prevList) ns.craft?.captureFlip?.("clin-roster", prevList);
     const prevScroll = hudEl ? hudEl.scrollTop : 0;
     const recentItems = getRecentIds()
       .map((cid) => roster.find((r) => r.care_circle_id === cid))
@@ -243,12 +245,12 @@ window.LanApp = window.LanApp || {};
                     .join("")}</div>`
                 : ""
             }
-            <div style="display:flex;flex-direction:column;gap:7px;max-height:66vh;overflow-y:auto;">
+            <div class="clin-roster-list" style="display:flex;flex-direction:column;gap:7px;max-height:66vh;overflow-y:auto;">
               ${
                 items
                   .map(
                     (r) => `
-                  <button type="button" class="clin-roster-item ${r.care_circle_id === selectedCircleId ? "active" : ""}" data-cid="${esc(r.care_circle_id)}">
+                  <button type="button" class="clin-roster-item ${r.care_circle_id === selectedCircleId ? "active" : ""}" data-cid="${esc(r.care_circle_id)}" data-flip-id="${esc(r.care_circle_id)}">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
                       <span style="display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:0.88rem;">
                         <span class="clin-tier-dot ${esc(r.urgency_tier)}"></span>
@@ -294,7 +296,7 @@ window.LanApp = window.LanApp || {};
               </div>
               <div style="display:flex;gap:7px;flex-wrap:wrap;">
                 <button type="button" id="clin-roster-toggle" class="btn btn-secondary clin-drawer-only" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Patients (${roster.length})</button>
-                <button type="button" id="clin-write-rx-btn" class="btn btn-primary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">+ Write e-Rx</button>
+                <button type="button" id="clin-write-rx-btn" class="btn btn-primary craft-magnetic" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">+ Write e-Rx</button>
                 <button type="button" id="clin-write-ds-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Discharge</button>
                 <button type="button" id="clin-write-tb-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Tumor Board</button>
                 <button type="button" id="clin-open-chat-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Open Clinical Room</button>
@@ -741,6 +743,9 @@ window.LanApp = window.LanApp || {};
       });
     }
     bindDeskListeners(hudEl, d);
+    ns.craft?.playFlip?.("clin-roster", hudEl.querySelector(".clin-roster-list"));
+    ns.craft?.animateCounters?.(hudEl);
+    ns.craft?.bindMagneticButtons?.(hudEl);
     requestAnimationFrame(() => {
       if (hudEl && prevScroll) hudEl.scrollTop = prevScroll;
     });

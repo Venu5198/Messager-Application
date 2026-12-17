@@ -605,9 +605,211 @@
     });
   }
 
+  // 03. Number Counter: smooth ease-out count-up for clinical KPIs & rings (interruptible)
+  const counterVals = new WeakMap();
+  const counterRafs = new WeakMap();
+  function animateCounters(rootEl) {
+    if (!rootEl) return;
+    const targets = rootEl.querySelectorAll("[data-count-to]");
+    targets.forEach((el) => {
+      const target = Number(el.dataset.countTo);
+      if (!Number.isFinite(target)) return;
+      const suffix = el.dataset.countSuffix || "";
+      const prefix = el.dataset.countPrefix || "";
+      const prevRaf = counterRafs.get(el);
+      if (prevRaf) cancelAnimationFrame(prevRaf);
+
+      if (isReducedMotion()) {
+        el.textContent = `${prefix}${Math.round(target)}${suffix}`;
+        counterVals.set(el, target);
+        return;
+      }
+
+      const key = el.dataset.countKey || "";
+      const lastStored = key && animateCounters._cache ? animateCounters._cache[key] : counterVals.get(el);
+      const from = Number.isFinite(lastStored) ? lastStored : 0;
+      if (from === target) {
+        el.textContent = `${prefix}${Math.round(target)}${suffix}`;
+        return;
+      }
+
+      const startAt = performance.now();
+      const duration = 340;
+      const step = (now) => {
+        const t = Math.min(1, (now - startAt) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const val = from + (target - from) * eased;
+        el.textContent = `${prefix}${Math.round(val)}${suffix}`;
+        if (key) {
+          animateCounters._cache = animateCounters._cache || {};
+          animateCounters._cache[key] = val;
+        }
+        counterVals.set(el, val);
+        if (t < 1 && document.body.contains(el)) {
+          counterRafs.set(el, requestAnimationFrame(step));
+        } else {
+          el.textContent = `${prefix}${Math.round(target)}${suffix}`;
+          counterVals.set(el, target);
+          if (key && animateCounters._cache) animateCounters._cache[key] = target;
+          counterRafs.delete(el);
+        }
+      };
+      counterRafs.set(el, requestAnimationFrame(step));
+    });
+  }
+
+  // 05. Magnetic Buttons (Strictly gated to fine-pointer desktop, disabled in Big-Tap / reduced-motion)
+  function isFinePointer() {
+    return Boolean(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
+  }
+
+  function bindMagneticButtons(rootEl) {
+    if (!rootEl || !isFinePointer() || isReducedMotion()) return;
+    rootEl.querySelectorAll(".craft-magnetic").forEach((btn) => {
+      if (btn.dataset.craftMagBound === "1") return;
+      btn.dataset.craftMagBound = "1";
+      btn.addEventListener("pointermove", (e) => {
+        if (isReducedMotion()) {
+          btn.style.transform = "";
+          return;
+        }
+        const r = btn.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const dx = ((e.clientX - (r.left + r.width / 2)) / (r.width / 2)) * 3.0;
+        const dy = ((e.clientY - (r.top + r.height / 2)) / (r.height / 2)) * 2.5;
+        btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+      });
+      btn.addEventListener("pointerleave", () => {
+        btn.style.transform = "";
+      });
+    });
+  }
+
+  // 06. Universal Fine-Pointer Spotlight Tracking on Bento cards
+  function initGlobalSpotlight() {
+    if (typeof document === "undefined" || document.body?.dataset?.craftSpotInit === "1") return;
+    document.body.dataset.craftSpotInit = "1";
+    document.addEventListener(
+      "pointermove",
+      (e) => {
+        if (!isFinePointer() || isReducedMotion()) return;
+        const card = e.target?.closest?.(".hud-card, .twin-card");
+        if (!card) return;
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--spot-x", `${(e.clientX - rect.left).toFixed(0)}px`);
+        card.style.setProperty("--spot-y", `${(e.clientY - rect.top).toFixed(0)}px`);
+      },
+      { passive: true }
+    );
+  }
+
+  // 07. Icon Morphing (swap icon/label cleanly on state toggle)
+  function morphIcon(el, nextHtml) {
+    if (!el) return;
+    if (isReducedMotion()) {
+      el.innerHTML = nextHtml;
+      return;
+    }
+    el.classList.remove("craft-icon-morph");
+    void el.offsetWidth;
+    el.innerHTML = nextHtml;
+    el.classList.add("craft-icon-morph");
+  }
+
+  // 09. Slide Direction (interruptible WAAPI directional enter on workspace switches)
+  function animateSlideDirection(el, dir = 1) {
+    if (!el || isReducedMotion() || !dir || typeof el.animate !== "function") return;
+    try {
+      if (el._craftSlideAnim) el._craftSlideAnim.cancel();
+      const offset = dir > 0 ? 16 : -16;
+      el._craftSlideAnim = el.animate(
+        [
+          { opacity: 0.72, transform: `translate3d(${offset}px, 0, 0)` },
+          { opacity: 1, transform: "translate3d(0, 0, 0)" },
+        ],
+        { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "none" }
+      );
+    } catch (_) {}
+  }
+
+  // 10. Animated Sorting (FLIP helper for Urgency Roster / Patient Registry)
+  const flipSnapshots = new Map();
+  function captureFlip(namespace, listEl, selector = "[data-flip-id]") {
+    if (!listEl || isReducedMotion()) return;
+    const map = {};
+    listEl.querySelectorAll(selector).forEach((item) => {
+      const id = item.dataset.flipId;
+      if (id) map[id] = item.getBoundingClientRect().top;
+    });
+    flipSnapshots.set(namespace, map);
+  }
+
+  function playFlip(namespace, listEl, selector = "[data-flip-id]") {
+    const prev = flipSnapshots.get(namespace);
+    if (!prev || !listEl || isReducedMotion() || typeof Element.prototype.animate !== "function") return;
+    flipSnapshots.delete(namespace);
+    requestAnimationFrame(() => {
+      listEl.querySelectorAll(selector).forEach((item) => {
+        const id = item.dataset.flipId;
+        if (!id || typeof prev[id] !== "number") return;
+        const dy = prev[id] - item.getBoundingClientRect().top;
+        if (Math.abs(dy) < 2) return;
+        try {
+          item.animate(
+            [
+              { transform: `translate3d(0, ${dy.toFixed(1)}px, 0)` },
+              { transform: "translate3d(0, 0, 0)" },
+            ],
+            { duration: 250, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+          );
+        } catch (_) {}
+      });
+    });
+  }
+
+  // 11. Accessible File Drag-and-Drop Zone (strictly additive — native click picker always works)
+  function bindFileDropzone(zoneEl, inputEl, nameEl) {
+    if (!zoneEl || !inputEl || zoneEl.dataset.craftDropBound === "1") return;
+    zoneEl.dataset.craftDropBound = "1";
+    const syncLabel = () => {
+      const f = inputEl.files?.[0];
+      zoneEl.classList.toggle("has-file", Boolean(f));
+      if (nameEl) {
+        nameEl.textContent = f ? `Selected: ${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)` : "Drop PDF, TXT, or lab image here — or click to browse";
+      }
+    };
+    inputEl.addEventListener("change", syncLabel);
+    zoneEl.addEventListener("dragenter", (e) => {
+      e.preventDefault();
+      zoneEl.classList.add("is-dragover");
+    });
+    zoneEl.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      zoneEl.classList.add("is-dragover");
+    });
+    zoneEl.addEventListener("dragleave", (e) => {
+      if (!zoneEl.contains(e.relatedTarget)) zoneEl.classList.remove("is-dragover");
+    });
+    zoneEl.addEventListener("drop", (e) => {
+      e.preventDefault();
+      zoneEl.classList.remove("is-dragover");
+      const files = e.dataTransfer?.files;
+      if (files && files.length) {
+        try {
+          const dt = new DataTransfer();
+          dt.items.add(files[0]);
+          inputEl.files = dt.files;
+        } catch (_) {}
+        syncLabel();
+      }
+    });
+    syncLabel();
+  }
+
   // Auto-attach Origin-Aware bloom onto #modal-card when #modal-backdrop opens + selection toolbar
   function initModalOriginObserver() {
     initSelectionToolbar();
+    initGlobalSpotlight();
     let lastAnchor = null;
     document.addEventListener(
       "pointerdown",
@@ -661,5 +863,13 @@
     bindSwipeToAction,
     initSelectionToolbar,
     spawnParticleBurst,
+    animateCounters,
+    bindMagneticButtons,
+    initGlobalSpotlight,
+    morphIcon,
+    animateSlideDirection,
+    captureFlip,
+    playFlip,
+    bindFileDropzone,
   };
 })(window.LanApp = window.LanApp || {});

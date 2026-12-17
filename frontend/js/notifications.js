@@ -89,15 +89,23 @@ window.LanApp = window.LanApp || {};
     }
     const delayMs = Number(options.delayMs || 4500);
     const el = document.createElement("div");
-    el.className = "toast success";
+    el.className = "toast success toast-has-undo";
     const span = document.createElement("span");
     span.textContent = message;
     const undoBtn = document.createElement("button");
     undoBtn.type = "button";
     undoBtn.className = "toast-undo-btn";
     undoBtn.textContent = "Undo";
+    const track = document.createElement("span");
+    track.className = "toast-undo-track";
+    track.setAttribute("aria-hidden", "true");
+    const bar = document.createElement("span");
+    bar.className = "toast-undo-bar";
+    bar.style.animationDuration = `${delayMs}ms`;
+    track.appendChild(bar);
     el.appendChild(span);
     el.appendChild(undoBtn);
+    el.appendChild(track);
     container.appendChild(el);
 
     let settled = false;
@@ -198,7 +206,9 @@ window.LanApp = window.LanApp || {};
       window.speechSynthesis.cancel();
     }
     if (activeSpeakBtn) {
-      activeSpeakBtn.textContent = activeSpeakBtn.dataset.origLabel || "🔊 Listen";
+      const label = activeSpeakBtn.dataset.origLabel || "🔊 Listen";
+      if (ns.craft?.morphIcon) ns.craft.morphIcon(activeSpeakBtn, ns.api?.escapeHtml ? ns.api.escapeHtml(label) : label);
+      else activeSpeakBtn.textContent = label;
       activeSpeakBtn.classList.remove("speaking");
       activeSpeakBtn = null;
     }
@@ -220,7 +230,8 @@ window.LanApp = window.LanApp || {};
     utt.rate = 0.95;
     if (btnEl) {
       if (!btnEl.dataset.origLabel) btnEl.dataset.origLabel = btnEl.textContent.trim();
-      btnEl.textContent = "⏹ Stop";
+      if (ns.craft?.morphIcon) ns.craft.morphIcon(btnEl, "⏹ Stop");
+      else btnEl.textContent = "⏹ Stop";
       btnEl.classList.add("speaking");
       activeSpeakBtn = btnEl;
     }
