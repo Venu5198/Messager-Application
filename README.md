@@ -68,6 +68,13 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 - **Billing, Smart Card Deposits & Cashless TPA Pre-Auth:** Tracks cycle estimates, itemized invoices, Smart Card receipts (`RCPT-...`), and cashless Insurance / Govt Scheme Pre-Authorization (`Submitted → Query → Approved`) between Hospital Admin (`:8005`) and Patient/Caregiver (`:8001` / `:8002`).
 - **Discharge Summaries, Treatment Timeline & Expanded Vitals:** Structured printable Admission/Discharge Summaries, chronological Cancer Care Timeline, expanded check-in vitals (**Weight**, **BP**, **Pulse**, **SpO2**, **Urine Output**) auto-filling the Clinician's BSA calculator, and 4-language switching (**English**, **हिन्दी**, **తెలుగు**, **தமிழ்**).
 
+### 3. Global Futuristic Oncology Standards (FHIR mCODE, NHS Safeguard, Distress & Digital Twin)
+- **Patient Digital Twin Readiness Telemetry (`GET /api/care-circles/{circle_id}/digital-twin`):** Computes a real-time `0–100` treatment readiness ring and status band (`ready` / `monitor_closely` / `hold_review`) across hydration, medication adherence, latest ANC/neutropenia trends, pain trajectory, and psycho-oncology distress with 1-tap **`🔊 Read Brief`** audio output.
+- **HL7 FHIR R4 `mCODE` Interoperability Bundle (`GET /api/care-circles/{circle_id}/fhir-export`):** Generates an international **HL7 FHIR R4 / mCODE** JSON `Bundle` (containing `Patient`, `Condition`, biomarker/vitals `Observation`, and active `MedicationRequest` resources) with preview, copy, and `.json` download.
+- **UK NHS "Breaking News" Clinician Hold Safeguard (`POST /api/reports/{report_id}/release`):** Hospital Admins (`:8005`) can flag sensitive pathology/imaging uploads with `hold_for_clinician_review`, hiding raw biomarkers, 28-Day Brief lab flags, FHIR observations, and file downloads (`403`) from Patient/Caregiver until an Oncologist (`:8004`) walks through them and clicks **`Release to Patient`** with a warm walkthrough note.
+- **Psycho-Oncology Distress Thermometer (`0–10`) & Deterministic Alerting:** Captures `0–10` emotional distress + stress-factor chips (`Pain`, `Fatigue`, `Worry / Anxiety`, `Poor Sleep`) inside **1-Min Cancer Check-In**, automatically raising an **AMBER** triage alert when `distress_score >= 7`.
+- **TMC-Navya Multidisciplinary Virtual Tumor Board (`POST/GET /api/care-circles/{circle_id}/tumor-board`):** Records cross-specialty Medical, Surgical, and Radiation Oncology perspectives alongside patient preferences and consensus plans (`NCCN` / evidence notes), feeding directly into the chronological **Cancer Care Timeline**.
+
 ### 3. Dedicated Clinician / Oncologist Desk
 - **Urgency Roster (`RED / AMBER / Labs`):** Sticky left patient triage queue with instant chart switching.
 - **Pre-Chemo Clearance Board:** Surfaces ANC, Platelets, 48-hour fever window, and pending lab reviews before explicit doctor clearance or guarded **Hold-to-Defer** cycle deferral.
@@ -95,7 +102,7 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
   - `api/` — `auth`, `users`, `conversations`, `search`, `messages`, `reactions`, `attachments`, `agent`, `care_circles`, `care_pack`, `activities`, `symptoms`, `treatments`, `reports`, `sos`, `clinician`, `hospital_ops`, `admin` (**19 routers**)
   - `services/` & `services/medical/` — `AdminService`, `HospitalOpsService`, `CareCircleService`, `ClinicianService`, `PainPinService`, `TriageService`, `ActivityService`, `CarePackService`, `TreatmentService`, `AppointmentService`, `MedicationService`, `ReportService`, `AnatomyLocalization`, `ComfortService`, `HelpService`, `AuditService`, plus messaging & WebRTC services
   - `services/agent/` & `agent_tools/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `PermissionEngine`, `TaskManager`, `ModelRouter`, and `ToolRegistry` (`18` tools)
-  - `database/mongodb.py` — **36** Beanie ODM collections on PyMongo `AsyncMongoClient` (`9` messaging, `6` OncoGuide AI, `21` oncology, clinician & hospital-ops models including immutable `PhiAuditLog`)
+  - `database/mongodb.py` — **37** Beanie ODM collections on PyMongo `AsyncMongoClient` (`9` messaging, `6` OncoGuide AI, `22` oncology, clinician, hospital-ops & tumor-board models including immutable `PhiAuditLog`)
   - `websocket/` — Live event delivery (`sos.triggered`, `triage.alert`, `activity.updated`, `circle.status_updated`, `rx.updated`, `queue.updated`, `billing.updated`, `message.*`, `agent.reminder_due`, WebRTC signaling)
 - **Frontend** (`frontend/`):
   - Zero-build HTML5/CSS3/Vanilla JS (`welcome.html`, `login.html`, `index.html`, `medical.js`, `clinician.js`, `admin.js`, `hospital_ops_ui.js`, `i18n.js`, `bodymap3d.js`, `craft.js`, `agent.js`, `chat.js`, `medical.css`, `responsive.css`, `welcome.css`)
@@ -308,7 +315,7 @@ chmod +x scripts/run_linux.sh
 
 ## Automated Tests & CI/CD Pipeline
 
-Run all **51** automated tests across authentication, role-dedicated ports, e-Rx/queue/lab pipelines, billing/pre-auth/discharge/timeline, expanded BP/output vitals, messaging, attachments/waveforms, WebSockets, OncoGuide AI, Hospital Admin intake, Unified 3D Atlas localization, clinician workspace, and 3D pain pins:
+Run all **52** automated tests across authentication, role-dedicated ports, e-Rx/queue/lab pipelines, billing/pre-auth/discharge/timeline, expanded BP/output vitals, HL7 FHIR mCODE / NHS release-hold / distress / tumor-board / digital twin, messaging, attachments/waveforms, WebSockets, OncoGuide AI, Hospital Admin intake, Unified 3D Atlas localization, clinician workspace, and 3D pain pins:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v

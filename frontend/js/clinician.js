@@ -5,7 +5,7 @@ window.LanApp = window.LanApp || {};
   let roster = [];
   let selectedCircleId = null;
   let detail = null;
-  let clinOps = { prescriptions: [], discharges: [], timeline: [] };
+  let clinOps = { prescriptions: [], discharges: [], timeline: [], tumorBoards: [], digitalTwin: null };
   let rosterFilter = "all"; // "all" | "red" | "amber" | "pending"
   let rosterQuery = "";
   const RECENT_KEY = "oncocircle_recent_clinician";
@@ -139,11 +139,13 @@ window.LanApp = window.LanApp || {};
     pushRecentCircle(selectedCircleId);
 
     try {
-      const [detRes, rxRes, dsRes, tlRes] = await Promise.allSettled([
+      const [detRes, rxRes, dsRes, tlRes, tbRes, twinRes] = await Promise.allSettled([
         ns.api.get(`/api/clinician/patients/${selectedCircleId}/workspace`),
         ns.api.get(`/api/care-circles/${selectedCircleId}/prescriptions`),
         ns.api.get(`/api/care-circles/${selectedCircleId}/discharge-summaries`),
         ns.api.get(`/api/care-circles/${selectedCircleId}/timeline`),
+        ns.api.get(`/api/care-circles/${selectedCircleId}/tumor-board`),
+        ns.api.get(`/api/care-circles/${selectedCircleId}/digital-twin`),
       ]);
       if (detRes.status !== "fulfilled") throw detRes.reason;
       detail = detRes.value;
@@ -151,6 +153,8 @@ window.LanApp = window.LanApp || {};
         prescriptions: rxRes.status === "fulfilled" ? rxRes.value || [] : [],
         discharges: dsRes.status === "fulfilled" ? dsRes.value || [] : [],
         timeline: tlRes.status === "fulfilled" ? tlRes.value || [] : [],
+        tumorBoards: tbRes.status === "fulfilled" ? tbRes.value || [] : [],
+        digitalTwin: twinRes.status === "fulfilled" ? twinRes.value || null : null,
       };
     } catch (err) {
       hudEl.innerHTML = `<div class="hud-container"><div class="error-banner">${esc(err.message)}</div></div>`;
@@ -292,11 +296,13 @@ window.LanApp = window.LanApp || {};
                 <button type="button" id="clin-roster-toggle" class="btn btn-secondary clin-drawer-only" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">Patients (${roster.length})</button>
                 <button type="button" id="clin-write-rx-btn" class="btn btn-primary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">+ Write e-Rx</button>
                 <button type="button" id="clin-write-ds-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Discharge</button>
+                <button type="button" id="clin-write-tb-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+ Tumor Board</button>
                 <button type="button" id="clin-open-chat-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Open Clinical Room</button>
                 <button type="button" id="clin-open-vault-btn" class="btn btn-secondary" style="min-height:32px;padding:4px 12px;font-size:0.78rem;">Vault &amp; ER</button>
               </div>
             </div>
           </article>
+          ${ns.ops?.renderDigitalTwinCardHtml && clinOps.digitalTwin ? `<div class="clin-span-12">${ns.ops.renderDigitalTwinCardHtml(clinOps.digitalTwin, p.care_circle_id, "clinician")}</div>` : ""}
 
           <!-- Row 2 Left: Pre-Chemo Fit-for-Treatment Clearance Board -->
           <article class="hud-card clin-span-6">
@@ -377,6 +383,7 @@ window.LanApp = window.LanApp || {};
                 ${bio.systolic_bp != null ? `<span class="badge-pill">BP: ${esc(bio.systolic_bp)}/${esc(bio.diastolic_bp || "-")}</span>` : ""}
                 ${bio.heart_rate != null ? `<span class="badge-pill">HR: ${esc(bio.heart_rate)} bpm</span>` : ""}
                 ${bio.urine_output_ml != null ? `<span class="badge-pill">Urine: ${esc(bio.urine_output_ml)} ml</span>` : ""}
+                ${clinOps.digitalTwin?.latest_distress_score != null ? `<span class="badge-pill" style="${clinOps.digitalTwin.latest_distress_score >= 7 ? "background:#fef3c7;color:#b45309;font-weight:700;" : ""}">Distress: ${esc(clinOps.digitalTwin.latest_distress_score)}/10</span>` : ""}
                 <span style="font-size:0.74rem;color:var(--text-muted);">Last ${d.vitals_series.length} check-ins</span>
               </div>
             </div>
@@ -498,6 +505,14 @@ window.LanApp = window.LanApp || {};
                               ${
                                 r.cancer_localization && r.cancer_localization.target_organ
                                   ? `<button type="button" class="btn btn-secondary clin-rep-3d-btn" data-id="${esc(r.id)}" style="min-height:26px;padding:2px 8px;font-size:0.72rem;border-color:#fda4af;color:#be123c;background:#fff1f2;">🔬 View Highlighted Organ in 3D</button>`
+                                  : ""
+                              }
+                              ${
+                                r.hold_for_clinician_review
+                                  ? `<span class="badge-pill" style="background:#fee2e2;color:#b91c1c;">🔒 Held from Patient</span>
+                                     <button type="button" class="btn btn-primary clin-release-rep" data-id="${esc(r.id)}" data-title="${esc(r.title)}" style="min-height:26px;padding:2px 9px;font-size:0.73rem;">Release to Patient</button>`
+                                  : r.released_to_patient_at
+                                  ? `<span class="badge-pill" style="background:#e0f2fe;color:#0369a1;">🔓 Released</span>`
                                   : ""
                               }
                               ${
@@ -701,12 +716,12 @@ window.LanApp = window.LanApp || {};
           <article class="hud-card clin-span-12">
             <details class="clin-accordion" open>
               <summary class="hud-card-header clin-acc-summary">
-                <h3 class="hud-card-title">Hospital e-Prescriptions, Pharmacy Refills &amp; Discharge Continuity</h3>
-                <span class="badge-pill">${clinOps.prescriptions.length} e-Rx · ${clinOps.discharges.length} Discharge</span>
+                <h3 class="hud-card-title">Hospital e-Prescriptions, Tumor Board &amp; Discharge Continuity</h3>
+                <span class="badge-pill">${clinOps.prescriptions.length} e-Rx · ${clinOps.tumorBoards?.length || 0} Board · ${clinOps.discharges.length} Discharge</span>
               </summary>
               <div class="clin-acc-body" style="display:flex;flex-direction:column;gap:12px;">
                 ${ns.ops?.renderRxListHtml ? ns.ops.renderRxListHtml(clinOps.prescriptions, "clinician") : ""}
-                ${ns.ops?.renderTimelineAndDischargeHtml ? ns.ops.renderTimelineAndDischargeHtml(clinOps.timeline, clinOps.discharges, p.care_circle_id, "clinician") : ""}
+                ${ns.ops?.renderTimelineAndDischargeHtml ? ns.ops.renderTimelineAndDischargeHtml(clinOps.timeline, clinOps.discharges, p.care_circle_id, "clinician", undefined, clinOps.tumorBoards || []) : ""}
               </div>
             </details>
           </article>
@@ -925,6 +940,40 @@ window.LanApp = window.LanApp || {};
       btn.addEventListener("click", () => openQuickReviewModal(btn.dataset.id, btn.dataset.title));
     });
 
+    hudEl.querySelectorAll(".clin-release-rep").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const repId = btn.dataset.id;
+        const repTitle = btn.dataset.title || "Report";
+        const backdrop = document.getElementById("modal-backdrop");
+        const card = document.getElementById("modal-card");
+        card.innerHTML = `
+          <div class="modal-header"><h3>Release Report to Patient (UK NHS Walkthrough)</h3><button type="button" class="icon-btn" id="rel-close">✕</button></div>
+          <div style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:8px;">Unlocking <strong>${esc(repTitle)}</strong> allows the patient and family caregivers to read the plain-English summary, biomarkers, and download the original document.</div>
+          <form id="rel-form" style="display:flex;flex-direction:column;gap:10px;">
+            <label style="font-size:0.78rem;font-weight:700;">Clinician Walkthrough Note (visible to Patient)</label>
+            <textarea id="rel-note" class="input" rows="3" maxlength="1000">Reviewed together during consultation — clear to read in full.</textarea>
+            <button type="submit" class="btn btn-primary">Confirm &amp; Release to Patient</button>
+          </form>
+        `;
+        backdrop.classList.remove("hidden");
+        document.getElementById("rel-close").onclick = () => backdrop.classList.add("hidden");
+        document.getElementById("rel-form").onsubmit = async (ev) => {
+          ev.preventDefault();
+          try {
+            await ns.api.post(`/api/reports/${repId}/release`, {
+              clinician_note: document.getElementById("rel-note").value.trim() || null,
+              release_to_patient: true,
+            });
+            backdrop.classList.add("hidden");
+            ns.notify.toast("Report released to patient & Care Circle", "success");
+            loadWorkspace(selectedCircleId);
+          } catch (err) {
+            ns.notify.toast(err.message, "error");
+          }
+        };
+      });
+    });
+
     document.getElementById("clin-dose-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const drug = document.getElementById("cd-drug").value.trim();
@@ -1118,6 +1167,9 @@ window.LanApp = window.LanApp || {};
     document.getElementById("clin-write-ds-btn")?.addEventListener("click", () => {
       const dx = `${p.cancer_type || "Oncology Care"}${p.stage ? ` (${p.stage})` : ""}`;
       if (ns.ops?.openWriteDischargeModal) ns.ops.openWriteDischargeModal(p.care_circle_id, dx, () => loadWorkspace(selectedCircleId));
+    });
+    document.getElementById("clin-write-tb-btn")?.addEventListener("click", () => {
+      if (ns.ops?.openTumorBoardModal) ns.ops.openTumorBoardModal(p.care_circle_id, () => loadWorkspace(selectedCircleId));
     });
     if (ns.ops?.bindOpsActions) {
       ns.ops.bindOpsActions(hudEl, p.care_circle_id, () => loadWorkspace(selectedCircleId));

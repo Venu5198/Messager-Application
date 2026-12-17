@@ -322,7 +322,9 @@ class ReportService:
         return summary, questions
 
     @staticmethod
-    def to_out(rep: MedicalReport) -> MedicalReportOut:
+    def to_out(rep: MedicalReport, *, redact_for_patient: bool = False) -> MedicalReportOut:
+        is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
+        should_redact = redact_for_patient and is_held
         return MedicalReportOut(
             id=str(rep.id),
             care_circle_id=str(rep.care_circle_id),
@@ -334,21 +336,28 @@ class ReportService:
             original_filename=rep.original_filename,
             mime_type=rep.mime_type,
             size=rep.size,
-            extracted_text_preview=rep.extracted_text[:400],
-            biomarkers=[
+            extracted_text_preview="" if should_redact else rep.extracted_text[:400],
+            biomarkers=[] if should_redact else [
                 BiomarkerOut(
                     **b.model_dump(),
                     ctcae_grade=ReportService.grade_biomarker_ctcae(b.name, b.value),
                 )
                 for b in rep.biomarkers
             ],
-            ai_plain_summary=rep.ai_plain_summary,
-            doctor_questions=rep.doctor_questions,
-            cancer_localization=localization_to_out(getattr(rep, "cancer_localization", None)),
+            ai_plain_summary=(
+                "Held for Oncologist Review — Your oncology team has received this sensitive report and will walk through it with you directly before full details unlock."
+                if should_redact
+                else rep.ai_plain_summary
+            ),
+            doctor_questions=[] if should_redact else rep.doctor_questions,
+            cancer_localization=None if should_redact else localization_to_out(getattr(rep, "cancer_localization", None)),
             reviewed_by_id=str(rep.reviewed_by_id) if rep.reviewed_by_id else None,
             reviewed_by_name=rep.reviewed_by_name,
             reviewed_at=ensure_utc(rep.reviewed_at) if rep.reviewed_at else None,
             clinician_note=rep.clinician_note,
+            hold_for_clinician_review=is_held,
+            released_to_patient_at=ensure_utc(getattr(rep, "released_to_patient_at", None)),
+            released_by_name=getattr(rep, "released_by_name", None),
             disclaimer=rep.disclaimer,
             created_at=ensure_utc(rep.created_at) or utc_now(),
         )
@@ -363,6 +372,7 @@ class ReportService:
         category: str = "cbc",
         report_date: Optional[datetime] = None,
         notes: Optional[str] = None,
+        hold_for_clinician_review: bool = False,
         ip_address: Optional[str] = None,
     ) -> MedicalReportOut:
         circle = await self.circle_service.require_access(
@@ -440,6 +450,7 @@ class ReportService:
             ai_plain_summary=summary,
             doctor_questions=questions,
             cancer_localization=localization,
+            hold_for_clinician_review=bool(hold_for_clinician_review),
             disclaimer=NON_DIAGNOSTIC_DISCLAIMER,
             created_at=now,
         )
@@ -449,19 +460,27 @@ class ReportService:
             circle.updated_at = now
             await circle.save()
         out = self.to_out(rep)
-        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
-        await ws_manager.broadcast_to_users(recipients, WSEventType.REPORT_ANALYZED, out.model_dump(mode="json"))
-        await ws_manager.broadcast_to_users(
-            recipients,
-            WSEventType.CLINICAL_UPDATED,
-            {
-                "care_circle_id": str(circle.id),
-                "kind": "report",
-                "report_id": out.id,
-                "cancer_localization": out.cancer_localization.model_dump(mode="json") if out.cancer_localization else None,
-            },
-        )
-        return out
+        staff_recipients = [str(uid) for uid in circle.clinician_ids]
+        patient_recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids}]
+        if hold_for_clinician_review:
+            if staff_recipients:
+                await ws_manager.broadcast_to_users(staff_recipients, WSEventType.REPORT_ANALYZED, out.model_dump(mode="json"))
+            redacted = self.to_out(rep, redact_for_patient=True)
+            await ws_manager.broadcast_to_users(patient_recipients, WSEventType.REPORT_ANALYZED, redacted.model_dump(mode="json"))
+        else:
+            recipients = [*staff_recipients, *patient_recipients]
+            await ws_manager.broadcast_to_users(recipients, WSEventType.REPORT_ANALYZED, out.model_dump(mode="json"))
+            await ws_manager.broadcast_to_users(
+                recipients,
+                WSEventType.CLINICAL_UPDATED,
+                {
+                    "care_circle_id": str(circle.id),
+                    "kind": "report",
+                    "report_id": out.id,
+                    "cancer_localization": out.cancer_localization.model_dump(mode="json") if out.cancer_localization else None,
+                },
+            )
+        return self.to_out(rep, redact_for_patient=(current_user.role in ("patient", "caregiver")))
 
     async def list_reports(
         self, current_user: User, circle_id: str, *, ip_address: Optional[str] = None
@@ -470,7 +489,8 @@ class ReportService:
             current_user, circle_id, scope="reports", audit_action="list_reports", ip_address=ip_address
         )
         rows = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").to_list()
-        return [self.to_out(r) for r in rows]
+        redact = current_user.role in ("patient", "caregiver")
+        return [self.to_out(r, redact_for_patient=redact) for r in rows]
 
     async def get_report_file(
         self, current_user: User, report_id: str, *, ip_address: Optional[str] = None
@@ -482,6 +502,12 @@ class ReportService:
         await self.circle_service.require_access(
             current_user, str(rep.care_circle_id), scope="reports", audit_action="download_report", ip_address=ip_address
         )
+        is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
+        if is_held and current_user.role in ("patient", "caregiver"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This report is currently held for oncologist walkthrough before patient download",
+            )
         root = self.settings.resolved_storage_path.resolve()
         disk_path = (root / rep.storage_path).resolve()
         if not disk_path.is_relative_to(root) or not disk_path.is_file():
@@ -534,8 +560,22 @@ class ReportService:
         rep.reviewed_by_name = current_user.display_name
         rep.reviewed_at = utc_now()
         rep.clinician_note = payload.clinician_note.strip()[:1000] if payload.clinician_note and payload.clinician_note.strip() else None
+        if getattr(payload, "release_to_patient", True):
+            rep.hold_for_clinician_review = False
+            rep.released_to_patient_at = rep.reviewed_at
+            rep.released_by_name = current_user.display_name
         await rep.save()
         out = self.to_out(rep)
         recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
         await ws_manager.broadcast_to_users(recipients, WSEventType.REPORT_REVIEWED, out.model_dump(mode="json"))
         return out
+
+    async def release_report_to_patient(
+        self,
+        current_user: User,
+        report_id: str,
+        payload: ReportReviewRequest,
+        *,
+        ip_address: Optional[str] = None,
+    ) -> MedicalReportOut:
+        return await self.review_report(current_user, report_id, payload, ip_address=ip_address)

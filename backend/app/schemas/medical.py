@@ -125,12 +125,16 @@ class SymptomLogCreateRequest(BaseModel):
     diastolic_bp: Optional[int] = Field(default=None, ge=30, le=160)
     weight_kg: Optional[float] = Field(default=None, ge=15.0, le=300.0)
     urine_output_ml: Optional[int] = Field(default=None, ge=0, le=10000)
+    distress_score: Optional[int] = Field(default=None, ge=0, le=10)
+    distress_factors: list[str] = Field(default_factory=list)
     pain_score: int = Field(default=0, ge=0, le=10)
     nausea_score: int = Field(default=0, ge=0, le=10)
     fatigue_score: int = Field(default=0, ge=0, le=10)
     neuropathy_score: int = Field(default=0, ge=0, le=10)
     appetite_score: int = Field(default=5, ge=0, le=10)
     mood_score: int = Field(default=5, ge=0, le=10)
+    distress_score: Optional[int] = Field(default=None, ge=0, le=10)
+    distress_factors: list[str] = Field(default_factory=list)
     hydration_ml: Optional[int] = Field(default=None, ge=0, le=10000)
     red_flags: list[str] = Field(default_factory=list)
     stools_per_day: Optional[int] = Field(default=None, ge=0, le=40)
@@ -161,6 +165,8 @@ class SymptomLogOut(BaseModel):
     neuropathy_score: int
     appetite_score: int
     mood_score: int
+    distress_score: Optional[int] = None
+    distress_factors: list[str] = Field(default_factory=list)
     hydration_ml: Optional[int] = None
     red_flags: list[str]
     stools_per_day: Optional[int] = None
@@ -319,12 +325,16 @@ class MedicalReportOut(BaseModel):
     reviewed_by_name: Optional[str] = None
     reviewed_at: Optional[datetime] = None
     clinician_note: Optional[str] = None
+    hold_for_clinician_review: bool = False
+    released_to_patient_at: Optional[datetime] = None
+    released_by_name: Optional[str] = None
     disclaimer: str
     created_at: datetime
 
 
 class ReportReviewRequest(BaseModel):
     clinician_note: Optional[str] = Field(default=None, max_length=1000)
+    release_to_patient: bool = True
 
 
 class StatusBroadcastRequest(BaseModel):
@@ -440,6 +450,8 @@ class DailyCheckinRequest(BaseModel):
     diastolic_bp: Optional[int] = Field(default=None, ge=30, le=160)
     weight_kg: Optional[float] = Field(default=None, ge=15.0, le=300.0)
     urine_output_ml: Optional[int] = Field(default=None, ge=0, le=10000)
+    distress_score: Optional[int] = Field(default=None, ge=0, le=10)
+    distress_factors: list[str] = Field(default_factory=list)
     pain_score: int = Field(default=0, ge=0, le=10)
     nausea_score: int = Field(default=0, ge=0, le=10)
     neuropathy_score: int = Field(default=0, ge=0, le=10)

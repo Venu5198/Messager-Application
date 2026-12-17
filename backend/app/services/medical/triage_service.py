@@ -135,6 +135,11 @@ class TriageService:
         if payload.urine_output_ml is not None and payload.urine_output_ml < 400:
             amber_reasons.append(f"Low 24h urine output ({payload.urine_output_ml} ml < 400 ml)")
 
+        if getattr(payload, "distress_score", None) is not None and payload.distress_score >= 7:
+            amber_reasons.append(
+                f"Elevated Psycho-Oncology Distress (Distress Thermometer {payload.distress_score}/10 — support check-in recommended)"
+            )
+
         if payload.pain_score >= 9:
             red_reasons.append(f"Severe pain ({payload.pain_score}/10)")
         elif payload.pain_score >= 7:
@@ -193,6 +198,8 @@ class TriageService:
             neuropathy_score=log.neuropathy_score,
             appetite_score=log.appetite_score,
             mood_score=log.mood_score,
+            distress_score=getattr(log, "distress_score", None),
+            distress_factors=list(getattr(log, "distress_factors", []) or []),
             hydration_ml=log.hydration_ml,
             red_flags=log.red_flags,
             stools_per_day=getattr(log, "stools_per_day", None),
@@ -262,6 +269,8 @@ class TriageService:
             neuropathy_score=payload.neuropathy_score,
             appetite_score=payload.appetite_score,
             mood_score=payload.mood_score,
+            distress_score=getattr(payload, "distress_score", None),
+            distress_factors=[f.strip() for f in (getattr(payload, "distress_factors", []) or []) if f.strip()][:12],
             hydration_ml=payload.hydration_ml,
             red_flags=[f.strip() for f in payload.red_flags if f.strip()][:15],
             stools_per_day=payload.stools_per_day,

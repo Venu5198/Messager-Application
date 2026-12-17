@@ -33,6 +33,7 @@ from backend.app.models.medical.hospital_ops import (
     DischargeSummary,
     EPrescription,
     InsurancePreAuth,
+    TumorBoardConsensus,
 )
 from backend.app.models.medical.medical_report import MedicalReport
 from backend.app.models.medical.medication import Medication, MedicationLog
@@ -84,6 +85,7 @@ DOCUMENT_MODELS = [
     BillingLedgerItem,
     InsurancePreAuth,
     DischargeSummary,
+    TumorBoardConsensus,
 ]
 
 

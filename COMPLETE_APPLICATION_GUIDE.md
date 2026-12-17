@@ -8,7 +8,7 @@
 
 1. [Executive Overview (30-Second Pitch)](#1-executive-overview-30-second-pitch)
 2. [Verified Technology Stack](#2-verified-technology-stack)
-3. [System Architecture & Data Model (32 Collections · 119 OpenAPI Routes)](#3-system-architecture--data-model-32-collections--119-openapi-routes)
+3. [System Architecture & Data Model (37 Collections · 166 OpenAPI Operations)](#3-system-architecture--data-model-37-collections--166-openapi-operations)
 4. [High-Level & Low-Level Workflows (HLA / LLA)](#4-high-level--low-level-workflows-hla--lla)
 5. [Five Role-Based Portals & Access Isolation](#5-five-role-based-portals--access-isolation)
 6. [Unified Multi-Organ 3D Atlas & Report-to-Organ Highlighting](#6-unified-multi-organ-3d-atlas--report-to-organ-highlighting)
@@ -39,9 +39,9 @@ Every entry below is verified directly against [requirements.txt](requirements.t
 
 | Layer | Technology | Exact Role in OncoCircle AI |
 | :--- | :--- | :--- |
-| **API Framework** | **Python 3.12+ / FastAPI** | `fastapi>=0.115.0`, `pydantic>=2.9.0`, `pydantic-settings>=2.6.0` — Modular monolith across **18 API routers** (**119 OpenAPI endpoints** + `/api/health` + `/ws`) |
+| **API Framework** | **Python 3.12+ / FastAPI** | `fastapi>=0.115.0`, `pydantic>=2.9.0`, `pydantic-settings>=2.6.0` — Modular monolith across **19 API routers** (**140 paths / 166 OpenAPI operations** + `/ws`) |
 | **ASGI Server** | **Uvicorn (standard)** | `uvicorn[standard]>=0.32.0` — Multi-port async HTTP + WebSocket runtime (`backend.app.portal_runner`: shared `:8000` + role-locked `:8001–:8005` in one shared event loop) |
-| **Database & ODM** | **MongoDB 7 + Beanie + PyMongo Async** | `mongo:7`, `beanie>=2.0.0`, `pymongo>=4.10.0` (`AsyncMongoClient`, zero SQLite/Motor) across **36 collections** |
+| **Database & ODM** | **MongoDB 7 + Beanie + PyMongo Async** | `mongo:7`, `beanie>=2.0.0`, `pymongo>=4.10.0` (`AsyncMongoClient`, zero SQLite/Motor) across **37 collections** |
 | **Auth & Sessions** | **Argon2id + Revocable Tokens** | `argon2-cffi>=23.1.0` password hashes + hashed tokens in `user_sessions` (`ACCESS_TOKEN_EXPIRE_MINUTES=1440`) |
 | **Real-Time & Calls** | **FastAPI WebSockets + WebRTC** | `websockets>=13.1` on `/ws` for instant messages, presence, typing, receipts, SOS banners, 3D updates, and P2P audio/video signaling |
 | **3D Anatomy Engine** | **Three.js + Local GLB Models** | Bundled [three-bundle.min.js](frontend/js/vendor/three-bundle.min.js) loading local [human_body.glb](frontend/static/models/human_body.glb) (`54` meshes) + [anatomy_atlas.glb](frontend/static/models/anatomy_atlas.glb) (`38` organ sub-meshes, `171,773` triangles) |
@@ -49,11 +49,11 @@ Every entry below is verified directly against [requirements.txt](requirements.t
 | **Frontend Stack** | **HTML5 + CSS3 + Vanilla JS** | Zero-build responsive multi-page UI (`/welcome`, `/login`, `/`), unified clinical light theme, **A+ Easy-Read**, **Big Tap** neuropathy mode, Web Speech dictation & read-aloud |
 | **AI Provider Router** | **ModelRouter** | Supports offline **deterministic** rules, local **Ollama** (`http://127.0.0.1:11434`), or **xAI Grok** (`https://api.x.ai/v1`) via `httpx>=0.27.2` |
 | **LAN HTTPS Proxy** | **Nginx Alpine (`https-proxy`)** | TLS 1.2/1.3 reverse proxy on `:8443` + role-locked HTTP virtual hosts on `:8001–:8005` forwarding REST & WS/WSS to `backend:8000` |
-| **CI/CD & Testing** | **Pytest + GitHub Actions** | `pytest>=8.3.0`, `pytest-asyncio>=0.24.0`, `node --check`, `python -m compileall`, Docker smoke checks (**51 automated tests** across **15 test files**) |
+| **CI/CD & Testing** | **Pytest + GitHub Actions** | `pytest>=8.3.0`, `pytest-asyncio>=0.24.0`, `node --check`, `python -m compileall`, Docker smoke checks (**52 automated tests** across **16 test files**) |
 
 ---
 
-## 3. System Architecture & Data Model (32 Collections · 119 OpenAPI Routes)
+## 3. System Architecture & Data Model (37 Collections · 166 OpenAPI Operations)
 
 ### Repository Layout
 
@@ -93,11 +93,19 @@ Messager Application/
 3. **Medication & Surveillance Worker (`_medication_worker_loop`, every `15s`):** Dispatches medication dose reminders, escalates missed critical doses, and marks overdue survivorship surveillance milestones.
 4. **AI Reminder Worker (`_reminder_worker_loop`, default `15s`):** Pushes `agent.reminder_due` notifications over WebSocket when `OncoGuide AI` reminders become due.
 
-### All 32 MongoDB Collections (`DOCUMENT_MODELS`)
+### All 37 MongoDB Collections (`DOCUMENT_MODELS`)
 
 - **Core Messaging, Auth & Media (`9`):** `User`, `UserSession`, `Conversation`, `Message`, `MessageState`, `MessageReaction`, `MessageReceipt`, `Attachment`, `ScheduledMessage`.
-- **Oncology Care, 3D Atlas, Clinician & Audit (`17`):** `CareCircle`, `PhiAuditLog`, `SymptomLog`, `TriageAlert`, `TreatmentCycle`, `Medication`, `MedicationLog`, `MedicalReport`, `HelpRequest`, `ActivityLog`, `CareAppointment`, `ClinicalNote`, `ClinicalOrder`, `ClinicalPhoto`, `ChemoDoseLog`, `SurveillanceItem`, `PainPin`.
+- **Oncology Care, 3D Atlas, Clinician, Hospital Ops & Audit (`22`):** `CareCircle`, `PhiAuditLog`, `SymptomLog`, `TriageAlert`, `TreatmentCycle`, `Medication`, `MedicationLog`, `MedicalReport`, `HelpRequest`, `ActivityLog`, `CareAppointment`, `ClinicalNote`, `ClinicalOrder`, `ClinicalPhoto`, `ChemoDoseLog`, `SurveillanceItem`, `PainPin`, `EPrescription`, `RefillRequest`, `HospitalBill`, `DischargeSummary`, `TumorBoardConsensus`.
 - **Personal OncoGuide AI (`6`):** `UserAgent`, `AgentMemory`, `AgentSession`, `AgentTask`, `AgentExecution`, `AgentPermission`.
+
+### Futuristic Global Oncology Capabilities
+
+1. **Patient Digital Twin Readiness (`GET /api/care-circles/{circle_id}/digital-twin`):** Real-time `0–100` treatment readiness score combining hydration, medication adherence, ANC trends, pain trajectory, and distress thermometer with `🔊 Read Brief`.
+2. **HL7 FHIR R4 `mCODE` Export (`GET /api/care-circles/{circle_id}/fhir-export`):** Standards-compliant FHIR R4 `Bundle` (`Patient`, `Condition`, biomarker/vitals `Observation`, `MedicationRequest`) with interactive modal preview & `.json` export.
+3. **UK NHS Clinician Release-Hold (`hold_for_clinician_review` + `POST /api/reports/{report_id}/release`):** Redacts sensitive pathology/scan biomarkers, Visit Summary lab flags, FHIR observations, and file downloads (`403`) until the oncologist releases them with a walkthrough note.
+4. **Psycho-Oncology Distress Thermometer (`0–10` + chips):** Embedded into **1-Min Cancer Check-In** with deterministic `AMBER` alerting whenever `distress_score >= 7`.
+5. **TMC-Navya Virtual Tumor Board Consensus (`POST/GET /api/care-circles/{circle_id}/tumor-board`):** Captures multi-specialty MedOnc/SurgOnc/RadOnc decisions + patient goals and injects `tumor_board` events directly into **Chronological Cancer Care Timeline**.
 
 ---
 
@@ -465,7 +473,7 @@ Get-ChildItem frontend\js -Filter *.js | ForEach-Object { node --check $_.FullNa
 # 2. Verify Python compilation
 .\.venv\Scripts\python.exe -m compileall -q backend scripts
 
-# 3. Run full 51-test suite against MongoDB
+# 3. Run full 52-test suite against MongoDB
 .\.venv\Scripts\pytest.exe backend/tests -v --tb=short
 ```
 

@@ -26,6 +26,11 @@ from backend.app.schemas.hospital_ops import (
     RxRefillRequest,
     TreatmentTimelineEventOut,
 )
+from backend.app.schemas.hospital_ops import (
+    DigitalTwinOut,
+    TumorBoardCreateRequest,
+    TumorBoardOut,
+)
 from backend.app.schemas.medical import AppointmentOut
 from backend.app.services.medical.hospital_ops_service import HospitalOpsService
 
@@ -241,3 +246,44 @@ async def get_cancer_treatment_timeline(
     current_user: User = Depends(get_current_user),
 ) -> list[TreatmentTimelineEventOut]:
     return await HospitalOpsService().get_treatment_timeline(current_user, circle_id)
+
+
+@router.post(
+    "/care-circles/{circle_id}/tumor-board",
+    response_model=TumorBoardOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_tumor_board_consensus(
+    circle_id: str,
+    payload: TumorBoardCreateRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> TumorBoardOut:
+    ip = request.client.host if request.client else None
+    return await HospitalOpsService().create_tumor_board(current_user, circle_id, payload, ip_address=ip)
+
+
+@router.get("/care-circles/{circle_id}/tumor-board", response_model=list[TumorBoardOut])
+async def list_tumor_board_consensus(
+    circle_id: str,
+    current_user: User = Depends(get_current_user),
+) -> list[TumorBoardOut]:
+    return await HospitalOpsService().list_tumor_boards(current_user, circle_id)
+
+
+@router.get("/care-circles/{circle_id}/digital-twin", response_model=DigitalTwinOut)
+async def get_patient_digital_twin(
+    circle_id: str,
+    current_user: User = Depends(get_current_user),
+) -> DigitalTwinOut:
+    return await HospitalOpsService().get_digital_twin(current_user, circle_id)
+
+
+@router.get("/care-circles/{circle_id}/fhir-export")
+async def export_fhir_mcode_bundle(
+    circle_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    ip = request.client.host if request.client else None
+    return await HospitalOpsService().get_fhir_mcode_bundle(current_user, circle_id, ip_address=ip)

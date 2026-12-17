@@ -389,6 +389,10 @@ window.LanApp = window.LanApp || {};
                 <span class="ux-field-label">Clinical Summary Notes <span class="ux-opt-tag">Optional</span></span>
                 <textarea id="adm-rep-notes" class="input" rows="2" placeholder="Paste key impression or biomarker lines for instant AI extraction..."></textarea>
               </label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:0.77rem;color:var(--text-secondary);cursor:pointer;">
+                <input id="adm-rep-hold" type="checkbox" />
+                <span>Hold sensitive Pathology/Scan until Oncologist walkthrough (UK NHS Rule)</span>
+              </label>
               <button type="submit" id="adm-upload-btn" class="btn btn-primary">Upload &amp; Sync AI Localization</button>
             </form>
           </article>
@@ -414,7 +418,10 @@ window.LanApp = window.LanApp || {};
                               ? `<span class="adm-loc-pill">3D Target: ${esc((ns.bodymap3d?.SUBSITE_LABELS?.[r.cancer_localization.cancer_subsite] || r.cancer_localization.cancer_subsite || r.cancer_localization.target_organ))}</span>`
                               : ""
                           }</strong>
-                          <span class="triage-badge ${r.reviewed_at ? "green" : "amber"}">${r.reviewed_at ? `✓ Reviewed by ${esc(r.reviewed_by_name || "MD")}` : "Pending Doctor Review"}</span>
+                          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                            ${r.hold_for_clinician_review ? `<span class="triage-badge red">🔒 Held for MD Walkthrough</span>` : ""}
+                            <span class="triage-badge ${r.reviewed_at ? "green" : "amber"}">${r.reviewed_at ? `✓ Reviewed by ${esc(r.reviewed_by_name || "MD")}` : "Pending Doctor Review"}</span>
+                          </div>
                         </div>
                         ${r.biomarkers?.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;">${r.biomarkers.map((b) => `<span class="biomarker-pill ${esc(b.flag)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}</span>`).join("")}</div>` : ""}
                         ${r.ai_plain_summary ? `<div style="font-size:0.78rem;color:var(--text-secondary);">${esc(r.ai_plain_summary)}</div>` : ""}
@@ -600,6 +607,9 @@ window.LanApp = window.LanApp || {};
         fd.append("category", document.getElementById("adm-rep-cat").value);
         const notesVal = document.getElementById("adm-rep-notes").value.trim();
         if (notesVal) fd.append("notes", notesVal);
+        if (document.getElementById("adm-rep-hold")?.checked) {
+          fd.append("hold_for_clinician_review", "true");
+        }
         await ns.api.upload(`/api/admin/patients/${sel.care_circle_id}/reports`, fd);
         ns.notify.toast("Document uploaded — AI extracted & synced to Patient + Oncologist", "success", 4000);
         loadWorkspace(sel.care_circle_id);

@@ -15,10 +15,13 @@ from backend.app.models.medical.hospital_ops import (
     EPrescription,
     InsurancePreAuth,
     RxMedicationItem,
+    TumorBoardConsensus,
 )
 from backend.app.models.medical.medical_report import MedicalReport
 from backend.app.models.medical.medication import Medication
+from backend.app.models.medical.symptom_log import SymptomLog
 from backend.app.models.medical.treatment_cycle import TreatmentCycle
+from backend.app.models.medical.triage_alert import TriageAlert
 from backend.app.models.user import User
 from backend.app.repositories.user_repository import UserRepository
 from backend.app.schemas.clinician import ClinicalOrderOut
@@ -29,6 +32,7 @@ from backend.app.schemas.hospital_ops import (
     BillingLedgerItemOut,
     BillingSummaryOut,
     CircleBillingOverviewOut,
+    DigitalTwinOut,
     DischargeSummaryCreateRequest,
     DischargeSummaryOut,
     EPrescriptionCreateRequest,
@@ -43,13 +47,17 @@ from backend.app.schemas.hospital_ops import (
     RxRefillDecisionRequest,
     RxRefillRequest,
     TreatmentTimelineEventOut,
+    TumorBoardCreateRequest,
+    TumorBoardOut,
 )
 from backend.app.schemas.medical import AppointmentOut
 from backend.app.schemas.message import SendMessageRequest
+from backend.app.services.medical.activity_service import ActivityService
 from backend.app.services.medical.appointment_service import AppointmentService
 from backend.app.services.medical.audit_service import AuditService
 from backend.app.services.medical.care_circle_service import CareCircleService
 from backend.app.services.medical.clinician_service import ClinicianService
+from backend.app.services.medical.medication_service import MedicationService
 from backend.app.utils import ensure_utc, parse_object_id, utc_now
 from backend.app.websocket.events import WSEventType
 from backend.app.websocket.manager import ws_manager
@@ -871,17 +879,38 @@ class HospitalOpsService:
         if not (user.role == "hospital_admin" and getattr(circle.consent_settings, "hospital_admin_dropbox_only", False)):
             reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).to_list()
             for r in reports:
+                is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
+                hide_details = is_held and user.role in ("patient", "caregiver")
+                sub = (
+                    "Held for Oncologist walkthrough before patient release"
+                    if hide_details
+                    else (r.ai_plain_summary[:140] if r.ai_plain_summary else None)
+                )
                 events.append(
                     TreatmentTimelineEventOut(
                         event_id=f"rep-{r.id}",
                         event_type="report",
                         title=f"{r.category.upper()} Report: {r.title}",
-                        subtitle=r.patient_summary[:140] if r.patient_summary else None,
-                        status="reviewed" if getattr(r, "reviewed_by_id", None) else "uploaded",
-                        occurred_at=ensure_utc(r.uploaded_at) or utc_now(),
+                        subtitle=sub,
+                        status="held_for_md" if is_held else ("reviewed" if getattr(r, "reviewed_by_id", None) else "uploaded"),
+                        occurred_at=ensure_utc(getattr(r, "report_date", None)) or ensure_utc(r.created_at) or utc_now(),
                         resource_id=str(r.id),
                     )
                 )
+
+        tb_notes = await TumorBoardConsensus.find(TumorBoardConsensus.care_circle_id == circle.id).to_list()
+        for tb in tb_notes:
+            events.append(
+                TreatmentTimelineEventOut(
+                    event_id=f"tb-{tb.id}",
+                    event_type="tumor_board",
+                    title=f"Tumor Board Consensus: {tb.board_title}",
+                    subtitle=tb.consensus_plan[:140],
+                    status="consensus",
+                    occurred_at=ensure_utc(tb.created_at) or utc_now(),
+                    resource_id=str(tb.id),
+                )
+            )
 
         discharges = await DischargeSummary.find(DischargeSummary.care_circle_id == circle.id).to_list()
         for d in discharges:
@@ -927,3 +956,315 @@ class HospitalOpsService:
 
         events.sort(key=lambda ev: ev.occurred_at, reverse=True)
         return events
+
+    async def create_tumor_board(
+        self,
+        clinician: User,
+        circle_id: str,
+        payload: TumorBoardCreateRequest,
+        *,
+        ip_address: Optional[str] = None,
+    ) -> TumorBoardOut:
+        if clinician.role != "clinician":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Clinician role required for Tumor Board consensus")
+        circle = await self.circle_service.require_access(
+            clinician, circle_id, scope="reports", audit_action="create_tumor_board", ip_address=ip_address
+        )
+        tb = TumorBoardConsensus(
+            care_circle_id=circle.id,
+            patient_id=circle.patient_id,
+            authored_by_id=clinician.id,
+            board_title=payload.board_title.strip(),
+            medical_oncology_view=payload.medical_oncology_view.strip() if payload.medical_oncology_view else None,
+            surgical_oncology_view=payload.surgical_oncology_view.strip() if payload.surgical_oncology_view else None,
+            radiation_oncology_view=payload.radiation_oncology_view.strip() if payload.radiation_oncology_view else None,
+            consensus_plan=payload.consensus_plan.strip(),
+            patient_constraints=payload.patient_constraints.strip() if payload.patient_constraints else None,
+            evidence_summary=payload.evidence_summary.strip() if payload.evidence_summary else None,
+            created_at=utc_now(),
+        )
+        await tb.insert()
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CLINICAL_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "tumor_board", "id": str(tb.id)},
+        )
+        return TumorBoardOut(
+            id=str(tb.id),
+            care_circle_id=str(tb.care_circle_id),
+            patient_id=str(tb.patient_id),
+            board_title=tb.board_title,
+            medical_oncology_view=tb.medical_oncology_view,
+            surgical_oncology_view=tb.surgical_oncology_view,
+            radiation_oncology_view=tb.radiation_oncology_view,
+            consensus_plan=tb.consensus_plan,
+            patient_constraints=tb.patient_constraints,
+            evidence_summary=tb.evidence_summary,
+            authored_by_name=clinician.display_name,
+            created_at=ensure_utc(tb.created_at) or utc_now(),
+        )
+
+    async def list_tumor_boards(self, user: User, circle_id: str) -> list[TumorBoardOut]:
+        scope = "hospital_ops" if user.role == "hospital_admin" else "reports"
+        circle = await self.circle_service.require_access(user, circle_id, scope=scope)
+        rows = (
+            await TumorBoardConsensus.find(TumorBoardConsensus.care_circle_id == circle.id)
+            .sort("-created_at")
+            .to_list()
+        )
+        uids = list({r.authored_by_id for r in rows})
+        users = await self.user_repo.get_by_ids(uids) if uids else []
+        umap = {u.id: u.display_name for u in users}
+        return [
+            TumorBoardOut(
+                id=str(r.id),
+                care_circle_id=str(r.care_circle_id),
+                patient_id=str(r.patient_id),
+                board_title=r.board_title,
+                medical_oncology_view=r.medical_oncology_view,
+                surgical_oncology_view=r.surgical_oncology_view,
+                radiation_oncology_view=r.radiation_oncology_view,
+                consensus_plan=r.consensus_plan,
+                patient_constraints=r.patient_constraints,
+                evidence_summary=r.evidence_summary,
+                authored_by_name=umap.get(r.authored_by_id, "Tumor Board"),
+                created_at=ensure_utc(r.created_at) or utc_now(),
+            )
+            for r in rows
+        ]
+
+    async def get_digital_twin(self, user: User, circle_id: str) -> DigitalTwinOut:
+        scope = "hospital_ops" if user.role == "hospital_admin" else "general"
+        circle = await self.circle_service.require_access(user, circle_id, scope=scope)
+
+        cycles = await TreatmentCycle.find(TreatmentCycle.care_circle_id == circle.id).to_list()
+        phase = ActivityService.compute_cycle_phase(cycles)
+        alerts = await TriageAlert.find(
+            TriageAlert.care_circle_id == circle.id,
+            TriageAlert.status != "resolved",
+        ).to_list()
+        red_cnt = sum(1 for a in alerts if a.severity == "red")
+        amber_cnt = sum(1 for a in alerts if a.severity == "amber")
+
+        syms = (
+            await SymptomLog.find(SymptomLog.care_circle_id == circle.id)
+            .sort("-recorded_at")
+            .limit(10)
+            .to_list()
+        )
+        latest_sym = syms[0] if syms else None
+        latest_temp = next((s.temperature_c for s in syms if s.temperature_c is not None), None)
+        latest_distress = next((getattr(s, "distress_score", None) for s in syms if getattr(s, "distress_score", None) is not None), None)
+
+        pain_trend = "stable"
+        if len(syms) >= 2:
+            delta = syms[0].pain_score - syms[1].pain_score
+            if delta >= 2:
+                pain_trend = "rising"
+            elif delta <= -2:
+                pain_trend = "improving"
+
+        hydration_pct = 0
+        if user.role != "hospital_admin":
+            act_summary = await ActivityService().get_daily_summary(user, circle_id)
+            hydration_pct = int(getattr(act_summary, "water_pct", 0) or 0)
+        meds = await MedicationService().list_medications(user, circle_id) if user.role != "hospital_admin" else []
+        adherence_pct = int(round(sum(1 for m in meds if m.taken_today) * 100 / len(meds))) if meds else 100
+
+        reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").to_list()
+        latest_anc = None
+        for rep in reports:
+            is_held = bool(getattr(rep, "hold_for_clinician_review", False)) and not getattr(rep, "released_to_patient_at", None)
+            if is_held and user.role in ("patient", "caregiver"):
+                continue
+            for b in rep.biomarkers:
+                if b.name == "ANC":
+                    latest_anc = b.value
+                    break
+            if latest_anc is not None:
+                break
+
+        score = 100
+        factors: list[str] = []
+        if red_cnt:
+            score -= min(50, red_cnt * 35)
+            factors.append(f"{red_cnt} open RED alert(s)")
+        if amber_cnt:
+            score -= min(25, amber_cnt * 12)
+            factors.append(f"{amber_cnt} open AMBER alert(s)")
+        if phase.is_nadir_window:
+            score -= 10
+            factors.append("Days 7–14 Nadir immunity watch")
+        if latest_anc is not None and latest_anc < 1.5:
+            score -= 35 if latest_anc < 1.0 else 20
+            factors.append(f"ANC {latest_anc} x10^9/L")
+        if latest_temp is not None and latest_temp >= 38.0:
+            score -= 35
+            factors.append(f"Fever {latest_temp:.1f}°C")
+        if hydration_pct < 50:
+            score -= 8
+            factors.append(f"Hydration {hydration_pct}% of daily goal")
+        if latest_distress is not None and latest_distress >= 7:
+            score -= 8
+            factors.append(f"Elevated distress {latest_distress}/10")
+
+        score = max(5, min(100, score))
+        band = "hold_review" if (score < 60 or red_cnt > 0 or (latest_anc is not None and latest_anc < 1.0)) else ("caution" if score < 82 else "optimal")
+
+        next_appts = (
+            await CareAppointment.find(
+                CareAppointment.care_circle_id == circle.id,
+                CareAppointment.status != "completed",
+                CareAppointment.status != "cancelled",
+            )
+            .sort("+scheduled_at")
+            .limit(1)
+            .to_list()
+        )
+        next_milestone = next_appts[0].title if next_appts else None
+        loc = getattr(circle, "cancer_localization", None)
+        organ_lbl = f"{loc.target_organ} ({loc.cancer_subsite})" if loc and loc.target_organ else circle.cancer_type
+        summary_banner = (
+            "Strong daily readiness — keep hydration & meds steady."
+            if band == "optimal"
+            else ("Moderate caution — monitor symptoms & pre-chemo labs closely." if band == "caution" else "Clinical hold/review advised before next infusion.")
+        )
+
+        return DigitalTwinOut(
+            care_circle_id=str(circle.id),
+            chemo_readiness_score=score,
+            readiness_band=band,
+            hydration_pct=hydration_pct,
+            adherence_pct=adherence_pct,
+            latest_anc=latest_anc,
+            latest_temp_c=latest_temp,
+            latest_distress_score=latest_distress,
+            pain_trend=pain_trend,
+            in_nadir_window=phase.is_nadir_window,
+            open_red_alerts=red_cnt,
+            open_amber_alerts=amber_cnt,
+            target_organ_label=organ_lbl,
+            next_milestone=next_milestone,
+            summary_banner=summary_banner,
+            factors=factors or ["All monitored parameters within calm baseline"],
+        )
+
+    async def get_fhir_mcode_bundle(self, user: User, circle_id: str, *, ip_address: Optional[str] = None) -> dict:
+        scope = "hospital_ops" if user.role == "hospital_admin" else "reports"
+        circle = await self.circle_service.require_access(
+            user, circle_id, scope=scope, audit_action="export_fhir_mcode", ip_address=ip_address
+        )
+        patient = await self.user_repo.get_by_id(circle.patient_id)
+        now_iso = utc_now().isoformat()
+        pid = str(circle.patient_id)
+        cid = str(circle.id)
+
+        entries: list[dict] = [
+            {
+                "fullUrl": f"urn:uuid:patient-{pid}",
+                "resource": {
+                    "resourceType": "Patient",
+                    "id": pid,
+                    "meta": {"profile": ["http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-patient"]},
+                    "name": [{"text": patient.display_name if patient else "Patient"}],
+                    "communication": [{"language": {"text": getattr(patient, "preferred_language", "en") or "en"}, "preferred": True}],
+                },
+            },
+            {
+                "fullUrl": f"urn:uuid:condition-{cid}",
+                "resource": {
+                    "resourceType": "Condition",
+                    "id": f"cancer-{cid}",
+                    "meta": {"profile": ["http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-primary-cancer-condition"]},
+                    "clinicalStatus": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/condition-clinical", "code": "active"}]},
+                    "code": {"text": circle.cancer_type or "Oncology Condition"},
+                    "stage": [{"summary": {"text": circle.stage}}] if circle.stage else [],
+                    "bodySite": (
+                        [{"text": f"{circle.cancer_localization.target_organ} / {circle.cancer_localization.cancer_subsite}"}]
+                        if getattr(circle, "cancer_localization", None)
+                        else []
+                    ),
+                    "subject": {"reference": f"Patient/{pid}"},
+                },
+            },
+        ]
+
+        syms = await SymptomLog.find(SymptomLog.care_circle_id == circle.id).sort("-recorded_at").limit(5).to_list()
+        for s in syms:
+            entries.append(
+                {
+                    "fullUrl": f"urn:uuid:obs-sym-{s.id}",
+                    "resource": {
+                        "resourceType": "Observation",
+                        "id": str(s.id),
+                        "status": "final",
+                        "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "survey"}]}],
+                        "code": {"text": "PRO-CTCAE Symptom & Oncology Vitals Check-In"},
+                        "subject": {"reference": f"Patient/{pid}"},
+                        "effectiveDateTime": (ensure_utc(s.recorded_at) or utc_now()).isoformat(),
+                        "component": [
+                            x
+                            for x in [
+                                {"code": {"text": "Temperature C"}, "valueQuantity": {"value": s.temperature_c, "unit": "Cel"}} if s.temperature_c is not None else None,
+                                {"code": {"text": "Weight kg"}, "valueQuantity": {"value": s.weight_kg, "unit": "kg"}} if s.weight_kg is not None else None,
+                                {"code": {"text": "SpO2 %"}, "valueQuantity": {"value": s.spo2, "unit": "%"}} if s.spo2 is not None else None,
+                                {"code": {"text": "Pain Score (0-10)"}, "valueInteger": s.pain_score},
+                                {"code": {"text": "Distress Thermometer (0-10)"}, "valueInteger": getattr(s, "distress_score", None)} if getattr(s, "distress_score", None) is not None else None,
+                            ]
+                            if x is not None
+                        ],
+                    },
+                }
+            )
+
+        reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).sort("-report_date").limit(10).to_list()
+        for r in reports:
+            is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
+            if is_held and user.role in ("patient", "caregiver"):
+                continue
+            for idx, b in enumerate(r.biomarkers):
+                entries.append(
+                    {
+                        "fullUrl": f"urn:uuid:obs-lab-{r.id}-{idx}",
+                        "resource": {
+                            "resourceType": "Observation",
+                            "id": f"{r.id}-{idx}",
+                            "status": "final",
+                            "category": [{"coding": [{"system": "http://terminology.hl7.org/CodeSystem/observation-category", "code": "laboratory"}]}],
+                            "code": {"text": b.name},
+                            "subject": {"reference": f"Patient/{pid}"},
+                            "effectiveDateTime": (ensure_utc(r.report_date) or utc_now()).isoformat(),
+                            "valueQuantity": {"value": b.value, "unit": b.unit or "unit"},
+                            "interpretation": [{"text": b.flag}],
+                        },
+                    }
+                )
+
+        rxs = await EPrescription.find(EPrescription.care_circle_id == circle.id).sort("-issued_at").limit(10).to_list()
+        for rx in rxs:
+            for idx, item in enumerate(rx.items):
+                entries.append(
+                    {
+                        "fullUrl": f"urn:uuid:medreq-{rx.id}-{idx}",
+                        "resource": {
+                            "resourceType": "MedicationRequest",
+                            "id": f"{rx.id}-{idx}",
+                            "status": rx.status,
+                            "intent": "order",
+                            "medicationCodeableConcept": {"text": f"{item.drug_name} {item.strength}".strip()},
+                            "subject": {"reference": f"Patient/{pid}"},
+                            "authoredOn": (ensure_utc(rx.issued_at) or utc_now()).isoformat(),
+                            "dosageInstruction": [{"text": f"{item.frequency_code} {item.timing} for {item.duration_days}d"}],
+                        },
+                    }
+                )
+
+        return {
+            "resourceType": "Bundle",
+            "id": f"oncocircle-mcode-{cid}",
+            "type": "collection",
+            "meta": {"profile": ["http://hl7.org/fhir/us/mcode/StructureDefinition/mcode-cancer-patient"]},
+            "timestamp": now_iso,
+            "entry": entries,
+        }

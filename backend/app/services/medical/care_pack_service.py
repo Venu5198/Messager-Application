@@ -101,6 +101,8 @@ class CarePackService:
                 diastolic_bp=payload.diastolic_bp,
                 weight_kg=payload.weight_kg,
                 urine_output_ml=payload.urine_output_ml,
+                distress_score=payload.distress_score,
+                distress_factors=payload.distress_factors,
                 pain_score=payload.pain_score,
                 nausea_score=payload.nausea_score,
                 fatigue_score=max(0, 10 - payload.energy_score),
@@ -285,6 +287,10 @@ class CarePackService:
 
         flagged_labs = []
         for r in reps:
+            is_held = bool(getattr(r, "hold_for_clinician_review", False)) and not getattr(r, "released_to_patient_at", None)
+            if is_held and current_user.role in ("patient", "caregiver"):
+                flagged_labs.append(f"{r.title}: Held for Oncologist walkthrough")
+                continue
             for b in r.biomarkers:
                 if b.flag != "normal":
                     flagged_labs.append(f"{r.title}: {b.name} {b.value} {b.unit} ({b.flag})")

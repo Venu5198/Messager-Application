@@ -28,6 +28,7 @@ async def upload_medical_report(
     category: Literal["cbc", "cmp", "pathology", "imaging", "discharge", "prescription", "other"] = Form("cbc"),
     report_date: Optional[datetime] = Form(default=None),
     notes: Optional[str] = Form(default=None, max_length=10000),
+    hold_for_clinician_review: bool = Form(default=False),
     current_user: User = Depends(get_current_user),
 ) -> MedicalReportOut:
     ip = request.client.host if request.client else None
@@ -39,6 +40,7 @@ async def upload_medical_report(
         category=category,
         report_date=report_date,
         notes=notes,
+        hold_for_clinician_review=hold_for_clinician_review,
         ip_address=ip,
     )
 
@@ -75,6 +77,17 @@ async def review_medical_report(
 ) -> MedicalReportOut:
     ip = request.client.host if request.client else None
     return await ReportService().review_report(current_user, report_id, payload, ip_address=ip)
+
+
+@router.post("/reports/{report_id}/release", response_model=MedicalReportOut)
+async def release_held_medical_report(
+    report_id: str,
+    payload: ReportReviewRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> MedicalReportOut:
+    ip = request.client.host if request.client else None
+    return await ReportService().release_report_to_patient(current_user, report_id, payload, ip_address=ip)
 
 
 @router.delete("/reports/{report_id}")

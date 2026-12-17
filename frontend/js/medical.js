@@ -21,6 +21,8 @@ window.LanApp = window.LanApp || {};
     prescriptions: [],
     discharges: [],
     timeline: [],
+    tumorBoards: [],
+    digitalTwin: null,
     billingOverview: null,
     photos: [],
     surveillance: [],
@@ -473,7 +475,7 @@ window.LanApp = window.LanApp || {};
       }
     }
 
-    const [cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests, appointments, labOrders, prescriptions, discharges, timeline, billingOverview, photos, surveillance, painPins] =
+    const [cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests, appointments, labOrders, digitalTwin, prescriptions, discharges, timeline, tumorBoards, billingOverview, photos, surveillance, painPins] =
       await Promise.all([
         safeGet(`/api/care-circles/${c.id}/cycles`, []),
         safeGet(`/api/care-circles/${c.id}/symptoms?limit=14`, [], "symptoms"),
@@ -487,16 +489,18 @@ window.LanApp = window.LanApp || {};
         safeGet(`/api/care-circles/${c.id}/help-requests`, []),
         safeGet(`/api/care-circles/${c.id}/appointments`, []),
         safeGet(`/api/care-circles/${c.id}/lab-bookings`, []),
+        safeGet(`/api/care-circles/${c.id}/digital-twin`, null),
         activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/prescriptions`, [], "meds") : Promise.resolve([]),
         activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/discharge-summaries`, [], "reports") : Promise.resolve([]),
         activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/timeline`, [], "reports") : Promise.resolve([]),
+        activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/tumor-board`, [], "reports") : Promise.resolve([]),
         activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/billing`, null) : Promise.resolve(null),
         activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/photos`, []) : Promise.resolve([]),
         activeSpace === "vault" ? safeGet(`/api/care-circles/${c.id}/surveillance`, []) : Promise.resolve([]),
         safeGet(`/api/care-circles/${c.id}/pain-pins`, []),
       ]);
 
-    hudState = { cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests, appointments, labOrders, prescriptions, discharges, timeline, billingOverview, photos, surveillance, painPins, restricted };
+    hudState = { cycles, symptoms, meds, reports, alerts, activitySummary, questionPack, erCard, visitSummary, helpRequests, appointments, labOrders, digitalTwin, prescriptions, discharges, timeline, tumorBoards, billingOverview, photos, surveillance, painPins, restricted };
     renderSosBanner();
     syncChatRoomChrome(ns.chat.getActiveConversation());
     if (activeSpace === "vault") renderVaultHud(c);
@@ -903,6 +907,7 @@ window.LanApp = window.LanApp || {};
       <div class="hud-container">
         ${renderHudHeader(circle)}
         ${renderOnboardingCard(circle)}
+        ${ns.ops?.renderDigitalTwinCardHtml && hudState.digitalTwin ? `<div style="margin-bottom:14px;">${ns.ops.renderDigitalTwinCardHtml(hudState.digitalTwin, circle.id, circlePerms(circle).isClinician ? "clinician" : "patient")}</div>` : ""}
 
         <div class="hud-bento-grid">
           <article class="hud-card bento-span-4">
@@ -974,6 +979,13 @@ window.LanApp = window.LanApp || {};
               <label class="slider-row"><span>Pain</span><input id="dc-pain" type="range" min="0" max="10" value="1" /><strong id="dc-pain-v">1</strong></label>
               <label class="slider-row"><span>Nausea</span><input id="dc-nausea" type="range" min="0" max="10" value="0" /><strong id="dc-nausea-v">0</strong></label>
               <label class="slider-row"><span>Neuropathy</span><input id="dc-neuro" type="range" min="0" max="10" value="0" /><strong id="dc-neuro-v">0</strong></label>
+              <label class="slider-row"><span>Distress (0–10)</span><input id="dc-distress" type="range" min="0" max="10" value="0" /><strong id="dc-distress-v">0</strong></label>
+              <div class="flag-chips" id="dc-distress-factors">
+                <button type="button" class="flag-chip distress-chip" data-df="worry">Worry / Anxiety</button>
+                <button type="button" class="flag-chip distress-chip" data-df="sleep">Poor Sleep</button>
+                <button type="button" class="flag-chip distress-chip" data-df="finances">Financial Stress</button>
+                <button type="button" class="flag-chip distress-chip" data-df="travel">Clinic Travel</button>
+              </div>
               <div class="form-group" style="margin:0;">
                 <label for="dc-nutrition" style="font-size:0.74rem;color:var(--text-muted);">Keeping Food / Water Down?</label>
                 <select id="dc-nutrition" class="input">
@@ -1123,21 +1135,27 @@ window.LanApp = window.LanApp || {};
         const canDeleteRep = p.isPatient || p.isClinician || (p.me && r.uploaded_by_id === p.me.id);
         const dateStr = r.report_date ? new Date(r.report_date).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
         const isSel = selectedReportIds.has(r.id);
+        const isHeldForPatient = Boolean(r.hold_for_clinician_review) && !p.isClinician;
         return `
           <div class="report-card ${isSel ? "craft-multi-selected" : ""}" data-report-id="${r.id}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                <input type="checkbox" class="report-select-chk" data-rep-id="${r.id}" ${isSel ? "checked" : ""} title="Select to compare reports with OncoGuide AI" aria-label="Select ${esc(r.title)} to compare" />
+                ${isHeldForPatient ? "" : `<input type="checkbox" class="report-select-chk" data-rep-id="${r.id}" ${isSel ? "checked" : ""} title="Select to compare reports with OncoGuide AI" aria-label="Select ${esc(r.title)} to compare" />`}
                 <strong>${esc(r.title)}</strong>
                 <span class="role-pill">${esc(r.category)}</span>
                 ${dateStr ? `<span style="font-size:0.75rem;color:var(--text-muted);">${esc(dateStr)}</span>` : ""}
                 ${
-                  r.reviewed_at
+                  isHeldForPatient
+                    ? `<span class="triage-badge amber">⏳ Held for Oncologist Walkthrough</span>`
+                    : r.reviewed_at
                     ? `<span class="triage-badge green">✓ Reviewed by ${esc(r.reviewed_by_name || "Doctor")}</span>`
                     : `<span class="triage-badge amber">Pending Doctor Review</span>`
                 }
               </div>
-              <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+              ${
+                isHeldForPatient
+                  ? ""
+                  : `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
                 ${
                   r.cancer_localization && r.cancer_localization.target_organ
                     ? `<button type="button" class="btn btn-secondary report-3d-organ-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;border-color:#fda4af;color:#be123c;background:#fff1f2;">🔬 View Highlighted Organ in 3D</button>`
@@ -1149,7 +1167,8 @@ window.LanApp = window.LanApp || {};
                 <button type="button" class="copy-ai-btn" data-copy-ai="report:${r.id}">✨ Ask AI ▾</button>
                 <button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download</button>
                 ${canDeleteRep ? `<button type="button" class="btn btn-secondary report-del-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:var(--danger);">Delete</button>` : ""}
-              </div>
+              </div>`
+              }
             </div>
             ${r.biomarkers && r.biomarkers.length ? `<div class="biomarker-grid">${r.biomarkers.map((b) => {
               const tip = BIOMARKER_TIPS[b.name] || "Lab marker extracted from report. Confirm ranges with your oncologist.";
@@ -1360,7 +1379,7 @@ window.LanApp = window.LanApp || {};
       `;
     } else if (vaultSubTab === "timeline") {
       vaultBodyHtml = ns.ops?.renderTimelineAndDischargeHtml
-        ? ns.ops.renderTimelineAndDischargeHtml(hudState.timeline || [], hudState.discharges || [], circle.id, meRole, t)
+        ? ns.ops.renderTimelineAndDischargeHtml(hudState.timeline || [], hudState.discharges || [], circle.id, meRole, t, hudState.tumorBoards || [])
         : "";
     } else if (vaultSubTab === "billing") {
       vaultBodyHtml = ns.ops?.renderBillingAndPreAuthHtml
@@ -1572,6 +1591,9 @@ window.LanApp = window.LanApp || {};
 
   function bindTodayListeners(circle) {
     bindCommonHudListeners(circle);
+    if (ns.ops?.bindOpsActions) {
+      ns.ops.bindOpsActions(document.getElementById("medical-hud-view"), circle.id, refreshHud);
+    }
     document.getElementById("onboard-dismiss-btn")?.addEventListener("click", () => {
       const ob = getOnboardState(circle);
       ob.dismissed = true;
@@ -1760,13 +1782,14 @@ window.LanApp = window.LanApp || {};
       ["dc-pain", "dc-pain-v"],
       ["dc-nausea", "dc-nausea-v"],
       ["dc-neuro", "dc-neuro-v"],
+      ["dc-distress", "dc-distress-v"],
     ].forEach(([i, o]) => {
       const inp = document.getElementById(i);
       const out = document.getElementById(o);
       if (inp && out) inp.addEventListener("input", () => (out.textContent = inp.value));
     });
 
-    document.querySelectorAll("#dc-flags .flag-chip").forEach((b) => {
+    document.querySelectorAll("#dc-flags .flag-chip, #dc-distress-factors .distress-chip").forEach((b) => {
       b.addEventListener("click", () => b.classList.toggle("selected"));
     });
 
@@ -1809,6 +1832,8 @@ window.LanApp = window.LanApp || {};
         diastolic_bp: bpDia ? parseInt(bpDia, 10) : null,
         spo2: spo2 ? parseInt(spo2, 10) : null,
         urine_output_ml: urine ? parseInt(urine, 10) : null,
+        distress_score: document.getElementById("dc-distress") ? parseInt(document.getElementById("dc-distress").value, 10) : null,
+        distress_factors: Array.from(document.querySelectorAll("#dc-distress-factors .distress-chip.selected")).map((b) => b.dataset.df),
         pain_score: parseInt(document.getElementById("dc-pain").value, 10),
         nausea_score: parseInt(document.getElementById("dc-nausea").value, 10),
         neuropathy_score: parseInt(document.getElementById("dc-neuro").value, 10),

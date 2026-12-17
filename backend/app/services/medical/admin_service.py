@@ -423,6 +423,7 @@ class AdminService:
         title: str,
         category: str,
         notes: Optional[str] = None,
+        hold_for_clinician_review: bool = False,
         ip_address: Optional[str] = None,
     ) -> MedicalReportOut:
         self._require_admin(admin)
@@ -433,6 +434,7 @@ class AdminService:
             title=title,
             category=category,
             notes=notes,
+            hold_for_clinician_review=hold_for_clinician_review,
             ip_address=ip_address,
         )
 

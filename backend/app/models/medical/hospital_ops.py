@@ -124,3 +124,25 @@ class DischargeSummary(Document):
         indexes = [
             IndexModel([("care_circle_id", pymongo.ASCENDING), ("discharged_at", pymongo.DESCENDING)], name="idx_discharge_circle_date"),
         ]
+
+
+class TumorBoardConsensus(Document):
+    """Multidisciplinary Virtual Tumor Board consensus plan incorporating patient preferences (TMC-Navya style)."""
+
+    care_circle_id: PydanticObjectId
+    patient_id: PydanticObjectId
+    authored_by_id: PydanticObjectId
+    board_title: str = Field(..., min_length=2, max_length=180)
+    medical_oncology_view: Optional[str] = Field(default=None, max_length=1000)
+    surgical_oncology_view: Optional[str] = Field(default=None, max_length=1000)
+    radiation_oncology_view: Optional[str] = Field(default=None, max_length=1000)
+    consensus_plan: str = Field(..., min_length=4, max_length=3000)
+    patient_constraints: Optional[str] = Field(default=None, max_length=600)
+    evidence_summary: Optional[str] = Field(default=None, max_length=1000)
+    created_at: datetime = Field(default_factory=utc_now)
+
+    class Settings:
+        name = "tumor_board_notes"
+        indexes = [
+            IndexModel([("care_circle_id", pymongo.ASCENDING), ("created_at", pymongo.DESCENDING)], name="idx_tb_circle_created"),
+        ]

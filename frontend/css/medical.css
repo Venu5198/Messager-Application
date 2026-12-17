@@ -3289,5 +3289,25 @@ body.neuropathy-mode .craft-elastic-target {
 .ops-tl-discharge { background: #dc2626; }
 .ops-tl-prescription { background: #0284c7; }
 .ops-tl-cycle { background: #d97706; }
+.ops-tl-tumor_board { background: #7c3aed; }
 .ops-table-wrap { overflow-x: auto; width: 100%; }
+
+.twin-card {
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(13, 148, 136, 0.28);
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.06), rgba(2, 132, 199, 0.04));
+}
+
+.twin-main-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.twin-ring {
+  flex-shrink: 0;
+}
 

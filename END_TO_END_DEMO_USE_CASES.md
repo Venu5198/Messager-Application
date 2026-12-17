@@ -1,8 +1,8 @@
 # OncoCircle AI — End-to-End Application Control & Live Demo Use-Case Playbook
 
-> **Companion Operator Manual:** This document gives presenters, QA engineers, and clinical stakeholders **complete end-to-end control** over every screen in OncoCircle AI through **6 brand-new clinical demonstration scenarios**. Every step lists **where to click**, **what happens under the hood**, **which feature is demonstrated**, and **what to verify live**.
+> **Companion Operator Manual:** This document gives presenters, QA engineers, and clinical stakeholders **complete end-to-end control** over every screen in OncoCircle AI through **7 clinical demonstration scenarios**. Every step lists **where to click**, **what happens under the hood**, **which feature is demonstrated**, and **what to verify live**.
 
-For architecture, 32 database models, 119 OpenAPI routes, and installation details, see [COMPLETE_APPLICATION_GUIDE.md](COMPLETE_APPLICATION_GUIDE.md) and [README.md](README.md).
+For architecture, 37 database models, 166 OpenAPI operations, and installation details, see [COMPLETE_APPLICATION_GUIDE.md](COMPLETE_APPLICATION_GUIDE.md) and [README.md](README.md).
 
 ---
 
@@ -16,8 +16,9 @@ For architecture, 32 database models, 119 OpenAPI routes, and installation detai
 6. [Use Case 4 — Dual-Layer 3D Symptom Pinning: Foot Neuropathy vs. Acute Port-Site Red Flag](#use-case-4--dual-layer-3d-symptom-pinning-foot-neuropathy-vs-acute-port-site-red-flag)
 7. [Use Case 5 — Vault Multi-Report AI Stacking, Selection Toolbar, 28-Day Brief & Drop-Box Privacy](#use-case-5--vault-multi-report-ai-stacking-selection-toolbar-28-day-brief--drop-box-privacy)
 8. [Use Case 6 — Approval-Gated OncoGuide AI, Family Room Isolation & Clinician Orders/Calculators](#use-case-6--approval-gated-oncoguide-ai-family-room-isolation--clinician-orderscalculators)
-9. [Ready-to-Upload Sample Clinical Reports (Copy & Save)](#9-ready-to-upload-sample-clinical-reports-copy--save)
-10. [Pre-Demo Verification Checklist](#10-pre-demo-verification-checklist)
+9. [Use Case 7 — Futuristic Global Oncology: NHS Release-Hold, Distress Thermometer, Digital Twin, Tumor Board & HL7 FHIR mCODE](#use-case-7--futuristic-global-oncology-nhs-release-hold-distress-thermometer-digital-twin-tumor-board--hl7-fhir-mcode)
+10. [Ready-to-Upload Sample Clinical Reports (Copy & Save)](#9-ready-to-upload-sample-clinical-reports-copy--save)
+11. [Pre-Demo Verification Checklist](#10-pre-demo-verification-checklist)
 
 ---
 
@@ -162,6 +163,19 @@ Each role runs on its own isolated localhost port (`8001–8005`) with its own `
 
 ---
 
+## Use Case 7 — Futuristic Global Oncology: NHS Release-Hold, Distress Thermometer, Digital Twin, Tumor Board & HL7 FHIR mCODE
+
+**Scenario:** Hospital Admin uploads a sensitive pathology biopsy held for clinician review (`UK NHS Safeguard`), the patient completes a high-distress check-in (`0–10`) while inspecting their **Digital Twin Readiness** and exporting an **HL7 FHIR R4 `mCODE` Bundle**, and the Oncologist releases the report with a warm walkthrough note before publishing a **Virtual Tumor Board Consensus**.
+
+| Step | Actor & Screen | Exact Actions to Take | Feature Demonstrated |
+| :--- | :--- | :--- | :--- |
+| **7.1** | `Hospital Admin` (`8005`) → **Batch Upload** | Upload a pathology report with **`Hold sensitive Pathology/Scan until Oncologist walkthrough (UK NHS Rule)`** checked. | UK NHS breaking-news protection (`🔒 Held for MD Walkthrough`) — blocks patient/caregiver raw biomarkers, Visit Brief flags, and file downloads (`403`). |
+| **7.2** | `Patient` (`8001`) → **Today & Activity** | Inspect the **Patient Digital Twin Readiness** ring (`0–100`), click **`🔊 Read Brief`**, and click **`HL7 FHIR mCODE`** to preview & export the JSON bundle. | **Digital Twin Telemetry** + international **HL7 FHIR R4 mCODE** interoperability (`Patient`, `Condition`, `Observation`, `MedicationRequest`). |
+| **7.3** | `Patient` (`8001`) → **1-Min Cancer Check-In** | Slide **Distress (0–10)** to **`8`**, tap distress factor chips (`Worry / Anxiety`, `Poor Sleep`), and submit. | **Psycho-Oncology Distress Thermometer** raising an immediate deterministic **AMBER** distress alert (`distress_score >= 7`) & updating Digital Twin band. |
+| **7.4** | `Clinician` (`8004`) → **Clinician Desk** | Inspect full held biomarkers + Digital Twin telemetry, click **`Release to Patient`** with a walkthrough note, then click **`+ Tumor Board`** to publish multi-specialty consensus. | Closed-loop **NHS Release Walkthrough** unlocking Patient Vault & **TMC-Navya Virtual Tumor Board** synced to **Chronological Cancer Care Timeline**. |
+
+---
+
 ## 9. Ready-to-Upload Sample Clinical Reports (Copy & Save)
 
 Save either snippet as a `.txt` file on your desktop to upload live during demos:
@@ -203,7 +217,7 @@ HEMATOLOGY RESULTS:
 
 ## 10. Pre-Demo Verification Checklist
 
-Run these 3 commands right before presenting to confirm zero syntax issues, healthy containers, and all **51 automated tests** passing:
+Run these 3 commands right before presenting to confirm zero syntax issues, healthy containers, and all **52 automated tests** passing:
 
 ```powershell
 # 1. Confirm Docker containers & endpoints are healthy
@@ -215,7 +229,7 @@ curl.exe -sk https://localhost:8443/api/health
 Get-ChildItem frontend\js -Filter *.js | ForEach-Object { node --check $_.FullName }
 .\.venv\Scripts\python.exe -m compileall -q backend scripts
 
-# 3. Run full 51-test regression suite
+# 3. Run full 52-test regression suite
 .\.venv\Scripts\pytest.exe backend/tests -q --tb=short
 ```
 

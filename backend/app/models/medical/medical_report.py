@@ -45,6 +45,9 @@ class MedicalReport(Document):
     reviewed_by_name: Optional[str] = Field(default=None, max_length=100)
     reviewed_at: Optional[datetime] = None
     clinician_note: Optional[str] = Field(default=None, max_length=1000)
+    hold_for_clinician_review: bool = False
+    released_to_patient_at: Optional[datetime] = None
+    released_by_name: Optional[str] = Field(default=None, max_length=100)
     disclaimer: str = (
         "Informational support only — not a medical diagnosis. Always review lab results and treatment changes with your oncology team."
     )

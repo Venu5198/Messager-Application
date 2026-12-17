@@ -211,9 +211,53 @@ class DischargeSummaryOut(BaseModel):
 
 class TreatmentTimelineEventOut(BaseModel):
     event_id: str
-    event_type: Literal["diagnosis", "cycle", "report", "discharge", "prescription", "appointment"]
+    event_type: Literal["diagnosis", "cycle", "report", "discharge", "prescription", "appointment", "tumor_board"]
     title: str
     subtitle: Optional[str] = None
     status: Optional[str] = None
     occurred_at: datetime
     resource_id: Optional[str] = None
+
+
+class TumorBoardCreateRequest(BaseModel):
+    board_title: str = Field(..., min_length=2, max_length=180)
+    medical_oncology_view: Optional[str] = Field(default=None, max_length=1000)
+    surgical_oncology_view: Optional[str] = Field(default=None, max_length=1000)
+    radiation_oncology_view: Optional[str] = Field(default=None, max_length=1000)
+    consensus_plan: str = Field(..., min_length=4, max_length=3000)
+    patient_constraints: Optional[str] = Field(default=None, max_length=600)
+    evidence_summary: Optional[str] = Field(default=None, max_length=1000)
+
+
+class TumorBoardOut(BaseModel):
+    id: str
+    care_circle_id: str
+    patient_id: str
+    board_title: str
+    medical_oncology_view: Optional[str] = None
+    surgical_oncology_view: Optional[str] = None
+    radiation_oncology_view: Optional[str] = None
+    consensus_plan: str
+    patient_constraints: Optional[str] = None
+    evidence_summary: Optional[str] = None
+    authored_by_name: Optional[str] = None
+    created_at: datetime
+
+
+class DigitalTwinOut(BaseModel):
+    care_circle_id: str
+    chemo_readiness_score: int
+    readiness_band: Literal["optimal", "caution", "hold_review"]
+    hydration_pct: int
+    adherence_pct: int
+    latest_anc: Optional[float] = None
+    latest_temp_c: Optional[float] = None
+    latest_distress_score: Optional[int] = None
+    pain_trend: Literal["improving", "stable", "rising"] = "stable"
+    in_nadir_window: bool = False
+    open_red_alerts: int = 0
+    open_amber_alerts: int = 0
+    target_organ_label: Optional[str] = None
+    next_milestone: Optional[str] = None
+    summary_banner: str
+    factors: list[str] = Field(default_factory=list)

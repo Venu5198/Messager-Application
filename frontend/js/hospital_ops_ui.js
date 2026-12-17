@@ -173,7 +173,51 @@ window.LanApp = window.LanApp || {};
       .join("");
   }
 
-  function renderTimelineAndDischargeHtml(timeline, discharges, circleId, role, tFn = t) {
+  function renderDigitalTwinCardHtml(twin, circleId, role) {
+    if (!twin) return "";
+    const score = Number(twin.chemo_readiness_score ?? 100);
+    const bandColor = twin.readiness_band === "hold_review" ? "#dc2626" : twin.readiness_band === "caution" ? "#d97706" : "#059669";
+    const bandLabel = twin.readiness_band === "hold_review" ? "HOLD / MD REVIEW" : twin.readiness_band === "caution" ? "MONITOR CLOSELY" : "OPTIMAL READINESS";
+    const r = 24;
+    const c = 2 * Math.PI * r;
+    const dash = Math.max(0, c - (score / 100) * c);
+    const speakTxt = `Care readiness score ${score} out of 100. ${twin.summary_banner}. Hydration ${twin.hydration_pct} percent. Medication adherence ${twin.adherence_pct} percent.`;
+    return `
+      <div class="twin-card">
+        <div class="twin-main-row">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <svg width="62" height="62" viewBox="0 0 60 60" class="twin-ring" aria-label="Care readiness ${score} out of 100">
+              <circle cx="30" cy="30" r="${r}" fill="none" stroke="rgba(15,23,42,0.08)" stroke-width="6" />
+              <circle cx="30" cy="30" r="${r}" fill="none" stroke="${bandColor}" stroke-width="6" stroke-linecap="round"
+                stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${dash.toFixed(1)}" transform="rotate(-90 30 30)" />
+              <text x="30" y="34" text-anchor="middle" font-size="14" font-weight="800" fill="${bandColor}">${score}</text>
+            </svg>
+            <div>
+              <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                <strong style="font-size:0.95rem;">Digital Twin Telemetry · Readiness</strong>
+                <span class="triage-badge ${twin.readiness_band === "hold_review" ? "red" : twin.readiness_band === "caution" ? "amber" : "green"}">${bandLabel}</span>
+              </div>
+              <div style="font-size:0.79rem;color:var(--text-secondary);margin-top:2px;">${esc(twin.summary_banner)}</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;">
+                <span class="role-pill">Hydration: ${twin.hydration_pct}%</span>
+                <span class="role-pill">Meds: ${twin.adherence_pct}%</span>
+                ${twin.latest_anc != null ? `<span class="role-pill">ANC: ${esc(twin.latest_anc)}</span>` : ""}
+                <span class="role-pill">Pain: ${esc(twin.pain_trend)}</span>
+                ${twin.latest_distress_score != null ? `<span class="role-pill">Distress: ${esc(twin.latest_distress_score)}/10</span>` : ""}
+                ${twin.next_milestone ? `<span class="role-pill">Next: ${esc(twin.next_milestone)}</span>` : ""}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-secondary ops-twin-speak-btn" data-speak="${esc(speakTxt)}" style="min-height:32px;padding:4px 10px;font-size:0.76rem;">🔊 Read Brief</button>
+            <button type="button" class="btn btn-primary ops-fhir-export-btn" data-cid="${esc(circleId)}" style="min-height:32px;padding:4px 12px;font-size:0.76rem;">HL7 FHIR mCODE</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderTimelineAndDischargeHtml(timeline, discharges, circleId, role, tFn = t, tumorBoards = []) {
     const dsHtml = (discharges || []).length
       ? discharges
           .map(
@@ -209,8 +253,32 @@ window.LanApp = window.LanApp || {};
           .join("")}</div>`
       : `<div class="muted-state">Timeline builds automatically as cycles, reports, and orders accumulate.</div>`;
 
+    const tbHtml = (tumorBoards || []).length
+      ? tumorBoards
+          .map(
+            (tb) => `
+          <div class="med-row" style="border-color:rgba(13,148,136,0.35);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;flex-wrap:wrap;">
+              <strong>${esc(tb.board_title)}</strong>
+              <span class="role-pill">Tumor Board · ${esc(new Date(tb.created_at).toLocaleDateString())}</span>
+            </div>
+            <div style="font-size:0.8rem;color:var(--text-primary);"><strong>Consensus Plan:</strong> ${esc(tb.consensus_plan)}</div>
+            ${tb.medical_oncology_view || tb.surgical_oncology_view || tb.radiation_oncology_view ? `<div style="font-size:0.74rem;color:var(--text-secondary);">${[tb.medical_oncology_view ? `MedOnc: ${tb.medical_oncology_view}` : "", tb.surgical_oncology_view ? `SurgOnc: ${tb.surgical_oncology_view}` : "", tb.radiation_oncology_view ? `RadOnc: ${tb.radiation_oncology_view}` : ""].filter(Boolean).map(esc).join(" · ")}</div>` : ""}
+            ${tb.patient_constraints ? `<div style="font-size:0.74rem;color:#0f766e;"><strong>Patient Preferences Respected:</strong> ${esc(tb.patient_constraints)}</div>` : ""}
+          </div>`
+          )
+          .join("")
+      : `<div class="muted-state">No multidisciplinary Tumor Board consensus recorded yet.</div>`;
+
     return `
       <div class="hud-bento-grid">
+        <article class="hud-card bento-span-12">
+          <div class="hud-card-header">
+            <h3 class="hud-card-title">Multidisciplinary Virtual Tumor Board Consensus</h3>
+            ${role === "clinician" ? `<button type="button" class="btn btn-primary ops-new-tb-btn" data-cid="${esc(circleId)}" style="min-height:30px;padding:4px 10px;font-size:0.76rem;">+ Tumor Board Plan</button>` : ""}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">${tbHtml}</div>
+        </article>
         <article class="hud-card bento-span-6">
           <div class="hud-card-header">
             <h3 class="hud-card-title">Admission &amp; Discharge Summaries</h3>
@@ -600,6 +668,15 @@ window.LanApp = window.LanApp || {};
     container.querySelectorAll(".ops-new-ds-btn").forEach((b) => {
       b.onclick = () => openWriteDischargeModal(b.dataset.cid || circleId, "", onReload);
     });
+    container.querySelectorAll(".ops-new-tb-btn").forEach((b) => {
+      b.onclick = () => openTumorBoardModal(b.dataset.cid || circleId, onReload);
+    });
+    container.querySelectorAll(".ops-fhir-export-btn").forEach((b) => {
+      b.onclick = () => openFhirExportModal(b.dataset.cid || circleId);
+    });
+    container.querySelectorAll(".ops-twin-speak-btn").forEach((b) => {
+      b.onclick = () => ns.notify?.speakText?.(b.dataset.speak, b);
+    });
     container.querySelectorAll(".ops-add-bill-btn").forEach((b) => {
       b.onclick = () => openAddBillingModal(b.dataset.cid || circleId, onReload);
     });
@@ -634,9 +711,84 @@ window.LanApp = window.LanApp || {};
     });
   }
 
+  function openTumorBoardModal(circleId, onDone) {
+    const backdrop = document.getElementById("modal-backdrop");
+    const card = document.getElementById("modal-card");
+    card.innerHTML = `
+      <div class="modal-header"><h3>Multidisciplinary Virtual Tumor Board Consensus</h3><button type="button" class="icon-btn" id="ops-tb-close">✕</button></div>
+      <form id="ops-tb-form" style="display:flex;flex-direction:column;gap:8px;">
+        <input id="ops-tb-title" class="input" required placeholder="e.g. Thoracic Multidisciplinary Board #14" />
+        <input id="ops-tb-med" class="input" placeholder="Medical Oncology view (e.g. Carboplatin + Paclitaxel)" />
+        <input id="ops-tb-surg" class="input" placeholder="Surgical Oncology view (optional)" />
+        <input id="ops-tb-rad" class="input" placeholder="Radiation Oncology view (optional)" />
+        <textarea id="ops-tb-plan" class="input" rows="2" required placeholder="Unified Consensus Plan..."></textarea>
+        <input id="ops-tb-pref" class="input" placeholder="Patient Preferences Respected (e.g. outpatient-only)" />
+        <button type="submit" class="btn btn-primary btn-full">Publish Tumor Board Consensus</button>
+      </form>
+    `;
+    backdrop.classList.remove("hidden");
+    document.getElementById("ops-tb-close").onclick = () => backdrop.classList.add("hidden");
+    document.getElementById("ops-tb-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await ns.api.post(`/api/care-circles/${circleId}/tumor-board`, {
+          board_title: document.getElementById("ops-tb-title").value.trim(),
+          medical_oncology_view: document.getElementById("ops-tb-med").value.trim() || null,
+          surgical_oncology_view: document.getElementById("ops-tb-surg").value.trim() || null,
+          radiation_oncology_view: document.getElementById("ops-tb-rad").value.trim() || null,
+          consensus_plan: document.getElementById("ops-tb-plan").value.trim(),
+          patient_constraints: document.getElementById("ops-tb-pref").value.trim() || null,
+        });
+        backdrop.classList.add("hidden");
+        ns.notify.toast("Tumor Board Consensus published to timeline", "success");
+        onDone?.();
+      } catch (err) {
+        ns.notify.toast(err.message, "error");
+      }
+    };
+  }
+
+  async function openFhirExportModal(circleId) {
+    try {
+      const bundle = await ns.api.get(`/api/care-circles/${circleId}/fhir-export`);
+      const jsonStr = JSON.stringify(bundle, null, 2);
+      const backdrop = document.getElementById("modal-backdrop");
+      const card = document.getElementById("modal-card");
+      card.innerHTML = `
+        <div class="modal-header">
+          <div>
+            <h3 style="margin:0;">HL7 FHIR R4 · mCODE Oncology Export</h3>
+            <div style="font-size:0.75rem;color:var(--text-muted);">${(bundle.entry || []).length} standardized FHIR resources (Patient, Condition, PRO-CTCAE Observations, Meds)</div>
+          </div>
+          <button type="button" class="icon-btn" id="fhir-close">✕</button>
+        </div>
+        <pre class="report-preview-pre" style="max-height:300px;">${esc(jsonStr)}</pre>
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          <button type="button" id="fhir-copy-btn" class="btn btn-secondary" style="flex:1;">Copy FHIR JSON</button>
+          <button type="button" id="fhir-dl-btn" class="btn btn-primary" style="flex:1;">Download .json</button>
+        </div>
+      `;
+      backdrop.classList.remove("hidden");
+      document.getElementById("fhir-close").onclick = () => backdrop.classList.add("hidden");
+      document.getElementById("fhir-copy-btn").onclick = () => ns.notify.copyText(jsonStr);
+      document.getElementById("fhir-dl-btn").onclick = () => {
+        const blob = new Blob([jsonStr], { type: "application/fhir+json" });
+        const u = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = u;
+        a.download = `oncocircle-mcode-fhir-${circleId}.json`;
+        a.click();
+        URL.revokeObjectURL(u);
+      };
+    } catch (err) {
+      ns.notify.toast(err.message, "error");
+    }
+  }
+
   ns.ops = {
     QUEUE_STAGE_LABELS,
     LAB_STAGE_STEPS,
+    renderDigitalTwinCardHtml,
     renderPatientQueueAndApptsHtml,
     renderRxListHtml,
     renderTimelineAndDischargeHtml,
@@ -645,6 +797,8 @@ window.LanApp = window.LanApp || {};
     openLabBookingModal,
     openWriteRxModal,
     openWriteDischargeModal,
+    openTumorBoardModal,
+    openFhirExportModal,
     openAddBillingModal,
     openAddPreAuthModal,
     bindOpsActions,

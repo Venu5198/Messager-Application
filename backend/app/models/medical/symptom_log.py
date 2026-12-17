@@ -40,6 +40,8 @@ class SymptomLog(Document):
     neuropathy_score: int = Field(default=0, ge=0, le=10)
     appetite_score: int = Field(default=5, ge=0, le=10)
     mood_score: int = Field(default=5, ge=0, le=10)
+    distress_score: Optional[int] = Field(default=None, ge=0, le=10)
+    distress_factors: list[str] = Field(default_factory=list)
     hydration_ml: Optional[int] = Field(default=None, ge=0, le=10000)
     red_flags: list[str] = Field(default_factory=list)
     stools_per_day: Optional[int] = Field(default=None, ge=0, le=40)
