@@ -27,7 +27,7 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 
 | Role | Dedicated Port | Access Scope | Key Capabilities |
 | :--- | :--- | :--- | :--- |
-| **Hospital Admin** (`hospital_admin`) | **`:8005`** | **Hospital Intake Desk** (admin-only portal) | Onboards patients, issues 8-char one-time claim codes, links clinicians/caregivers/family, batch-uploads CT/MRI/Pathology/CBC files triggering automatic **3D cancerous organ localization**, and audits PHI intake logs. |
+| **Hospital Admin** (`hospital_admin`) | **`:8005`** | **Hospital Intake Desk** (admin-only portal) | Onboards patients, issues 8-char one-time claim codes, links care teams, batch-drops up to 8 PDF/lab files with **Instant Pre-Check** preview, **`fill-if-empty` chart/cycle auto-fill**, automatic **3D cancerous organ localization**, lab order auto-advance (`report_ready`), Pre-Chemo `ANC/Cr` flagging, 1-click Rx sync, and PHI intake auditing. |
 | **Patient** (`patient`) | **`:8001`** | Full personal Care Circle + consent toggles | Daily check-ins, hydration & meds tracking, 3D multi-organ X-Ray & symptom pinning, lab vault (with multi-report AI comparison stacking) & ER card, Care Rooms + **Peer Buddy**, OncoGuide AI, and granular PHI consent switches. |
 | **Primary Caregiver** (`caregiver`) | **`:8002`** | Authorized Care Rooms + consent-gated clinical tabs | **Caregiver Proxy Posting** (`Post on behalf of patient` when resting), Status Broadcast updates, live SOS alerts, delegated tracking & appointment prep. |
 | **Family & Friends** (`family`) | **`:8003`** | Isolated to **Family Support** & **Family Room** only | Emotional support, `❤️` care reactions, claiming practical **Help Requests** (rides, meals, groceries) — zero access to sensitive Clinical Room chats, 3D pins, or Vault labs. |
@@ -75,22 +75,27 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 - **Psycho-Oncology Distress Thermometer (`0–10`) & Deterministic Alerting:** Captures `0–10` emotional distress + stress-factor chips (`Pain`, `Fatigue`, `Worry / Anxiety`, `Poor Sleep`) inside **1-Min Cancer Check-In**, automatically raising an **AMBER** triage alert when `distress_score >= 7`.
 - **TMC-Navya Multidisciplinary Virtual Tumor Board (`POST/GET /api/care-circles/{circle_id}/tumor-board`):** Records cross-specialty Medical, Surgical, and Radiation Oncology perspectives alongside patient preferences and consensus plans (`NCCN` / evidence notes), feeding directly into the chronological **Cancer Care Timeline**.
 
-### 3. Dedicated Clinician / Oncologist Desk
+### 4. Automated Document Data Extraction & Batch Intake Sync (`document_extractor.py`)
+- **Multi-File Batch Dropzone & Instant Pre-Check (`POST /api/admin/reports/preview-extract`):** Drag-and-drop up to 8 PDFs, text reports, or lab images onto the Admin dropzone to auto-fill `#adm-rep-title` + category, inspect extracted `Dx`, `Stage` (clinical or pathology TNM such as `pT2b pN2`), `3D Target` organ/lobe, biomarker counts, and `Will Auto-Fill Blank Chart` preview pills **before** clicking Upload.
+- **`fill-if-empty` Chart & Regimen Protection:** Uploading reports populates empty `CareCircle` intake fields (`cancer_type`, `stage`, `diagnosis_summary`, `allergies`, emergency contacts, and an initial active `TreatmentCycle` when none exists) without ever overwriting doctor-confirmed values.
+- **Upload-Triggered Lab & Pre-Chemo Workflows:** Uploading CBC/CMP/Pathology/Imaging automatically advances matching open lab/imaging `ClinicalOrder` bookings (`ordered` / `sample_collected` → `report_ready`), reverts `"cleared"` Pre-Chemo cycles back to `"pending"` when `ANC < 1.5`, `Creatinine > 1.3`, `Platelets < 75`, or `WBC < 2.0`, emits a deduplicated `amber` alert (`clinician_ids`-only when held), and extracts `1-0-1` / `BD` / `HS` medication schedules for 1-click **`💊 Sync Med(s)`** (`POST /api/reports/{id}/sync-medications`).
+
+### 5. Dedicated Clinician / Oncologist Desk
 - **Urgency Roster (`RED / AMBER / Labs`):** Sticky left patient triage queue with instant chart switching.
 - **Pre-Chemo Clearance Board:** Surfaces ANC, Platelets, 48-hour fever window, and pending lab reviews before explicit doctor clearance or guarded **Hold-to-Defer** cycle deferral.
 - **Private Clinician-Only SOAP Notes & Clinical Orders:** AI-drafted S/O/A/P notes (strictly private from patient view with verification banners) plus Clinical Orders (`Lab`, `Imaging`, `Medication`, `Triage Check`) that can notify the Clinical Room.
 
-### 4. Vault, Lab Translator & 28-Day Visit Prep
+### 6. Vault, Lab Translator & 28-Day Visit Prep
 - **10-Second Clinical Snapshot:** Aggregates latest lab flags and trends (`WBC`, `ANC`, `Hemoglobin`, `Platelets`, `Creatinine`, `ALT`) right above the report list with expandable **`🔍 Search`** filtering.
 - **Plain-English Biomarker Translator:** Parses uploaded PDF/text/photo reports (`pypdf` + deterministic `BIOMARKER_RULES`), adds explicit *"No Diagnosis"* guardrails, generates **Smart Questions** for the next oncology visit, and records every read/upload in `phi_audit_logs`.
 - **Digital ER Emergency Card & 28-Day Summary:** Print-ready emergency summary with live **Nadir Watch** alerts, allergies, regimen, active meds, and `.md` export.
 
-### 5. OncoGuide AI (Approval-Gated, Patient-Safe)
+### 7. OncoGuide AI (Approval-Gated, Patient-Safe)
 - **18 Controlled Tools** (`11` messaging/task/memory tools + `7` oncology tools: `get_symptom_trends`, `get_medication_schedule`, `explain_medical_reports`, `prepare_doctor_visit_brief`, `get_comfort_tips`, `log_hydration`, `update_status`).
 - **Doctor-Style Guidance & Approval Gates:** Gives actionable reminder scheduling and empathetic check-in feedback while requiring explicit user approval (`POST /api/agent/executions/{id}/approve`) before executing external write actions (`send_message`, `log_hydration`, `update_status`).
 - **Works Offline/Locally or with Cloud LLMs:** Supports **Ollama** locally, **Groq / xAI Grok** (`GROK_API_KEY` / `OPENAI_API_KEY`), or deterministic fallback rules.
 
-### 6. Accessible Craft UI & Real-Time Messaging Core
+### 8. Accessible Craft UI & Real-Time Messaging Core
 - **11+ Accessible Craft Micro-Interactions:** Animated mode transitions, 4-node connected setup stepper, skeleton shimmer handoff, live temperature (`>= 38.0°C`) and chat urgent-phrase input feedback, elastic overscroll, swipe-to-reply, **Hold-to-Confirm** safety protection on destructive deletes/deferrals, selection-aware floating toolbar (`Copy | Ask OncoGuide AI | Listen`), particle burst feedback, **Multi-Report Comparison Stacking**, and animated empty states — all automatically flattened under **`Big Tap`** and `prefers-reduced-motion`.
 - **Full Core Messenger:** Private & group Care Rooms, edit, delete-for-me/everyone, reply (+ swipe-to-reply), forward, copy, emoji reactions, star, pin, global/room search, delivery/read receipts, encrypted attachments & voice notes (`28-bar` waveforms up to 100 MB), scheduled messages, disappearing messages, and encrypted 1:1 WebRTC voice/video consults.
 
@@ -100,7 +105,7 @@ Cancer treatment involves dozens of people, complex chemo cycles, unfamiliar lab
 
 - **Backend Modular Monolith** (`backend/app/`):
   - `api/` — `auth`, `users`, `conversations`, `search`, `messages`, `reactions`, `attachments`, `agent`, `care_circles`, `care_pack`, `activities`, `symptoms`, `treatments`, `reports`, `sos`, `clinician`, `hospital_ops`, `admin` (**19 routers**)
-  - `services/` & `services/medical/` — `AdminService`, `HospitalOpsService`, `CareCircleService`, `ClinicianService`, `PainPinService`, `TriageService`, `ActivityService`, `CarePackService`, `TreatmentService`, `AppointmentService`, `MedicationService`, `ReportService`, `AnatomyLocalization`, `ComfortService`, `HelpService`, `AuditService`, plus messaging & WebRTC services
+  - `services/` & `services/medical/` — `AdminService`, `HospitalOpsService`, `CareCircleService`, `ClinicianService`, `PainPinService`, `TriageService`, `ActivityService`, `CarePackService`, `TreatmentService`, `AppointmentService`, `MedicationService`, `ReportService`, `DocumentExtractor`, `AnatomyLocalization`, `ComfortService`, `HelpService`, `AuditService`, plus messaging & WebRTC services
   - `services/agent/` & `agent_tools/` — `AgentManager`, `Orchestrator`, `MemoryManager`, `ContextManager`, `PermissionEngine`, `TaskManager`, `ModelRouter`, and `ToolRegistry` (`18` tools)
   - `database/mongodb.py` — **37** Beanie ODM collections on PyMongo `AsyncMongoClient` (`9` messaging, `6` OncoGuide AI, `22` oncology, clinician, hospital-ops & tumor-board models including immutable `PhiAuditLog`)
   - `websocket/` — Live event delivery (`sos.triggered`, `triage.alert`, `activity.updated`, `circle.status_updated`, `rx.updated`, `queue.updated`, `billing.updated`, `message.*`, `agent.reminder_due`, WebRTC signaling)
@@ -136,7 +141,7 @@ flowchart LR
     end
 
     subgraph Store["Local Persistence"]
-        MONGO[("MongoDB 7\n32 Collections")]
+        MONGO[("MongoDB 7\n37 Collections")]
         DISK[("./storage\nEncrypted Files")]
         LLM["LLM / Rules\n(Grok / Groq / Ollama)"]
     end
@@ -306,7 +311,7 @@ chmod +x scripts/run_linux.sh
   - `http://localhost:8003` — **Family Support Portal** (`family`)
   - `http://localhost:8004` — **Clinician Portal** (`clinician`)
   - `http://localhost:8005` — **Hospital Admin Portal** (`hospital_admin`)
-- **Shared All-Roles Portal:** `http://localhost:8000` (HTTP) or `https://<HOST_LAN_IP>:8443` *(HTTPS recommended on phones for WebRTC calling & Voice Dictation)*
+- **Shared All-Roles Portal:** `http://localhost:8000` (HTTP) or `https://<HOST_LAN_IP>:8443` *(for local Windows Docker tabs use `http://localhost:8000–8005`; run `scripts/run_windows.ps1` natively after `docker compose down` if exposing LAN Wi-Fi IP to mobile devices, or use `https://localhost:8443` for WebRTC/Dictation)*
 - **Optional Public HTTPS Tunnel:** `cloudflared tunnel --url http://localhost:8000`
 
 *(Find your LAN IP & all role URLs via `ipconfig` or `.\.venv\Scripts\python.exe scripts\get_lan_ip.py` on Windows, `hostname -I` on Linux/macOS.)*
@@ -315,7 +320,7 @@ chmod +x scripts/run_linux.sh
 
 ## Automated Tests & CI/CD Pipeline
 
-Run all **52** automated tests across authentication, role-dedicated ports, e-Rx/queue/lab pipelines, billing/pre-auth/discharge/timeline, expanded BP/output vitals, HL7 FHIR mCODE / NHS release-hold / distress / tumor-board / digital twin, messaging, attachments/waveforms, WebSockets, OncoGuide AI, Hospital Admin intake, Unified 3D Atlas localization, clinician workspace, and 3D pain pins:
+Run all **55** automated tests across **17** test files covering authentication, role-dedicated ports, automated document extraction & batch sync, e-Rx/queue/lab pipelines, billing/pre-auth/discharge/timeline, expanded BP/output vitals, HL7 FHIR mCODE / NHS release-hold / distress / tumor-board / digital twin, messaging, attachments/waveforms, WebSockets, OncoGuide AI, Hospital Admin intake, Unified 3D Atlas localization, clinician workspace, and 3D pain pins:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v
