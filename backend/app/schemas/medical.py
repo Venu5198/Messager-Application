@@ -121,7 +121,10 @@ class SymptomLogCreateRequest(BaseModel):
     temperature_c: Optional[float] = Field(default=None, ge=33.0, le=43.0)
     spo2: Optional[int] = Field(default=None, ge=50, le=100)
     heart_rate: Optional[int] = Field(default=None, ge=30, le=240)
+    systolic_bp: Optional[int] = Field(default=None, ge=50, le=260)
+    diastolic_bp: Optional[int] = Field(default=None, ge=30, le=160)
     weight_kg: Optional[float] = Field(default=None, ge=15.0, le=300.0)
+    urine_output_ml: Optional[int] = Field(default=None, ge=0, le=10000)
     pain_score: int = Field(default=0, ge=0, le=10)
     nausea_score: int = Field(default=0, ge=0, le=10)
     fatigue_score: int = Field(default=0, ge=0, le=10)
@@ -148,7 +151,10 @@ class SymptomLogOut(BaseModel):
     temperature_c: Optional[float] = None
     spo2: Optional[int] = None
     heart_rate: Optional[int] = None
+    systolic_bp: Optional[int] = None
+    diastolic_bp: Optional[int] = None
     weight_kg: Optional[float] = None
+    urine_output_ml: Optional[int] = None
     pain_score: int
     nausea_score: int
     fatigue_score: int

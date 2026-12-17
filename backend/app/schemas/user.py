@@ -1,6 +1,6 @@
 """User profile schemas."""
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -15,6 +15,7 @@ class UpdateProfileRequest(BaseModel):
     specialty: Optional[str] = Field(default=None, max_length=80)
     easy_read_mode: Optional[bool] = None
     neuropathy_mode: Optional[bool] = None
+    preferred_language: Optional[Literal["en", "hi", "te", "ta"]] = None
 
     @field_validator("display_name")
     @classmethod

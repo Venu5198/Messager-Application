@@ -61,6 +61,7 @@ class AuthService:
             specialty=user.specialty,
             easy_read_mode=bool(getattr(user, "easy_read_mode", False)),
             neuropathy_mode=bool(getattr(user, "neuropathy_mode", False)),
+            preferred_language=getattr(user, "preferred_language", "en") or "en",
             is_active=user.is_active,
             is_claimed=bool(getattr(user, "is_claimed", True)),
             is_online=ws_manager.is_user_online(uid),

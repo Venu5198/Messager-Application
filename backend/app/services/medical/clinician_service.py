@@ -503,6 +503,11 @@ class ClinicianService:
                 fatigue_score=s.fatigue_score,
                 spo2=s.spo2,
                 heart_rate=s.heart_rate,
+                systolic_bp=getattr(s, "systolic_bp", None),
+                diastolic_bp=getattr(s, "diastolic_bp", None),
+                weight_kg=s.weight_kg,
+                urine_output_ml=getattr(s, "urine_output_ml", None),
+                hydration_ml=s.hydration_ml,
                 triage_level=s.triage_level,
             )
             for s in reversed(sym_docs)
@@ -600,7 +605,13 @@ class ClinicianService:
             ],
             surveillance=[self._to_surveillance_out(sv) for sv in surv_docs],
             biometrics={
-                "weight_kg": sym_docs[0].weight_kg if sym_docs else None,
+                "weight_kg": next((s.weight_kg for s in sym_docs if s.weight_kg is not None), None),
+                "systolic_bp": next((getattr(s, "systolic_bp", None) for s in sym_docs if getattr(s, "systolic_bp", None) is not None), None),
+                "diastolic_bp": next((getattr(s, "diastolic_bp", None) for s in sym_docs if getattr(s, "diastolic_bp", None) is not None), None),
+                "heart_rate": next((s.heart_rate for s in sym_docs if s.heart_rate is not None), None),
+                "spo2": next((s.spo2 for s in sym_docs if s.spo2 is not None), None),
+                "urine_output_ml": next((getattr(s, "urine_output_ml", None) for s in sym_docs if getattr(s, "urine_output_ml", None) is not None), None),
+                "hydration_ml": next((s.hydration_ml for s in sym_docs if s.hydration_ml is not None), None),
                 "height_cm": getattr(circle, "height_cm", None),
                 "age_years": getattr(circle, "age_years", None),
                 "biological_sex": getattr(circle, "biological_sex", None),

@@ -63,6 +63,8 @@ class UserService:
             current_user.easy_read_mode = payload.easy_read_mode
         if payload.neuropathy_mode is not None:
             current_user.neuropathy_mode = payload.neuropathy_mode
+        if payload.preferred_language is not None:
+            current_user.preferred_language = payload.preferred_language
         await current_user.save()
         return self.auth_service.to_user_summary(current_user)
 

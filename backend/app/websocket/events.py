@@ -41,6 +41,7 @@ class WSEventType:
     ACTIVITY_UPDATED = "activity.updated"
     RX_UPDATED = "rx.updated"
     QUEUE_UPDATED = "queue.updated"
+    BILLING_UPDATED = "billing.updated"
     CALL_OFFER = "call.offer"
     CALL_ANSWER = "call.answer"
     CALL_ICE = "call.ice"

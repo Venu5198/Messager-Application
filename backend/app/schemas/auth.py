@@ -75,6 +75,7 @@ class UserSummary(BaseModel):
     specialty: Optional[str] = None
     easy_read_mode: bool = False
     neuropathy_mode: bool = False
+    preferred_language: str = "en"
     is_active: bool = True
     is_claimed: bool = True
     is_online: bool = False

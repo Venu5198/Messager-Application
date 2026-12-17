@@ -28,7 +28,12 @@ from backend.app.models.medical.clinical_note import (
     SurveillanceItem,
 )
 from backend.app.models.medical.help_request import HelpRequest
-from backend.app.models.medical.hospital_ops import EPrescription
+from backend.app.models.medical.hospital_ops import (
+    BillingLedgerItem,
+    DischargeSummary,
+    EPrescription,
+    InsurancePreAuth,
+)
 from backend.app.models.medical.medical_report import MedicalReport
 from backend.app.models.medical.medication import Medication, MedicationLog
 from backend.app.models.medical.symptom_log import SymptomLog
@@ -76,6 +81,9 @@ DOCUMENT_MODELS = [
     SurveillanceItem,
     PainPin,
     EPrescription,
+    BillingLedgerItem,
+    InsurancePreAuth,
+    DischargeSummary,
 ]
 
 

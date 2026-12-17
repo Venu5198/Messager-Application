@@ -50,3 +50,77 @@ class EPrescription(Document):
             IndexModel([("care_circle_id", pymongo.ASCENDING), ("issued_at", pymongo.DESCENDING)], name="idx_rx_circle_issued"),
             IndexModel([("rx_number", pymongo.ASCENDING)], unique=True, name="idx_rx_number_unique"),
         ]
+
+
+class BillingLedgerItem(Document):
+    """Hospital billing estimate, itemized invoice, smart-card deposit, or paid receipt."""
+
+    care_circle_id: PydanticObjectId
+    patient_id: PydanticObjectId
+    created_by_id: PydanticObjectId
+    item_type: Literal["estimate", "invoice", "deposit", "receipt"] = "invoice"
+    title: str = Field(..., min_length=2, max_length=160)
+    category: Literal["chemo", "lab", "imaging", "admission", "pharmacy", "consultation", "other"] = "chemo"
+    amount: float = Field(..., ge=0, le=50000000)
+    paid_amount: float = Field(default=0.0, ge=0, le=50000000)
+    currency: str = Field(default="INR", max_length=8)
+    payment_status: Literal["estimated", "pending", "partial", "paid", "covered_by_insurance"] = "pending"
+    receipt_number: Optional[str] = Field(default=None, max_length=40)
+    notes: Optional[str] = Field(default=None, max_length=400)
+    created_at: datetime = Field(default_factory=utc_now)
+
+    class Settings:
+        name = "billing_records"
+        indexes = [
+            IndexModel([("care_circle_id", pymongo.ASCENDING), ("created_at", pymongo.DESCENDING)], name="idx_billing_circle_created"),
+        ]
+
+
+class InsurancePreAuth(Document):
+    """Cashless insurance, TPA, or government oncology scheme pre-authorization tracker."""
+
+    care_circle_id: PydanticObjectId
+    patient_id: PydanticObjectId
+    updated_by_id: PydanticObjectId
+    insurer_name: str = Field(..., min_length=2, max_length=140)
+    policy_number: str = Field(..., min_length=2, max_length=80)
+    tpa_name: Optional[str] = Field(default=None, max_length=120)
+    scheme_name: Optional[str] = Field(default="Cashless TPA", max_length=120)
+    requested_amount: float = Field(..., ge=0, le=50000000)
+    approved_amount: float = Field(default=0.0, ge=0, le=50000000)
+    status: Literal["not_submitted", "submitted", "query_raised", "approved", "rejected", "disbursed"] = "submitted"
+    reference_no: Optional[str] = Field(default=None, max_length=80)
+    remarks: Optional[str] = Field(default=None, max_length=500)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+    class Settings:
+        name = "insurance_preauths"
+        indexes = [
+            IndexModel([("care_circle_id", pymongo.ASCENDING), ("updated_at", pymongo.DESCENDING)], name="idx_preauth_circle_updated"),
+        ]
+
+
+class DischargeSummary(Document):
+    """Structured hospital inpatient/daycare admission & discharge summary."""
+
+    care_circle_id: PydanticObjectId
+    patient_id: PydanticObjectId
+    authored_by_id: PydanticObjectId
+    admission_type: Literal["inpatient", "daycare_chemo", "emergency", "surgery"] = "daycare_chemo"
+    admitted_at: datetime
+    discharged_at: datetime
+    attending_doctor: str = Field(..., min_length=2, max_length=120)
+    final_diagnosis: str = Field(..., min_length=2, max_length=240)
+    procedures_done: Optional[str] = Field(default=None, max_length=1500)
+    hospital_course: str = Field(..., min_length=4, max_length=4000)
+    discharge_vitals: Optional[str] = Field(default=None, max_length=300)
+    home_care_instructions: str = Field(..., min_length=4, max_length=2500)
+    red_flag_warnings: Optional[str] = Field(default=None, max_length=1000)
+    next_review_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=utc_now)
+
+    class Settings:
+        name = "discharge_summaries"
+        indexes = [
+            IndexModel([("care_circle_id", pymongo.ASCENDING), ("discharged_at", pymongo.DESCENDING)], name="idx_discharge_circle_date"),
+        ]

@@ -43,6 +43,11 @@ class VitalsPointOut(BaseModel):
     fatigue_score: int = 0
     spo2: Optional[int] = None
     heart_rate: Optional[int] = None
+    systolic_bp: Optional[int] = None
+    diastolic_bp: Optional[int] = None
+    weight_kg: Optional[float] = None
+    urine_output_ml: Optional[int] = None
+    hydration_ml: Optional[int] = None
     triage_level: Literal["green", "amber", "red"] = "green"
 
 

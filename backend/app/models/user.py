@@ -29,6 +29,7 @@ class User(Document):
     specialty: Optional[str] = Field(default=None, max_length=80)
     easy_read_mode: bool = False
     neuropathy_mode: bool = False
+    preferred_language: Literal["en", "hi", "te", "ta"] = "en"
     is_active: bool = True
     is_claimed: bool = True
     created_by_admin_id: Optional[PydanticObjectId] = None

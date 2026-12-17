@@ -125,6 +125,16 @@ class TriageService:
             if payload.heart_rate >= 130 or payload.heart_rate < 45:
                 red_reasons.append(f"Heart rate {payload.heart_rate} bpm outside safe range")
 
+        if payload.systolic_bp is not None:
+            bp_txt = f"{payload.systolic_bp}/{payload.diastolic_bp}" if payload.diastolic_bp else f"{payload.systolic_bp}"
+            if payload.systolic_bp < 90 or payload.systolic_bp >= 180:
+                red_reasons.append(f"Critical Blood Pressure ({bp_txt} mmHg)")
+            elif payload.systolic_bp < 100 or payload.systolic_bp >= 160:
+                amber_reasons.append(f"Abnormal Blood Pressure ({bp_txt} mmHg)")
+
+        if payload.urine_output_ml is not None and payload.urine_output_ml < 400:
+            amber_reasons.append(f"Low 24h urine output ({payload.urine_output_ml} ml < 400 ml)")
+
         if payload.pain_score >= 9:
             red_reasons.append(f"Severe pain ({payload.pain_score}/10)")
         elif payload.pain_score >= 7:
@@ -173,7 +183,10 @@ class TriageService:
             temperature_c=log.temperature_c,
             spo2=log.spo2,
             heart_rate=log.heart_rate,
+            systolic_bp=getattr(log, "systolic_bp", None),
+            diastolic_bp=getattr(log, "diastolic_bp", None),
             weight_kg=log.weight_kg,
+            urine_output_ml=getattr(log, "urine_output_ml", None),
             pain_score=log.pain_score,
             nausea_score=log.nausea_score,
             fatigue_score=log.fatigue_score,
@@ -239,7 +252,10 @@ class TriageService:
             temperature_c=payload.temperature_c,
             spo2=payload.spo2,
             heart_rate=payload.heart_rate,
+            systolic_bp=payload.systolic_bp,
+            diastolic_bp=payload.diastolic_bp,
             weight_kg=payload.weight_kg,
+            urine_output_ml=payload.urine_output_ml,
             pain_score=payload.pain_score,
             nausea_score=payload.nausea_score,
             fatigue_score=payload.fatigue_score,

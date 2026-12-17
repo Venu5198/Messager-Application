@@ -9,21 +9,40 @@ from fastapi import HTTPException, status
 from backend.app.models.medical.appointment import CareAppointment
 from backend.app.models.medical.care_circle import CareCircle
 from backend.app.models.medical.clinical_note import ClinicalOrder
-from backend.app.models.medical.hospital_ops import EPrescription, RxMedicationItem
+from backend.app.models.medical.hospital_ops import (
+    BillingLedgerItem,
+    DischargeSummary,
+    EPrescription,
+    InsurancePreAuth,
+    RxMedicationItem,
+)
+from backend.app.models.medical.medical_report import MedicalReport
 from backend.app.models.medical.medication import Medication
+from backend.app.models.medical.treatment_cycle import TreatmentCycle
 from backend.app.models.user import User
 from backend.app.repositories.user_repository import UserRepository
 from backend.app.schemas.clinician import ClinicalOrderOut
 from backend.app.schemas.hospital_ops import (
     AdminQueueItemOut,
+    BillingItemCreateRequest,
+    BillingItemPatchRequest,
+    BillingLedgerItemOut,
+    BillingSummaryOut,
+    CircleBillingOverviewOut,
+    DischargeSummaryCreateRequest,
+    DischargeSummaryOut,
     EPrescriptionCreateRequest,
     EPrescriptionOut,
+    InsurancePreAuthOut,
     LabSampleBookingRequest,
+    PreAuthCreateRequest,
+    PreAuthPatchRequest,
     QueueUpdateRequest,
     RescheduleRequest,
     RxMedicationItemSchema,
     RxRefillDecisionRequest,
     RxRefillRequest,
+    TreatmentTimelineEventOut,
 )
 from backend.app.schemas.medical import AppointmentOut
 from backend.app.schemas.message import SendMessageRequest
@@ -511,3 +530,400 @@ class HospitalOpsService:
         users = await self.user_repo.get_by_ids(uids)
         umap = {u.id: u.display_name for u in users}
         return [ClinicianService._to_order_out(r, umap.get(r.ordered_by_id, "Care Team")) for r in rows]
+
+    @staticmethod
+    def _to_billing_out(item: BillingLedgerItem) -> BillingLedgerItemOut:
+        return BillingLedgerItemOut(
+            id=str(item.id),
+            care_circle_id=str(item.care_circle_id),
+            patient_id=str(item.patient_id),
+            item_type=item.item_type,
+            title=item.title,
+            category=item.category,
+            amount=item.amount,
+            paid_amount=item.paid_amount,
+            currency=item.currency,
+            payment_status=item.payment_status,
+            receipt_number=item.receipt_number,
+            notes=item.notes,
+            created_at=ensure_utc(item.created_at) or utc_now(),
+        )
+
+    @staticmethod
+    def _to_preauth_out(p: InsurancePreAuth) -> InsurancePreAuthOut:
+        return InsurancePreAuthOut(
+            id=str(p.id),
+            care_circle_id=str(p.care_circle_id),
+            patient_id=str(p.patient_id),
+            insurer_name=p.insurer_name,
+            policy_number=p.policy_number,
+            tpa_name=p.tpa_name,
+            scheme_name=p.scheme_name,
+            requested_amount=p.requested_amount,
+            approved_amount=p.approved_amount,
+            status=p.status,
+            reference_no=p.reference_no,
+            remarks=p.remarks,
+            updated_at=ensure_utc(p.updated_at) or utc_now(),
+        )
+
+    @staticmethod
+    def _to_discharge_out(ds: DischargeSummary) -> DischargeSummaryOut:
+        return DischargeSummaryOut(
+            id=str(ds.id),
+            care_circle_id=str(ds.care_circle_id),
+            patient_id=str(ds.patient_id),
+            admission_type=ds.admission_type,
+            admitted_at=ensure_utc(ds.admitted_at) or utc_now(),
+            discharged_at=ensure_utc(ds.discharged_at) or utc_now(),
+            attending_doctor=ds.attending_doctor,
+            final_diagnosis=ds.final_diagnosis,
+            procedures_done=ds.procedures_done,
+            hospital_course=ds.hospital_course,
+            discharge_vitals=ds.discharge_vitals,
+            home_care_instructions=ds.home_care_instructions,
+            red_flag_warnings=ds.red_flag_warnings,
+            next_review_at=ensure_utc(ds.next_review_at),
+            created_at=ensure_utc(ds.created_at) or utc_now(),
+        )
+
+    async def get_billing_overview(self, user: User, circle_id: str) -> CircleBillingOverviewOut:
+        scope = "hospital_ops" if user.role == "hospital_admin" else "general"
+        circle = await self.circle_service.require_access(user, circle_id, scope=scope)
+        items = (
+            await BillingLedgerItem.find(BillingLedgerItem.care_circle_id == circle.id)
+            .sort("-created_at")
+            .to_list()
+        )
+        preauths = (
+            await InsurancePreAuth.find(InsurancePreAuth.care_circle_id == circle.id)
+            .sort("-updated_at")
+            .to_list()
+        )
+        total_estimated = sum(i.amount for i in items if i.item_type == "estimate")
+        total_billed = sum(i.amount for i in items if i.item_type == "invoice")
+        deposits_total = sum(i.amount for i in items if i.item_type == "deposit")
+        invoices_paid = sum(i.paid_amount for i in items if i.item_type == "invoice")
+        receipts_total = sum(max(i.paid_amount, i.amount) for i in items if i.item_type == "receipt")
+        total_paid = deposits_total + invoices_paid + receipts_total
+        insurance_approved = sum(p.approved_amount for p in preauths if p.status in ("approved", "disbursed"))
+        outstanding_due = max(0.0, total_billed - total_paid - insurance_approved)
+        currency = items[0].currency if items else "INR"
+        return CircleBillingOverviewOut(
+            summary=BillingSummaryOut(
+                total_estimated=round(total_estimated, 2),
+                total_billed=round(total_billed, 2),
+                total_paid=round(total_paid, 2),
+                smart_card_balance=round(deposits_total, 2),
+                insurance_approved=round(insurance_approved, 2),
+                outstanding_due=round(outstanding_due, 2),
+                currency=currency,
+            ),
+            items=[self._to_billing_out(i) for i in items],
+            preauths=[self._to_preauth_out(p) for p in preauths],
+        )
+
+    async def add_billing_item(
+        self, user: User, circle_id: str, payload: BillingItemCreateRequest, *, ip_address: Optional[str] = None
+    ) -> BillingLedgerItemOut:
+        if user.role != "hospital_admin":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hospital Admin role required to post billing records")
+        circle = await self.circle_service.require_access(
+            user, circle_id, scope="hospital_ops", audit_action="create_billing_item", ip_address=ip_address
+        )
+        now = utc_now()
+        p_status = payload.payment_status or (
+            "estimated"
+            if payload.item_type == "estimate"
+            else ("paid" if payload.item_type in ("deposit", "receipt") or payload.paid_amount >= payload.amount else "pending")
+        )
+        paid = payload.amount if payload.item_type in ("deposit", "receipt") and payload.paid_amount == 0 else payload.paid_amount
+        rcpt = f"RCPT-{now.strftime('%Y%m%d')}-{secrets.token_hex(2).upper()}" if (payload.item_type in ("deposit", "receipt") or paid > 0) else None
+        item = BillingLedgerItem(
+            care_circle_id=circle.id,
+            patient_id=circle.patient_id,
+            created_by_id=user.id,
+            item_type=payload.item_type,
+            title=payload.title.strip(),
+            category=payload.category,
+            amount=payload.amount,
+            paid_amount=paid,
+            currency=payload.currency.strip().upper() or "INR",
+            payment_status=p_status,
+            receipt_number=rcpt,
+            notes=payload.notes.strip() if payload.notes else None,
+            created_at=now,
+        )
+        await item.insert()
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.BILLING_UPDATED,
+            {"care_circle_id": str(circle.id), "item_id": str(item.id)},
+        )
+        return self._to_billing_out(item)
+
+    async def patch_billing_item(
+        self, user: User, item_id: str, payload: BillingItemPatchRequest
+    ) -> BillingLedgerItemOut:
+        if user.role != "hospital_admin":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hospital Admin role required")
+        item = await BillingLedgerItem.get(parse_object_id(item_id, "item_id"))
+        if item is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Billing item not found")
+        circle = await self.circle_service.require_access(user, str(item.care_circle_id), scope="hospital_ops")
+        if payload.paid_amount is not None:
+            item.paid_amount = payload.paid_amount
+            if item.paid_amount > 0 and not item.receipt_number:
+                item.receipt_number = f"RCPT-{utc_now().strftime('%Y%m%d')}-{secrets.token_hex(2).upper()}"
+        if payload.payment_status is not None:
+            item.payment_status = payload.payment_status
+        elif payload.paid_amount is not None:
+            item.payment_status = "paid" if item.paid_amount >= item.amount else ("partial" if item.paid_amount > 0 else "pending")
+        if payload.notes is not None:
+            item.notes = payload.notes.strip() or None
+        await item.save()
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.BILLING_UPDATED,
+            {"care_circle_id": str(circle.id), "item_id": str(item.id)},
+        )
+        return self._to_billing_out(item)
+
+    async def create_preauth(
+        self, user: User, circle_id: str, payload: PreAuthCreateRequest
+    ) -> InsurancePreAuthOut:
+        scope = "hospital_ops" if user.role == "hospital_admin" else "general"
+        circle = await self.circle_service.require_access(user, circle_id, scope=scope)
+        pa = InsurancePreAuth(
+            care_circle_id=circle.id,
+            patient_id=circle.patient_id,
+            updated_by_id=user.id,
+            insurer_name=payload.insurer_name.strip(),
+            policy_number=payload.policy_number.strip(),
+            tpa_name=payload.tpa_name.strip() if payload.tpa_name else None,
+            scheme_name=payload.scheme_name.strip() if payload.scheme_name else "Cashless TPA",
+            requested_amount=payload.requested_amount,
+            approved_amount=0.0,
+            status="submitted",
+            reference_no=payload.reference_no.strip() if payload.reference_no else None,
+            remarks=payload.remarks.strip() if payload.remarks else None,
+            updated_at=utc_now(),
+        )
+        await pa.insert()
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.BILLING_UPDATED,
+            {"care_circle_id": str(circle.id), "preauth_id": str(pa.id)},
+        )
+        return self._to_preauth_out(pa)
+
+    async def patch_preauth(
+        self, user: User, preauth_id: str, payload: PreAuthPatchRequest
+    ) -> InsurancePreAuthOut:
+        if user.role != "hospital_admin":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hospital Admin role required to update Pre-Auth status")
+        pa = await InsurancePreAuth.get(parse_object_id(preauth_id, "preauth_id"))
+        if pa is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pre-Auth record not found")
+        circle = await self.circle_service.require_access(user, str(pa.care_circle_id), scope="hospital_ops")
+        pa.status = payload.status
+        if payload.approved_amount is not None:
+            pa.approved_amount = payload.approved_amount
+        if payload.reference_no is not None:
+            pa.reference_no = payload.reference_no.strip() or None
+        if payload.remarks is not None:
+            pa.remarks = payload.remarks.strip() or None
+        pa.updated_by_id = user.id
+        pa.updated_at = utc_now()
+        await pa.save()
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.BILLING_UPDATED,
+            {"care_circle_id": str(circle.id), "preauth_id": str(pa.id)},
+        )
+        return self._to_preauth_out(pa)
+
+    async def create_discharge_summary(
+        self,
+        user: User,
+        circle_id: str,
+        payload: DischargeSummaryCreateRequest,
+        *,
+        ip_address: Optional[str] = None,
+    ) -> DischargeSummaryOut:
+        if user.role not in ("clinician", "hospital_admin"):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Clinician or Hospital Admin required")
+        scope = "hospital_ops" if user.role == "hospital_admin" else "reports"
+        circle = await self.circle_service.require_access(
+            user, circle_id, scope=scope, audit_action="create_discharge_summary", ip_address=ip_address
+        )
+        now = utc_now()
+        ds = DischargeSummary(
+            care_circle_id=circle.id,
+            patient_id=circle.patient_id,
+            authored_by_id=user.id,
+            admission_type=payload.admission_type,
+            admitted_at=ensure_utc(payload.admitted_at) or now,
+            discharged_at=ensure_utc(payload.discharged_at) or now,
+            attending_doctor=(payload.attending_doctor or user.display_name).strip(),
+            final_diagnosis=payload.final_diagnosis.strip(),
+            procedures_done=payload.procedures_done.strip() if payload.procedures_done else None,
+            hospital_course=payload.hospital_course.strip(),
+            discharge_vitals=payload.discharge_vitals.strip() if payload.discharge_vitals else None,
+            home_care_instructions=payload.home_care_instructions.strip(),
+            red_flag_warnings=payload.red_flag_warnings.strip() if payload.red_flag_warnings else None,
+            next_review_at=ensure_utc(payload.next_review_at),
+            created_at=now,
+        )
+        await ds.insert()
+        recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+        await ws_manager.broadcast_to_users(
+            recipients,
+            WSEventType.CLINICAL_UPDATED,
+            {"care_circle_id": str(circle.id), "kind": "discharge", "discharge_id": str(ds.id)},
+        )
+        return self._to_discharge_out(ds)
+
+    async def list_discharge_summaries(
+        self, user: User, circle_id: str, *, ip_address: Optional[str] = None
+    ) -> list[DischargeSummaryOut]:
+        scope = "hospital_ops" if user.role == "hospital_admin" else "reports"
+        circle = await self.circle_service.require_access(
+            user, circle_id, scope=scope, audit_action="list_discharge_summaries", ip_address=ip_address
+        )
+        rows = (
+            await DischargeSummary.find(DischargeSummary.care_circle_id == circle.id)
+            .sort("-discharged_at")
+            .to_list()
+        )
+        return [self._to_discharge_out(r) for r in rows]
+
+    async def render_printable_discharge(
+        self, user: User, summary_id: str, *, ip_address: Optional[str] = None
+    ) -> str:
+        ds = await DischargeSummary.get(parse_object_id(summary_id, "summary_id"))
+        if ds is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Discharge summary not found")
+        scope = "hospital_ops" if user.role == "hospital_admin" else "reports"
+        circle = await self.circle_service.require_access(
+            user, str(ds.care_circle_id), scope=scope, audit_action="print_discharge_summary", ip_address=ip_address
+        )
+        patient = await self.user_repo.get_by_id(circle.patient_id)
+        e = html.escape
+        return f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8" /><title>Hospital Discharge Summary</title>
+<style>
+  body {{ font-family: system-ui, sans-serif; margin: 28px; color: #0f172a; line-height: 1.5; }}
+  .hdr {{ border-bottom: 2px solid #0d9488; padding-bottom: 10px; margin-bottom: 16px; display:flex; justify-content:space-between; }}
+  .sec {{ margin-bottom: 14px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }}
+  .sec h3 {{ margin: 0 0 6px; font-size: 14px; color: #0f766e; text-transform: uppercase; letter-spacing: 0.04em; }}
+  .warn {{ background: #fef2f2; border-color: #fecaca; color: #991b1b; }}
+  @media print {{ .no-print {{ display:none; }} }}
+</style></head>
+<body>
+  <div class="no-print" style="margin-bottom:12px;"><button onclick="window.print()">Print / Save PDF</button></div>
+  <div class="hdr">
+    <div><h2 style="margin:0;color:#0f766e;">OncoCircle AI Hospital Discharge Summary</h2><div>Patient: <strong>{e(patient.display_name if patient else 'Patient')}</strong> · Type: {e(ds.admission_type.replace('_', ' ').title())}</div></div>
+    <div style="text-align:right;font-size:13px;">Admitted: {e(ds.admitted_at.strftime('%Y-%m-%d'))}<br/>Discharged: <strong>{e(ds.discharged_at.strftime('%Y-%m-%d'))}</strong><br/>Attending: {e(ds.attending_doctor)}</div>
+  </div>
+  <div class="sec"><h3>Final Diagnosis &amp; Procedures</h3><p><strong>Diagnosis:</strong> {e(ds.final_diagnosis)}</p>{f'<p><strong>Procedures:</strong> {e(ds.procedures_done)}</p>' if ds.procedures_done else ''}</div>
+  <div class="sec"><h3>Hospital Course</h3><p>{e(ds.hospital_course)}</p>{f'<p><strong>Discharge Vitals:</strong> {e(ds.discharge_vitals)}</p>' if ds.discharge_vitals else ''}</div>
+  <div class="sec"><h3>Home Care &amp; Medications</h3><p>{e(ds.home_care_instructions)}</p>{f'<p><strong>Next Review:</strong> {e(ds.next_review_at.strftime("%Y-%m-%d %H:%M"))}</p>' if ds.next_review_at else ''}</div>
+  {f'<div class="sec warn"><h3>When to Seek Urgent Oncology Care</h3><p>{e(ds.red_flag_warnings)}</p></div>' if ds.red_flag_warnings else ''}
+</body></html>"""
+
+    async def get_treatment_timeline(self, user: User, circle_id: str) -> list[TreatmentTimelineEventOut]:
+        scope = "hospital_ops" if user.role == "hospital_admin" else "reports"
+        circle = await self.circle_service.require_access(user, circle_id, scope=scope)
+        events: list[TreatmentTimelineEventOut] = []
+
+        events.append(
+            TreatmentTimelineEventOut(
+                event_id=f"diag-{circle.id}",
+                event_type="diagnosis",
+                title=f"Diagnosis Profile: {circle.cancer_type or 'Oncology Care'}{f' ({circle.stage})' if circle.stage else ''}",
+                subtitle=circle.diagnosis_summary or "Care Circle initialized",
+                status="active",
+                occurred_at=ensure_utc(circle.created_at) or utc_now(),
+                resource_id=str(circle.id),
+            )
+        )
+
+        cycles = await TreatmentCycle.find(TreatmentCycle.care_circle_id == circle.id).to_list()
+        for c in cycles:
+            events.append(
+                TreatmentTimelineEventOut(
+                    event_id=f"cyc-{c.id}",
+                    event_type="cycle",
+                    title=f"{c.modality.title()} Cycle #{c.cycle_number}/{c.total_cycles}: {c.regimen_name}",
+                    subtitle=f"{c.cycle_length_days}-day cycle",
+                    status=c.status,
+                    occurred_at=ensure_utc(c.start_date) or ensure_utc(c.created_at) or utc_now(),
+                    resource_id=str(c.id),
+                )
+            )
+
+        if not (user.role == "hospital_admin" and getattr(circle.consent_settings, "hospital_admin_dropbox_only", False)):
+            reports = await MedicalReport.find(MedicalReport.care_circle_id == circle.id).to_list()
+            for r in reports:
+                events.append(
+                    TreatmentTimelineEventOut(
+                        event_id=f"rep-{r.id}",
+                        event_type="report",
+                        title=f"{r.category.upper()} Report: {r.title}",
+                        subtitle=r.patient_summary[:140] if r.patient_summary else None,
+                        status="reviewed" if getattr(r, "reviewed_by_id", None) else "uploaded",
+                        occurred_at=ensure_utc(r.uploaded_at) or utc_now(),
+                        resource_id=str(r.id),
+                    )
+                )
+
+        discharges = await DischargeSummary.find(DischargeSummary.care_circle_id == circle.id).to_list()
+        for d in discharges:
+            events.append(
+                TreatmentTimelineEventOut(
+                    event_id=f"dis-{d.id}",
+                    event_type="discharge",
+                    title=f"Discharge Summary: {d.admission_type.replace('_', ' ').title()}",
+                    subtitle=d.final_diagnosis,
+                    status="discharged",
+                    occurred_at=ensure_utc(d.discharged_at) or utc_now(),
+                    resource_id=str(d.id),
+                )
+            )
+
+        rxs = await EPrescription.find(EPrescription.care_circle_id == circle.id).to_list()
+        for rx in rxs:
+            events.append(
+                TreatmentTimelineEventOut(
+                    event_id=f"rx-{rx.id}",
+                    event_type="prescription",
+                    title=f"e-Prescription {rx.rx_number} (Dr. {rx.doctor_name})",
+                    subtitle=", ".join(i.drug_name for i in rx.items[:3]),
+                    status=rx.refill_status if rx.refill_status != "none" else rx.status,
+                    occurred_at=ensure_utc(rx.issued_at) or utc_now(),
+                    resource_id=str(rx.id),
+                )
+            )
+
+        appts = await CareAppointment.find(CareAppointment.care_circle_id == circle.id).to_list()
+        for a in appts:
+            events.append(
+                TreatmentTimelineEventOut(
+                    event_id=f"appt-{a.id}",
+                    event_type="appointment",
+                    title=f"{a.appointment_type.replace('_', ' ').title()}: {a.title}",
+                    subtitle=f"Token {a.queue_token}" if getattr(a, "queue_token", None) else a.location,
+                    status=a.status,
+                    occurred_at=ensure_utc(a.scheduled_at) or utc_now(),
+                    resource_id=str(a.id),
+                )
+            )
+
+        events.sort(key=lambda ev: ev.occurred_at, reverse=True)
+        return events

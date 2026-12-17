@@ -8,13 +8,23 @@ from backend.app.models.user import User
 from backend.app.schemas.clinician import ClinicalOrderOut
 from backend.app.schemas.hospital_ops import (
     AdminQueueItemOut,
+    BillingItemCreateRequest,
+    BillingItemPatchRequest,
+    BillingLedgerItemOut,
+    CircleBillingOverviewOut,
+    DischargeSummaryCreateRequest,
+    DischargeSummaryOut,
     EPrescriptionCreateRequest,
     EPrescriptionOut,
+    InsurancePreAuthOut,
     LabSampleBookingRequest,
+    PreAuthCreateRequest,
+    PreAuthPatchRequest,
     QueueUpdateRequest,
     RescheduleRequest,
     RxRefillDecisionRequest,
     RxRefillRequest,
+    TreatmentTimelineEventOut,
 )
 from backend.app.schemas.medical import AppointmentOut
 from backend.app.services.medical.hospital_ops_service import HospitalOpsService
@@ -133,3 +143,101 @@ async def list_lab_sample_bookings(
     current_user: User = Depends(get_current_user),
 ) -> list[ClinicalOrderOut]:
     return await HospitalOpsService().list_lab_orders(current_user, circle_id)
+
+
+@router.get("/care-circles/{circle_id}/billing", response_model=CircleBillingOverviewOut)
+async def get_circle_billing(
+    circle_id: str,
+    current_user: User = Depends(get_current_user),
+) -> CircleBillingOverviewOut:
+    return await HospitalOpsService().get_billing_overview(current_user, circle_id)
+
+
+@router.post(
+    "/care-circles/{circle_id}/billing/items",
+    response_model=BillingLedgerItemOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_circle_billing_item(
+    circle_id: str,
+    payload: BillingItemCreateRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> BillingLedgerItemOut:
+    ip = request.client.host if request.client else None
+    return await HospitalOpsService().add_billing_item(current_user, circle_id, payload, ip_address=ip)
+
+
+@router.patch("/billing/items/{item_id}", response_model=BillingLedgerItemOut)
+async def patch_billing_item(
+    item_id: str,
+    payload: BillingItemPatchRequest,
+    current_user: User = Depends(get_current_user),
+) -> BillingLedgerItemOut:
+    return await HospitalOpsService().patch_billing_item(current_user, item_id, payload)
+
+
+@router.post(
+    "/care-circles/{circle_id}/preauth",
+    response_model=InsurancePreAuthOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_insurance_preauth(
+    circle_id: str,
+    payload: PreAuthCreateRequest,
+    current_user: User = Depends(get_current_user),
+) -> InsurancePreAuthOut:
+    return await HospitalOpsService().create_preauth(current_user, circle_id, payload)
+
+
+@router.patch("/preauth/{preauth_id}", response_model=InsurancePreAuthOut)
+async def patch_insurance_preauth(
+    preauth_id: str,
+    payload: PreAuthPatchRequest,
+    current_user: User = Depends(get_current_user),
+) -> InsurancePreAuthOut:
+    return await HospitalOpsService().patch_preauth(current_user, preauth_id, payload)
+
+
+@router.post(
+    "/care-circles/{circle_id}/discharge-summaries",
+    response_model=DischargeSummaryOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_discharge_summary(
+    circle_id: str,
+    payload: DischargeSummaryCreateRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> DischargeSummaryOut:
+    ip = request.client.host if request.client else None
+    return await HospitalOpsService().create_discharge_summary(current_user, circle_id, payload, ip_address=ip)
+
+
+@router.get("/care-circles/{circle_id}/discharge-summaries", response_model=list[DischargeSummaryOut])
+async def list_discharge_summaries(
+    circle_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> list[DischargeSummaryOut]:
+    ip = request.client.host if request.client else None
+    return await HospitalOpsService().list_discharge_summaries(current_user, circle_id, ip_address=ip)
+
+
+@router.get("/discharge-summaries/{summary_id}/printable", response_class=HTMLResponse)
+async def get_printable_discharge_summary(
+    summary_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> HTMLResponse:
+    ip = request.client.host if request.client else None
+    doc_html = await HospitalOpsService().render_printable_discharge(current_user, summary_id, ip_address=ip)
+    return HTMLResponse(content=doc_html)
+
+
+@router.get("/care-circles/{circle_id}/timeline", response_model=list[TreatmentTimelineEventOut])
+async def get_cancer_treatment_timeline(
+    circle_id: str,
+    current_user: User = Depends(get_current_user),
+) -> list[TreatmentTimelineEventOut]:
+    return await HospitalOpsService().get_treatment_timeline(current_user, circle_id)
