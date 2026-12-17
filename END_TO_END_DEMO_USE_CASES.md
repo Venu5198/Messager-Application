@@ -203,7 +203,7 @@ HEMATOLOGY RESULTS:
 
 ## 10. Pre-Demo Verification Checklist
 
-Run these 3 commands right before presenting to confirm zero syntax issues, healthy containers, and all **43 automated tests** passing:
+Run these 3 commands right before presenting to confirm zero syntax issues, healthy containers, and all **51 automated tests** passing:
 
 ```powershell
 # 1. Confirm Docker containers & endpoints are healthy
@@ -215,7 +215,7 @@ curl.exe -sk https://localhost:8443/api/health
 Get-ChildItem frontend\js -Filter *.js | ForEach-Object { node --check $_.FullName }
 .\.venv\Scripts\python.exe -m compileall -q backend scripts
 
-# 3. Run full 43-test regression suite
+# 3. Run full 51-test regression suite
 .\.venv\Scripts\pytest.exe backend/tests -q --tb=short
 ```
 

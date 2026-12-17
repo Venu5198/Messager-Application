@@ -41,7 +41,7 @@ Every entry below is verified directly against [requirements.txt](requirements.t
 | :--- | :--- | :--- |
 | **API Framework** | **Python 3.12+ / FastAPI** | `fastapi>=0.115.0`, `pydantic>=2.9.0`, `pydantic-settings>=2.6.0` — Modular monolith across **18 API routers** (**119 OpenAPI endpoints** + `/api/health` + `/ws`) |
 | **ASGI Server** | **Uvicorn (standard)** | `uvicorn[standard]>=0.32.0` — Multi-port async HTTP + WebSocket runtime (`backend.app.portal_runner`: shared `:8000` + role-locked `:8001–:8005` in one shared event loop) |
-| **Database & ODM** | **MongoDB 7 + Beanie + PyMongo Async** | `mongo:7`, `beanie>=2.0.0`, `pymongo>=4.10.0` (`AsyncMongoClient`, zero SQLite/Motor) across **32 collections** |
+| **Database & ODM** | **MongoDB 7 + Beanie + PyMongo Async** | `mongo:7`, `beanie>=2.0.0`, `pymongo>=4.10.0` (`AsyncMongoClient`, zero SQLite/Motor) across **36 collections** |
 | **Auth & Sessions** | **Argon2id + Revocable Tokens** | `argon2-cffi>=23.1.0` password hashes + hashed tokens in `user_sessions` (`ACCESS_TOKEN_EXPIRE_MINUTES=1440`) |
 | **Real-Time & Calls** | **FastAPI WebSockets + WebRTC** | `websockets>=13.1` on `/ws` for instant messages, presence, typing, receipts, SOS banners, 3D updates, and P2P audio/video signaling |
 | **3D Anatomy Engine** | **Three.js + Local GLB Models** | Bundled [three-bundle.min.js](frontend/js/vendor/three-bundle.min.js) loading local [human_body.glb](frontend/static/models/human_body.glb) (`54` meshes) + [anatomy_atlas.glb](frontend/static/models/anatomy_atlas.glb) (`38` organ sub-meshes, `171,773` triangles) |
@@ -49,7 +49,7 @@ Every entry below is verified directly against [requirements.txt](requirements.t
 | **Frontend Stack** | **HTML5 + CSS3 + Vanilla JS** | Zero-build responsive multi-page UI (`/welcome`, `/login`, `/`), unified clinical light theme, **A+ Easy-Read**, **Big Tap** neuropathy mode, Web Speech dictation & read-aloud |
 | **AI Provider Router** | **ModelRouter** | Supports offline **deterministic** rules, local **Ollama** (`http://127.0.0.1:11434`), or **xAI Grok** (`https://api.x.ai/v1`) via `httpx>=0.27.2` |
 | **LAN HTTPS Proxy** | **Nginx Alpine (`https-proxy`)** | TLS 1.2/1.3 reverse proxy on `:8443` + role-locked HTTP virtual hosts on `:8001–:8005` forwarding REST & WS/WSS to `backend:8000` |
-| **CI/CD & Testing** | **Pytest + GitHub Actions** | `pytest>=8.3.0`, `pytest-asyncio>=0.24.0`, `node --check`, `python -m compileall`, Docker smoke checks (**47 automated tests** across **13 test files**) |
+| **CI/CD & Testing** | **Pytest + GitHub Actions** | `pytest>=8.3.0`, `pytest-asyncio>=0.24.0`, `node --check`, `python -m compileall`, Docker smoke checks (**51 automated tests** across **15 test files**) |
 
 ---
 
@@ -222,9 +222,9 @@ OncoCircle AI strictly isolates UI controls, session cookies (`lan_session_<role
 
 | Role | Dedicated Port | Navigation Tabs | Allowed Actions & Exclusive Scope | Strictly Hidden / Blocked |
 | :--- | :--- | :--- | :--- | :--- |
-| **`hospital_admin`** | **`:8005`** | `Hospital Intake Desk` | Onboard patients, reissue 8-char claim codes, edit diagnosis/regimen/starter meds, link/unlink clinicians/caregivers/family, batch-upload medical reports, view Hospital PHI Audit Trail. | Patient check-ins, SOS button, Big Tap, Search, Care Rooms chat, OncoGuide AI, reading Drop-Box private reports if enabled. |
-| **`clinician`** | **`:8004`** | `Clinician Desk`, `Care Rooms`, `Vault & ER`, `OncoGuide AI` (`Clinical AI`) | Urgency Roster (`RED / AMBER / Labs`), Pre-Chemo Clearance (`Sign Off` / Hold-to-Defer), CTCAE v5 sparklines, 3D Doctor View + cycle scrub, private SOAP notes (+ AI Draft), Clinical Orders, BSA/CrCl calculators, Quick Report Review, Clinical Room chat & `🔍 Search`. | `Today & Activity`, `Big Tap`, `A+`, `SOS`, patient hydration quick-log bar, Family Help Board, Care Status Note / wallpaper picker. |
-| **`patient`** | **`:8001`** | `Today & Activity`, `Care Rooms`, `Vault & ER`, `OncoGuide AI` | Full personal HUD, 1-Min Check-In (`Full Form` / `Guided Steps`), hydration & medication logs, 3D Symptom Pinning, **Peer Buddy** matching, ER Card, 28-Day Visit Summary, multi-report Vault stacking, granular PHI Consent & Hospital Drop-Box privacy toggles, **`A+`**, **`Big Tap`**, **`SOS`**. | Hospital Intake Desk, Clinician Roster, Private Clinician SOAP Notes. |
+| **`hospital_admin`** | **`:8005`** | `Hospital Intake Desk` (`Intake & Documents`, `OPD Queue & Labs`, `Billing & Cashless Pre-Auth`, `Refills & Discharge`) | Onboard patients, reissue 8-char claim codes, link clinicians/caregivers/family, batch-upload reports, manage OPD/Chemo queue tokens & lab tracking, post Smart Card deposits & TPA Pre-Auth approvals, fulfill refills, publish discharge summaries, view Hospital PHI Audit Trail. | Patient check-ins, SOS button, Big Tap, Search, Care Rooms chat, OncoGuide AI, reading Drop-Box private reports if enabled. |
+| **`clinician`** | **`:8004`** | `Clinician Desk`, `Care Rooms`, `Vault & ER`, `OncoGuide AI` (`Clinical AI`) | Urgency Roster (`RED / AMBER / Labs`), Pre-Chemo Clearance (`Sign Off` / Hold-to-Defer), Vitals Sparklines (`Weight/BP/HR/SpO2/Urine` auto-filling BSA), 3D Doctor View + cycle scrub, private SOAP notes (+ AI Draft), Clinical Orders, Write e-Rx (`1-0-1` + allergy check) & Discharge Summary, BSA/CrCl calculators, Quick Report Review, Clinical Room chat & `🔍 Search`. | `Today & Activity`, `Big Tap`, `A+`, `SOS`, patient hydration quick-log bar, Family Help Board, Care Status Note / wallpaper picker. |
+| **`patient`** | **`:8001`** | `Today & Activity`, `Care Rooms`, `Vault & ER` (`Reports & Brief`, `e-Rx & Refills`, `Timeline & Discharge`, `Billing & Insurance`), `OncoGuide AI` | Full personal HUD, 1-Min Check-In (`Weight/BP/SpO2/Urine` + `Guided Steps`), live OPD/Chair Token banner, `+ Book Lab / Home Collection`, appointment reschedule, 3D Symptom Pinning, **Peer Buddy**, ER Card, 28-Day Brief, downloadable e-Rx + `Request Refill`, Cancer Timeline & Discharge PDF, Insurance Pre-Auth & Smart Card view, PHI Consent switches, **`EN/हिन्दी/తెలుగు/தமிழ்`**, **`A+`**, **`Big Tap`**, **`SOS`**. | Hospital Intake Desk, Clinician Roster, Private Clinician SOAP Notes. |
 | **`caregiver`** | **`:8002`** | `Today & Activity`, `Care Rooms`, `Vault & ER`, `OncoGuide AI` | Caregiver Proxy Posting (`Post on behalf of patient`), Status Broadcast Banner updates, live SOS banners, appointment & medication tracking, consent-gated clinical tabs (`reports`, `symptoms`, `meds`), **`A+`**, **`Big Tap`**, **`SOS`**. | Unconsented patient data, Clinician Private SOAP Notes, Hospital Intake Desk. |
 | **`family`** | **`:8003`** | `Family Support`, `Family Room` | View patient's public Status Banner, coordinate rides/meals/groceries on **Family Help Request Board** (`Post Support Item` / `Claim Task`), warm messaging & `❤️` reactions in **Family & Friends Room**, **`A+`**, **`🔍 Search`**. | `Clinical Room`, `Vault & ER`, `OncoGuide AI`, `SOS`, `Big Tap`, symptoms, 3D pins, lab reports. |
 
@@ -465,7 +465,7 @@ Get-ChildItem frontend\js -Filter *.js | ForEach-Object { node --check $_.FullNa
 # 2. Verify Python compilation
 .\.venv\Scripts\python.exe -m compileall -q backend scripts
 
-# 3. Run full 47-test suite against MongoDB
+# 3. Run full 51-test suite against MongoDB
 .\.venv\Scripts\pytest.exe backend/tests -v --tb=short
 ```
 
