@@ -305,6 +305,28 @@ class BiomarkerOut(BaseModel):
     ctcae_grade: Optional[int] = None
 
 
+class SuggestedMedicationOut(BaseModel):
+    name: str
+    dosage: str = "As directed"
+    frequency_code: str = "OD"
+    schedule_times: list[str] = Field(default_factory=lambda: ["08:00"])
+    instructions: Optional[str] = None
+
+
+class DocumentPreviewOut(BaseModel):
+    suggested_title: str
+    suggested_category: str
+    cancer_type: Optional[str] = None
+    stage: Optional[str] = None
+    diagnosis_summary: Optional[str] = None
+    regimen_name: Optional[str] = None
+    allergies: list[str] = Field(default_factory=list)
+    biomarkers: list[BiomarkerOut] = Field(default_factory=list)
+    cancer_localization: Optional[CancerLocalizationOut] = None
+    suggested_medications: list[SuggestedMedicationOut] = Field(default_factory=list)
+    extracted_chars: int = 0
+
+
 class MedicalReportOut(BaseModel):
     id: str
     care_circle_id: str
@@ -321,6 +343,10 @@ class MedicalReportOut(BaseModel):
     ai_plain_summary: Optional[str] = None
     doctor_questions: list[str] = Field(default_factory=list)
     cancer_localization: Optional[CancerLocalizationOut] = None
+    auto_filled_fields: dict[str, str] = Field(default_factory=dict)
+    suggested_medications: list[SuggestedMedicationOut] = Field(default_factory=list)
+    suggested_discharge: Optional[dict[str, str]] = None
+    auto_actions: list[str] = Field(default_factory=list)
     reviewed_by_id: Optional[str] = None
     reviewed_by_name: Optional[str] = None
     reviewed_at: Optional[datetime] = None

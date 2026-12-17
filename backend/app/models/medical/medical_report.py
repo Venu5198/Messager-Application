@@ -22,6 +22,16 @@ class BiomarkerItem(BaseModel):
     flag: Literal["normal", "low", "high", "critical"] = "normal"
 
 
+class SuggestedMedicationItem(BaseModel):
+    """Medication schedule extracted from a prescription or discharge report awaiting confirmation."""
+
+    name: str
+    dosage: str = "As directed"
+    frequency_code: str = "OD"
+    schedule_times: list[str] = Field(default_factory=lambda: ["08:00"])
+    instructions: Optional[str] = None
+
+
 class MedicalReport(Document):
     """Uploaded clinical report with extracted biomarkers and plain-language AI summary."""
 
@@ -41,6 +51,10 @@ class MedicalReport(Document):
     ai_plain_summary: Optional[str] = None
     doctor_questions: list[str] = Field(default_factory=list)
     cancer_localization: Optional[CancerLocalization] = None
+    auto_filled_fields: dict[str, str] = Field(default_factory=dict)
+    suggested_medications: list[SuggestedMedicationItem] = Field(default_factory=list)
+    suggested_discharge: Optional[dict[str, str]] = None
+    auto_actions: list[str] = Field(default_factory=list)
     reviewed_by_id: Optional[PydanticObjectId] = None
     reviewed_by_name: Optional[str] = Field(default=None, max_length=100)
     reviewed_at: Optional[datetime] = None

@@ -12,12 +12,27 @@ from fastapi import HTTPException, UploadFile, status
 from pypdf import PdfReader
 
 from backend.app.config import get_settings
-from backend.app.models.medical.medical_report import BiomarkerItem, MedicalReport
+from backend.app.models.medical.clinical_note import ClinicalOrder
+from backend.app.models.medical.medical_report import BiomarkerItem, MedicalReport, SuggestedMedicationItem
+from backend.app.models.medical.medication import Medication
+from backend.app.models.medical.treatment_cycle import TreatmentCycle
+from backend.app.models.medical.triage_alert import TriageAlert
 from backend.app.models.user import User
-from backend.app.schemas.medical import BiomarkerOut, MedicalReportOut, ReportReviewRequest
+from backend.app.schemas.medical import (
+    BiomarkerOut,
+    DocumentPreviewOut,
+    MedicalReportOut,
+    ReportReviewRequest,
+    SuggestedMedicationOut,
+)
 from backend.app.services.agent.model_router import ModelRouter
 from backend.app.services.medical.anatomy_localization import extract_cancer_localization, localization_to_out
 from backend.app.services.medical.care_circle_service import CareCircleService
+from backend.app.services.medical.document_extractor import (
+    ExtractedChartData,
+    extract_chart_fields_from_text,
+    extract_from_document_async,
+)
 from backend.app.utils import ensure_utc, parse_object_id, utc_now
 from backend.app.websocket.events import WSEventType
 from backend.app.websocket.manager import ws_manager
@@ -355,6 +370,13 @@ class ReportService:
             ),
             doctor_questions=[] if should_redact else rep.doctor_questions,
             cancer_localization=None if should_redact else localization_to_out(getattr(rep, "cancer_localization", None)),
+            auto_filled_fields={} if should_redact else dict(getattr(rep, "auto_filled_fields", None) or {}),
+            suggested_medications=[] if should_redact else [
+                SuggestedMedicationOut(**m.model_dump())
+                for m in (getattr(rep, "suggested_medications", None) or [])
+            ],
+            suggested_discharge=None if should_redact else getattr(rep, "suggested_discharge", None),
+            auto_actions=[] if should_redact else list(getattr(rep, "auto_actions", None) or []),
             reviewed_by_id=str(rep.reviewed_by_id) if rep.reviewed_by_id else None,
             reviewed_by_name=rep.reviewed_by_name,
             reviewed_at=ensure_utc(rep.reviewed_at) if rep.reviewed_at else None,
@@ -365,6 +387,291 @@ class ReportService:
             disclaimer=rep.disclaimer,
             created_at=ensure_utc(rep.created_at) or utc_now(),
         )
+
+    @staticmethod
+    def suggest_title_and_category(filename: str) -> tuple[str, str]:
+        """Derive a clean Document Title and best-guess category from an uploaded filename."""
+        stem = Path(filename or "Clinical Report").stem
+        clean_title = re.sub(r"[_\s]+", " ", stem).strip()[:160] or "Clinical Report"
+        low = clean_title.lower()
+        if any(k in low for k in ("path", "biops", "histo", "luad", "ebus", "cytol")):
+            cat = "pathology"
+        elif any(k in low for k in ("ct", "mri", "pet", "xray", "x-ray", "scan", "ultrasound", "usg", "imaging", "hrct")):
+            cat = "imaging"
+        elif any(k in low for k in ("cmp", "lft", "rft", "renal", "liver", "metabolic", "biochem")):
+            cat = "cmp"
+        elif any(k in low for k in ("disch", "summary", "daycare")):
+            cat = "discharge"
+        elif any(k in low for k in ("rx", "presc", "medic")):
+            cat = "prescription"
+        elif any(k in low for k in ("cbc", "hemat", "blood", "anc", "wbc")):
+            cat = "cbc"
+        else:
+            cat = "other"
+        return clean_title, cat
+
+    async def preview_document(
+        self,
+        upload: UploadFile,
+        *,
+        notes: Optional[str] = None,
+    ) -> DocumentPreviewOut:
+        """Parse file bytes in memory so Admin sees extracted fields before saving."""
+        mime = (upload.content_type or "application/octet-stream").split(";")[0].strip().lower()
+        if mime not in ALLOWED_REPORT_MIMES:
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail="Report must be PDF, text, CSV, JPEG, PNG, or WEBP",
+            )
+        raw = await upload.read(self.settings.max_upload_size + 1)
+        await upload.close()
+        if not raw:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty")
+        if len(raw) > self.settings.max_upload_size:
+            raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail="Report exceeds max upload size")
+
+        sug_title, sug_cat = self.suggest_title_and_category(upload.filename or "report.pdf")
+        text = self.extract_text_from_bytes(raw, mime)
+        if notes and notes.strip():
+            text = f"{text}\n{notes.strip()[:4000]}".strip()
+        biomarkers = self.parse_biomarkers(text)
+        extracted = extract_chart_fields_from_text(text, report_title=sug_title, category=sug_cat)
+        localization = extract_cancer_localization(
+            text,
+            diagnosis_hint=extracted.diagnosis_summary,
+            cancer_type_hint=extracted.cancer_type,
+            report_title=sug_title,
+        )
+        return DocumentPreviewOut(
+            suggested_title=sug_title,
+            suggested_category=sug_cat,
+            cancer_type=extracted.cancer_type,
+            stage=extracted.stage,
+            diagnosis_summary=extracted.diagnosis_summary,
+            regimen_name=extracted.regimen_name,
+            allergies=extracted.allergies,
+            biomarkers=[
+                BiomarkerOut(**b.model_dump(), ctcae_grade=self.grade_biomarker_ctcae(b.name, b.value))
+                for b in biomarkers
+            ],
+            cancer_localization=localization_to_out(localization),
+            suggested_medications=[
+                SuggestedMedicationOut(
+                    name=m.name,
+                    dosage=m.dosage,
+                    frequency_code=m.frequency_code,
+                    schedule_times=m.schedule_times,
+                    instructions=m.instructions,
+                )
+                for m in extracted.suggested_medications
+            ],
+            extracted_chars=len(text),
+        )
+
+    @staticmethod
+    async def _apply_chart_auto_fill(
+        circle,
+        extracted: ExtractedChartData,
+        current_user: User,
+    ) -> dict[str, str]:
+        """Fill ONLY blank CareCircle intake fields (never overwrites confirmed chart values)."""
+        filled: dict[str, str] = {}
+        scalar_updates = {
+            "cancer_type": extracted.cancer_type,
+            "stage": extracted.stage,
+            "diagnosis_summary": extracted.diagnosis_summary,
+            "emergency_contact_name": extracted.emergency_contact_name,
+            "emergency_contact_phone": extracted.emergency_contact_phone,
+        }
+        dirty = False
+        for field_name, candidate in scalar_updates.items():
+            current_val = getattr(circle, field_name, None)
+            if (not current_val or not str(current_val).strip()) and candidate:
+                setattr(circle, field_name, candidate)
+                filled[field_name] = candidate
+                dirty = True
+
+        if not getattr(circle, "allergies", None) and extracted.allergies:
+            circle.allergies = extracted.allergies[:10]
+            filled["allergies"] = ", ".join(circle.allergies)
+            dirty = True
+
+        if extracted.regimen_name:
+            active_cycle_count = await TreatmentCycle.find(
+                TreatmentCycle.care_circle_id == circle.id,
+                TreatmentCycle.status == "active",
+            ).count()
+            if active_cycle_count == 0:
+                cyc = TreatmentCycle(
+                    care_circle_id=circle.id,
+                    patient_id=circle.patient_id,
+                    created_by_id=current_user.id,
+                    modality="chemotherapy",
+                    regimen_name=extracted.regimen_name[:120],
+                    cycle_number=1,
+                    total_cycles=6,
+                )
+                await cyc.insert()
+                filled["regimen_name"] = extracted.regimen_name
+
+        if dirty:
+            circle.updated_at = utc_now()
+        return filled
+
+    @staticmethod
+    async def _advance_matching_orders(circle_id, rep_id, category: str) -> list[str]:
+        """Advance matching pending lab/imaging bookings to report_ready when their report lands."""
+        if category == "imaging":
+            target_types = ("imaging",)
+        elif category in ("cbc", "cmp", "pathology"):
+            target_types = ("lab",)
+        else:
+            return []
+        pending = await ClinicalOrder.find(
+            ClinicalOrder.care_circle_id == circle_id,
+            {"order_type": {"$in": list(target_types)}},
+            {"tracking_stage": {"$in": ["ordered", "scheduled", "sample_collected", "processing"]}},
+        ).to_list()
+        if not pending:
+            return []
+        now = utc_now()
+        actions: list[str] = []
+        for order in pending:
+            order.tracking_stage = "report_ready"
+            order.status = "completed"
+            order.linked_report_id = rep_id
+            order.completed_at = now
+            order.updated_at = now
+            await order.save()
+            actions.append(f"Lab/Order Ready: {order.title}")
+        return actions
+
+    @staticmethod
+    async def _handle_pre_chemo_safety_flags(
+        circle,
+        rep: MedicalReport,
+        biomarkers: list[BiomarkerItem],
+        hold_for_clinician_review: bool,
+    ) -> list[str]:
+        """Flag Creatinine > 1.3 or ANC < 1.5 / Platelets < 75 on pre-chemo clearance and alert clinicians."""
+        flagged_labels: list[str] = []
+        for b in biomarkers:
+            if b.name == "ANC" and b.value < 1.5:
+                flagged_labels.append(f"Low ANC {b.value} {b.unit}".strip())
+            elif b.name == "Creatinine" and b.value > 1.3:
+                flagged_labels.append(f"Elevated Creatinine {b.value} {b.unit}".strip())
+            elif b.name == "Platelets" and b.value < 75.0:
+                flagged_labels.append(f"Low Platelets {b.value} {b.unit}".strip())
+            elif b.name == "WBC" and b.value < 2.0:
+                flagged_labels.append(f"Low WBC {b.value} {b.unit}".strip())
+        if not flagged_labels:
+            return []
+
+        now = utc_now()
+        actions = [f"Pre-Chemo Safety Flag ({rep.title}): {lbl}" for lbl in flagged_labels]
+        active_cycles = await TreatmentCycle.find(
+            TreatmentCycle.care_circle_id == circle.id,
+            TreatmentCycle.status == "active",
+        ).to_list()
+        for cyc in active_cycles:
+            if getattr(cyc, "clearance_status", "pending") == "cleared":
+                cyc.clearance_status = "pending"
+                cyc.updated_at = now
+                await cyc.save()
+                actions.append(f"Pre-Chemo Clearance reverted to REVIEW NEEDED ({cyc.regimen_name})")
+
+        title = f"Pre-Chemo Lab Alert: {', '.join(flagged_labels[:2])}"[:140]
+        existing = await TriageAlert.find_one(
+            TriageAlert.care_circle_id == circle.id,
+            TriageAlert.status == "open",
+            TriageAlert.title == title,
+        )
+        if existing is None:
+            patient = await User.get(circle.patient_id)
+            pat_name = patient.display_name if patient else "Patient"
+            alert = TriageAlert(
+                care_circle_id=circle.id,
+                patient_id=circle.patient_id,
+                patient_name=pat_name,
+                triggered_by_id=rep.uploaded_by_id,
+                source_type="symptom",
+                severity="amber",
+                title=title,
+                details=f"Automated lab check on '{rep.title}': {'; '.join(flagged_labels)}.",
+                snapshot={"report_id": str(rep.id), "flags": flagged_labels},
+                created_at=now,
+            )
+            await alert.insert()
+            recipients = [str(uid) for uid in circle.clinician_ids]
+            if not hold_for_clinician_review:
+                recipients.extend(str(uid) for uid in {circle.patient_id, *circle.caregiver_ids})
+            if recipients:
+                await ws_manager.broadcast_to_users(
+                    recipients,
+                    WSEventType.TRIAGE_ALERT,
+                    {
+                        "id": str(alert.id),
+                        "care_circle_id": str(circle.id),
+                        "patient_id": str(circle.patient_id),
+                        "patient_name": pat_name,
+                        "severity": "amber",
+                        "title": title,
+                        "details": alert.details,
+                        "status": "open",
+                        "created_at": alert.created_at.isoformat(),
+                    },
+                )
+        return actions
+
+    async def sync_suggested_medications(
+        self,
+        current_user: User,
+        report_id: str,
+        *,
+        ip_address: Optional[str] = None,
+    ) -> dict[str, object]:
+        """Convert extracted prescription/discharge medication suggestions into active schedule cards."""
+        oid = parse_object_id(report_id, "report_id")
+        rep = await MedicalReport.get(oid)
+        if rep is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
+        scope = "admin_intake" if current_user.role == "hospital_admin" else "meds"
+        circle = await self.circle_service.require_access(
+            current_user, str(rep.care_circle_id), scope=scope, audit_action="sync_report_meds", ip_address=ip_address
+        )
+        suggestions = getattr(rep, "suggested_medications", None) or []
+        if not suggestions:
+            return {"status": "none", "created_count": 0, "created_names": []}
+        existing = await Medication.find(
+            Medication.care_circle_id == circle.id,
+            Medication.active == True,  # noqa: E712
+        ).to_list()
+        existing_names = {m.name.strip().lower() for m in existing}
+        created_names: list[str] = []
+        for item in suggestions:
+            if item.name.strip().lower() in existing_names:
+                continue
+            med = Medication(
+                care_circle_id=circle.id,
+                patient_id=circle.patient_id,
+                created_by_id=current_user.id,
+                name=item.name[:120],
+                dosage=(item.dosage or "As directed")[:80],
+                schedule_times=list(item.schedule_times or ["08:00"]),
+                frequency_type="daily",
+                instructions=(item.instructions or f"Synced from '{rep.title}'")[:300],
+            )
+            await med.insert()
+            existing_names.add(item.name.strip().lower())
+            created_names.append(med.name)
+        if created_names:
+            recipients = [str(uid) for uid in {circle.patient_id, *circle.caregiver_ids, *circle.clinician_ids}]
+            await ws_manager.broadcast_to_users(
+                recipients,
+                WSEventType.CLINICAL_UPDATED,
+                {"care_circle_id": str(circle.id), "kind": "medications", "report_id": report_id},
+            )
+        return {"status": "synced", "created_count": len(created_names), "created_names": created_names}
 
     async def upload_report(
         self,
@@ -428,15 +735,37 @@ class ReportService:
             clean_notes = notes.strip()[:10000]
             extracted_text = f"{extracted_text}\n{clean_notes}".strip()[:20000]
         biomarkers = self.parse_biomarkers(extracted_text)
+        extracted_chart = await extract_from_document_async(
+            self.model_router, title=title.strip(), category=category, text=extracted_text
+        )
+        auto_filled = await self._apply_chart_auto_fill(circle, extracted_chart, current_user)
         summary, questions = await self.generate_plain_summary(title.strip(), category, extracted_text, biomarkers)
         localization = extract_cancer_localization(
             extracted_text,
-            diagnosis_hint=circle.diagnosis_summary,
-            cancer_type_hint=circle.cancer_type,
+            diagnosis_hint=circle.diagnosis_summary or extracted_chart.diagnosis_summary,
+            cancer_type_hint=circle.cancer_type or extracted_chart.cancer_type,
             report_title=title.strip(),
         )
 
         now = utc_now()
+        med_items = [
+            SuggestedMedicationItem(
+                name=m.name,
+                dosage=m.dosage,
+                frequency_code=m.frequency_code,
+                schedule_times=m.schedule_times,
+                instructions=m.instructions,
+            )
+            for m in extracted_chart.suggested_medications
+        ]
+        auto_actions: list[str] = []
+        if auto_filled:
+            auto_actions.append(f"Auto-filled blank chart fields: {', '.join(auto_filled.keys())}")
+        if med_items:
+            auto_actions.append(f"Extracted {len(med_items)} medication schedule(s) ready for 1-click sync")
+        if extracted_chart.suggested_discharge:
+            auto_actions.append("Extracted discharge summary highlights")
+
         rep = MedicalReport(
             care_circle_id=circle.id,
             patient_id=circle.patient_id,
@@ -454,13 +783,27 @@ class ReportService:
             ai_plain_summary=summary,
             doctor_questions=questions,
             cancer_localization=localization,
+            auto_filled_fields=auto_filled,
+            suggested_medications=med_items,
+            suggested_discharge=extracted_chart.suggested_discharge,
+            auto_actions=auto_actions,
             hold_for_clinician_review=bool(hold_for_clinician_review),
             disclaimer=NON_DIAGNOSTIC_DISCLAIMER,
             created_at=now,
         )
         await rep.insert()
-        if localization is not None:
-            circle.cancer_localization = localization
+
+        order_actions = await self._advance_matching_orders(circle.id, rep.id, category)
+        safety_actions = await self._handle_pre_chemo_safety_flags(
+            circle, rep, biomarkers, bool(hold_for_clinician_review)
+        )
+        if order_actions or safety_actions:
+            rep.auto_actions = [*auto_actions, *order_actions, *safety_actions]
+            await rep.save()
+
+        if localization is not None or auto_filled:
+            if localization is not None:
+                circle.cancer_localization = localization
             circle.updated_at = now
             await circle.save()
         out = self.to_out(rep)
@@ -469,6 +812,11 @@ class ReportService:
         if hold_for_clinician_review:
             if staff_recipients:
                 await ws_manager.broadcast_to_users(staff_recipients, WSEventType.REPORT_ANALYZED, out.model_dump(mode="json"))
+                await ws_manager.broadcast_to_users(
+                    staff_recipients,
+                    WSEventType.CLINICAL_UPDATED,
+                    {"care_circle_id": str(circle.id), "kind": "report", "report_id": out.id},
+                )
             redacted = self.to_out(rep, redact_for_patient=True)
             await ws_manager.broadcast_to_users(patient_recipients, WSEventType.REPORT_ANALYZED, redacted.model_dump(mode="json"))
         else:

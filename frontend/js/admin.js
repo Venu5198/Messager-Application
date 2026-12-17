@@ -384,12 +384,13 @@ window.LanApp = window.LanApp || {};
                 </label>
               </div>
               <label class="ux-field">
-                <span class="ux-field-label">Report File <span class="ux-opt-tag">PDF, TXT, CSV, Image</span></span>
+                <span class="ux-field-label">Report File(s) <span class="ux-opt-tag">Batch up to 5 PDFs, TXT, CSV, Image</span></span>
                 <div id="adm-dropzone" class="craft-dropzone">
-                  <input id="adm-rep-file" class="craft-dropzone-input" type="file" accept=".pdf,.txt,.csv,.md,image/*" required />
-                  <span id="adm-drop-label" class="craft-dropzone-label">Drop PDF, TXT, or lab image here — or click to browse</span>
+                  <input id="adm-rep-file" class="craft-dropzone-input" type="file" multiple accept=".pdf,.txt,.csv,.md,image/*" required />
+                  <span id="adm-drop-label" class="craft-dropzone-label">Drop up to 5 PDFs, TXT, or lab images — or click to browse</span>
                 </div>
               </label>
+              <div id="adm-upload-preview" style="display:flex;flex-direction:column;gap:6px;"></div>
               <label class="ux-field">
                 <span class="ux-field-label">Clinical Summary Notes <span class="ux-opt-tag">Optional</span></span>
                 <textarea id="adm-rep-notes" class="input" rows="2" placeholder="Paste key impression or biomarker lines for instant AI extraction..."></textarea>
@@ -429,6 +430,18 @@ window.LanApp = window.LanApp || {};
                           </div>
                         </div>
                         ${r.biomarkers?.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;">${r.biomarkers.map((b) => `<span class="biomarker-pill ${esc(b.flag)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}</span>`).join("")}</div>` : ""}
+                        ${
+                          (r.auto_actions && r.auto_actions.length) || (r.suggested_medications && r.suggested_medications.length)
+                            ? `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
+                                 ${(r.auto_actions || []).map((act) => `<span class="role-pill" style="background:#f0fdfa;color:#0f766e;border-color:#99f6e4;">⚡ ${esc(act)}</span>`).join("")}
+                                 ${
+                                   r.suggested_medications && r.suggested_medications.length
+                                     ? `<button type="button" class="btn btn-secondary adm-sync-meds-btn" data-id="${r.id}" style="min-height:28px;padding:2px 9px;font-size:0.75rem;">💊 Sync ${r.suggested_medications.length} Med(s)</button>`
+                                     : ""
+                                 }
+                               </div>`
+                            : ""
+                        }
                         ${r.ai_plain_summary ? `<div style="font-size:0.78rem;color:var(--text-secondary);">${esc(r.ai_plain_summary)}</div>` : ""}
                       </div>`
                       )
@@ -595,42 +608,165 @@ window.LanApp = window.LanApp || {};
       });
     });
 
+    const deriveTitleAndCat = (fileName) => {
+      const clean = String(fileName || "Clinical Report")
+        .replace(/\.[^.]+$/, "")
+        .replace(/[_\s]+/g, " ")
+        .trim()
+        .slice(0, 160);
+      const low = clean.toLowerCase();
+      let cat = "other";
+      if (/path|biops|histo|luad|ebus|cytol/.test(low)) cat = "pathology";
+      else if (/ct|mri|pet|xray|x-ray|scan|ultrasound|usg|imaging|hrct/.test(low)) cat = "imaging";
+      else if (/cmp|lft|rft|renal|liver|metabolic|biochem/.test(low)) cat = "cmp";
+      else if (/disch|summary|daycare/.test(low)) cat = "discharge";
+      else if (/rx|presc|medic/.test(low)) cat = "prescription";
+      else if (/cbc|hemat|blood|anc|wbc/.test(low)) cat = "cbc";
+      return { title: clean || "Clinical Report", category: cat };
+    };
+
+    const titleInput = document.getElementById("adm-rep-title");
+    const catSelect = document.getElementById("adm-rep-cat");
+    const previewBox = document.getElementById("adm-upload-preview");
+    titleInput?.addEventListener("input", () => {
+      if (titleInput.value.trim()) titleInput.dataset.userEdited = "1";
+      else delete titleInput.dataset.userEdited;
+    });
+
+    const handleFilesSelected = async (files) => {
+      const list = Array.from(files || []).slice(0, 8);
+      if (!list.length) {
+        if (previewBox) previewBox.innerHTML = "";
+        return;
+      }
+      const firstInfo = deriveTitleAndCat(list[0].name);
+      if (titleInput && (!titleInput.value.trim() || titleInput.dataset.autoFilled === "1" || titleInput.dataset.userEdited !== "1")) {
+        titleInput.value = firstInfo.title;
+        titleInput.dataset.autoFilled = "1";
+      }
+      if (catSelect && firstInfo.category && firstInfo.category !== "other") {
+        catSelect.value = firstInfo.category;
+      }
+      if (previewBox) {
+        previewBox.innerHTML = `
+          <div style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:#f8fafc;display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.76rem;font-weight:700;color:var(--text-secondary);">
+              <span>${list.length > 1 ? `Batch Queue (${list.length} files)` : "Instant Document Pre-Check"}</span>
+              <span id="adm-prev-status" style="color:var(--text-muted);font-weight:500;">Scanning file…</span>
+            </div>
+            <div id="adm-prev-pills" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
+            ${
+              list.length > 1
+                ? `<div style="display:flex;flex-direction:column;gap:4px;">${list
+                    .map((f, idx) => {
+                      const info = deriveTitleAndCat(f.name);
+                      return `<div id="adm-q-row-${idx}" style="display:flex;justify-content:space-between;gap:8px;font-size:0.74rem;padding:3px 6px;background:#fff;border-radius:6px;border:1px solid var(--border);"><span>${esc(info.title)} <span class="role-pill">${esc(info.category.toUpperCase())}</span></span><span id="adm-q-state-${idx}" style="color:var(--text-muted);">Queued</span></div>`;
+                    })
+                    .join("")}</div>`
+                : ""
+            }
+          </div>`;
+      }
+      try {
+        const pfd = new FormData();
+        pfd.append("file", list[0]);
+        const notesVal = document.getElementById("adm-rep-notes")?.value.trim();
+        if (notesVal) pfd.append("notes", notesVal);
+        const prev = await ns.api.upload("/api/admin/reports/preview-extract", pfd);
+        const stEl = document.getElementById("adm-prev-status");
+        const pillsEl = document.getElementById("adm-prev-pills");
+        if (stEl) stEl.textContent = prev.extracted_chars ? `${prev.extracted_chars} chars extracted` : "Ready to upload";
+        if (pillsEl) {
+          const pills = [];
+          if (prev.cancer_type) pills.push(`<span class="triage-badge green">Dx: ${esc(prev.cancer_type)}</span>`);
+          if (prev.stage) pills.push(`<span class="triage-badge green">Stage: ${esc(prev.stage)}</span>`);
+          if (prev.regimen_name) pills.push(`<span class="role-pill">Regimen: ${esc(prev.regimen_name)}</span>`);
+          if (prev.cancer_localization?.cancer_subsite || prev.cancer_localization?.target_organ) {
+            const lbl = ns.bodymap3d?.SUBSITE_LABELS?.[prev.cancer_localization.cancer_subsite] || prev.cancer_localization.cancer_subsite || prev.cancer_localization.target_organ;
+            pills.push(`<span class="adm-loc-pill">3D Target: ${esc(lbl)}</span>`);
+          }
+          if (prev.biomarkers?.length) pills.push(`<span class="role-pill">${prev.biomarkers.length} Lab Marker(s)</span>`);
+          if (prev.suggested_medications?.length) pills.push(`<span class="role-pill">${prev.suggested_medications.length} Med Schedule(s)</span>`);
+          const missingChart = [!sel.cancer_type && prev.cancer_type, !sel.stage && prev.stage].filter(Boolean);
+          if (missingChart.length) {
+            pills.push(`<span class="triage-badge amber">Will Auto-Fill Blank Chart</span>`);
+          }
+          pillsEl.innerHTML = pills.join("") || `<span style="font-size:0.74rem;color:var(--text-muted);">File ready — upload to extract AI summary.</span>`;
+        }
+      } catch (_) {
+        const stEl = document.getElementById("adm-prev-status");
+        if (stEl) stEl.textContent = "Ready to upload";
+      }
+    };
+
     ns.craft?.bindFileDropzone?.(
       document.getElementById("adm-dropzone"),
       document.getElementById("adm-rep-file"),
-      document.getElementById("adm-drop-label")
+      document.getElementById("adm-drop-label"),
+      { onFilesSelected: handleFilesSelected }
     );
     ns.craft?.playFlip?.("adm-roster", hudEl.querySelector(".clin-roster-list"));
     ns.craft?.animateCounters?.(hudEl);
     ns.craft?.bindMagneticButtons?.(hudEl);
 
+    hudEl.querySelectorAll(".adm-sync-meds-btn").forEach((b) => {
+      b.addEventListener("click", async () => {
+        try {
+          const res = await ns.api.post(`/api/reports/${b.dataset.id}/sync-medications`, {});
+          ns.notify.toast(
+            res.created_count
+              ? `Synced ${res.created_count} medication schedule(s): ${(res.created_names || []).join(", ")}`
+              : "All extracted medications already active on patient schedule",
+            "success"
+          );
+          loadWorkspace(sel.care_circle_id);
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
+      });
+    });
+
     const uploadForm = document.getElementById("adm-upload-form");
     uploadForm?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fileInput = document.getElementById("adm-rep-file");
-      const file = fileInput?.files?.[0];
-      if (!file) {
-        ns.notify.toast("Select a PDF, text, or scan image file", "info");
+      const files = Array.from(fileInput?.files || []).slice(0, 8);
+      if (!files.length) {
+        ns.notify.toast("Select 1 or more PDF, text, or scan image files", "info");
         return;
       }
       const btn = document.getElementById("adm-upload-btn");
       const runUpload = async () => {
-        const fd = new FormData();
-        fd.append("file", file);
-        fd.append("title", document.getElementById("adm-rep-title").value.trim());
-        fd.append("category", document.getElementById("adm-rep-cat").value);
         const notesVal = document.getElementById("adm-rep-notes").value.trim();
-        if (notesVal) fd.append("notes", notesVal);
-        if (document.getElementById("adm-rep-hold")?.checked) {
-          fd.append("hold_for_clinician_review", "true");
+        const holdChecked = Boolean(document.getElementById("adm-rep-hold")?.checked);
+        const manualTitle = document.getElementById("adm-rep-title").value.trim();
+        const manualCat = document.getElementById("adm-rep-cat").value;
+        let lastRes = null;
+        for (let i = 0; i < files.length; i += 1) {
+          const file = files[i];
+          const stateEl = document.getElementById(`adm-q-state-${i}`);
+          if (stateEl) stateEl.textContent = "Syncing…";
+          const derived = deriveTitleAndCat(file.name);
+          const fd = new FormData();
+          fd.append("file", file);
+          fd.append("title", files.length === 1 ? manualTitle || derived.title : derived.title);
+          fd.append("category", files.length === 1 ? manualCat : (derived.category !== "other" ? derived.category : manualCat));
+          if (notesVal) fd.append("notes", notesVal);
+          if (holdChecked) fd.append("hold_for_clinician_review", "true");
+          lastRes = await ns.api.upload(`/api/admin/patients/${sel.care_circle_id}/reports`, fd);
+          if (stateEl) stateEl.textContent = "✓ Synced";
         }
-        await ns.api.upload(`/api/admin/patients/${sel.care_circle_id}/reports`, fd);
-        ns.notify.toast("Document uploaded — AI extracted & synced to Patient + Oncologist", "success", 4000);
+        const actionsNote = (lastRes?.auto_actions || []).slice(0, 2).join(" · ");
+        ns.notify.toast(
+          `${files.length} document(s) synced${actionsNote ? ` — ${actionsNote}` : " — Patient + Oncologist updated"}`,
+          "success",
+          5000
+        );
         loadWorkspace(sel.care_circle_id);
       };
       try {
         if (ns.craft?.withButtonProgress && btn) {
-          await ns.craft.withButtonProgress(btn, runUpload, { loadingLabel: "Syncing AI…", doneLabel: "Synced" });
+          await ns.craft.withButtonProgress(btn, runUpload, { loadingLabel: files.length > 1 ? `Syncing ${files.length}…` : "Syncing AI…", doneLabel: "Synced" });
         } else {
           await runUpload();
         }

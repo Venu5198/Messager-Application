@@ -767,18 +767,30 @@
     });
   }
 
-  // 11. Accessible File Drag-and-Drop Zone (strictly additive — native click picker always works)
-  function bindFileDropzone(zoneEl, inputEl, nameEl) {
+  // 11. Accessible File Drag-and-Drop Zone (supports single or multi-file; native click picker always works)
+  function bindFileDropzone(zoneEl, inputEl, nameEl, opts = {}) {
     if (!zoneEl || !inputEl || zoneEl.dataset.craftDropBound === "1") return;
     zoneEl.dataset.craftDropBound = "1";
-    const syncLabel = () => {
-      const f = inputEl.files?.[0];
-      zoneEl.classList.toggle("has-file", Boolean(f));
+    const defaultLabel = nameEl?.textContent || "Drop PDF, TXT, or lab image here — or click to browse";
+    const syncLabel = (notify = false) => {
+      const files = Array.from(inputEl.files || []);
+      zoneEl.classList.toggle("has-file", files.length > 0);
       if (nameEl) {
-        nameEl.textContent = f ? `Selected: ${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)` : "Drop PDF, TXT, or lab image here — or click to browse";
+        if (files.length > 1) {
+          const totalKb = Math.max(1, Math.round(files.reduce((acc, item) => acc + (item.size || 0), 0) / 1024));
+          nameEl.textContent = `Selected ${files.length} files (${totalKb} KB total)`;
+        } else if (files.length === 1) {
+          const f = files[0];
+          nameEl.textContent = `Selected: ${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)`;
+        } else {
+          nameEl.textContent = defaultLabel;
+        }
+      }
+      if (notify && typeof opts.onFilesSelected === "function") {
+        opts.onFilesSelected(files);
       }
     };
-    inputEl.addEventListener("change", syncLabel);
+    inputEl.addEventListener("change", () => syncLabel(true));
     zoneEl.addEventListener("dragenter", (e) => {
       e.preventDefault();
       zoneEl.classList.add("is-dragover");
@@ -797,13 +809,16 @@
       if (files && files.length) {
         try {
           const dt = new DataTransfer();
-          dt.items.add(files[0]);
+          const maxFiles = inputEl.multiple ? Math.min(files.length, 8) : 1;
+          for (let i = 0; i < maxFiles; i++) {
+            dt.items.add(files[i]);
+          }
           inputEl.files = dt.files;
         } catch (_) {}
-        syncLabel();
+        syncLabel(true);
       }
     });
-    syncLabel();
+    syncLabel(false);
   }
 
   // Auto-attach Origin-Aware bloom onto #modal-card when #modal-backdrop opens + selection toolbar

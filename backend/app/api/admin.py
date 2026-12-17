@@ -13,8 +13,9 @@ from backend.app.schemas.admin import (
     AdminPatientCreateRequest,
     AdminPatientPatchRequest,
 )
-from backend.app.schemas.medical import MedicalReportOut, PhiAuditLogOut
+from backend.app.schemas.medical import DocumentPreviewOut, MedicalReportOut, PhiAuditLogOut
 from backend.app.services.medical.admin_service import AdminService
+from backend.app.services.medical.report_service import ReportService
 
 router = APIRouter(prefix="/api/admin", tags=["hospital-admin"])
 
@@ -75,6 +76,16 @@ async def unlink_care_team_member(
 ) -> dict[str, str]:
     ip = request.client.host if request.client else None
     return await AdminService().unlink_member(current_user, circle_id, member_id, ip_address=ip)
+
+
+@router.post("/reports/preview-extract", response_model=DocumentPreviewOut)
+async def admin_preview_report_extract(
+    file: UploadFile = File(...),
+    notes: Optional[str] = Form(default=None, max_length=4000),
+    current_user: User = Depends(get_current_user),
+) -> DocumentPreviewOut:
+    AdminService._require_admin(current_user)
+    return await ReportService().preview_document(file, notes=notes)
 
 
 @router.post("/patients/{circle_id}/reports", response_model=MedicalReportOut, status_code=status.HTTP_201_CREATED)

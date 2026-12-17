@@ -1177,6 +1177,11 @@ window.LanApp = window.LanApp || {};
                 ${p.isClinician ? `<button type="button" class="btn btn-primary report-review-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">${r.reviewed_at ? "Edit Note" : "✓ Mark Reviewed"}</button>` : ""}
                 ${r.ai_plain_summary ? `<button type="button" class="listen-btn" data-speak="${esc(r.ai_plain_summary)}">🔊 Listen</button>` : ""}
                 <button type="button" class="copy-ai-btn" data-copy-ai="report:${r.id}">✨ Ask AI ▾</button>
+                ${
+                  r.suggested_medications && r.suggested_medications.length && (p.isClinician || !p.isCaregiver)
+                    ? `<button type="button" class="btn btn-secondary report-sync-meds-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">💊 Sync ${r.suggested_medications.length} Med(s)</button>`
+                    : ""
+                }
                 <button type="button" class="btn btn-secondary report-dl-btn" data-id="${r.id}" data-name="${esc(r.original_filename)}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;">Download</button>
                 ${canDeleteRep ? `<button type="button" class="btn btn-secondary report-del-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;color:var(--danger);">Delete</button>` : ""}
               </div>`
@@ -1187,6 +1192,7 @@ window.LanApp = window.LanApp || {};
               return `<span class="biomarker-pill ${esc(b.flag)}" tabindex="0" data-warm-tip="${esc(tip)}">${esc(b.name)}: ${b.value} ${esc(b.unit)}${b.ctcae_grade >= 2 ? ` · G${b.ctcae_grade}` : ""} (${esc(b.flag)})</span>`;
             }).join("")}</div>` : ""}
             ${r.clinician_note ? `<div class="clinician-note-box"><strong>Clinician Note (${esc(r.reviewed_by_name || "Oncologist")}):</strong> ${highlightClinicalPhrases(r.clinician_note)}</div>` : ""}
+            ${r.auto_actions && r.auto_actions.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${r.auto_actions.map((act) => `<span class="role-pill" style="background:#f0fdfa;color:#0f766e;border-color:#99f6e4;">⚡ ${esc(act)}</span>`).join("")}</div>` : ""}
             ${r.ai_plain_summary ? `<div style="font-size:0.82rem;color:var(--text-secondary);line-height:1.52;">${highlightClinicalPhrases(r.ai_plain_summary).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</div>` : ""}
             ${r.doctor_questions && r.doctor_questions.length ? `<details style="font-size:0.78rem;"><summary style="cursor:pointer;color:var(--accent);font-weight:600;">Smart Oncologist Questions (${r.doctor_questions.length})</summary><ul style="margin:6px 0 0;padding-left:18px;">${r.doctor_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></details>` : ""}
             <div class="clinical-disclaimer">${esc(r.disclaimer)}</div>
@@ -1230,6 +1236,22 @@ window.LanApp = window.LanApp || {};
       btn.addEventListener("click", () => {
         const rep = (hudState.reports || []).find((x) => x.id === btn.dataset.id);
         if (rep) openReportPreviewModal(circle, rep, true);
+      });
+    });
+    listRoot.querySelectorAll(".report-sync-meds-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const res = await ns.api.post(`/api/reports/${btn.dataset.id}/sync-medications`, {});
+          ns.notify.toast(
+            res.created_count
+              ? `Synced ${res.created_count} medication(s): ${(res.created_names || []).join(", ")}`
+              : "Extracted medications are already on the active schedule",
+            "success"
+          );
+          loadMedicalHud({ silent: true });
+        } catch (err) {
+          ns.notify.toast(err.message, "error");
+        }
       });
     });
     listRoot.querySelectorAll(".report-dl-btn").forEach((btn) => {

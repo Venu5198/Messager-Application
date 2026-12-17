@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 
 from backend.app.dependencies import get_current_user, rate_limit
 from backend.app.models.user import User
-from backend.app.schemas.medical import MedicalReportOut, ReportReviewRequest
+from backend.app.schemas.medical import DocumentPreviewOut, MedicalReportOut, ReportReviewRequest
 from backend.app.services.medical.report_service import ReportService
 
 router = APIRouter(prefix="/api", tags=["medical-reports"])
@@ -88,6 +88,25 @@ async def release_held_medical_report(
 ) -> MedicalReportOut:
     ip = request.client.host if request.client else None
     return await ReportService().release_report_to_patient(current_user, report_id, payload, ip_address=ip)
+
+
+@router.post("/reports/preview-extract", response_model=DocumentPreviewOut)
+async def preview_report_extract(
+    file: UploadFile = File(...),
+    notes: Optional[str] = Form(default=None, max_length=4000),
+    current_user: User = Depends(get_current_user),
+) -> DocumentPreviewOut:
+    return await ReportService().preview_document(file, notes=notes)
+
+
+@router.post("/reports/{report_id}/sync-medications")
+async def sync_report_suggested_medications(
+    report_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    ip = request.client.host if request.client else None
+    return await ReportService().sync_suggested_medications(current_user, report_id, ip_address=ip)
 
 
 @router.delete("/reports/{report_id}")
