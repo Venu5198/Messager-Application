@@ -361,19 +361,7 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-flow: dense;
   gap: 14px;
-  align-items: stretch;
-}
-
-.hud-bento-grid > .hud-card > .ux-empty-teach:last-child,
-.clin-main-grid > .hud-card > .ux-empty-teach:last-child {
-  flex: 1;
-  justify-content: center;
-}
-
-@media (min-width: 1025px) {
-  .bento-checkin-tall {
-    grid-row: span 2;
-  }
+  align-items: start;
 }
 
 .bento-span-4 {
@@ -1838,13 +1826,45 @@ body.easy-read-mode .auth-subtitle {
   top: 0;
 }
 
+.clin-roster-col > .hud-card {
+  max-height: calc(100dvh - 115px);
+  overflow: hidden;
+}
+
+.clin-roster-col .clin-roster-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(100dvh - 285px) !important;
+  overflow-y: auto;
+}
+
 .clin-main-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-flow: dense;
   gap: 12px;
-  align-items: stretch;
+  align-items: start;
   min-width: 0;
+}
+
+.clin-col-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.clin-photo-surv-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+@media (max-width: 767px) {
+  .clin-photo-surv-split {
+    grid-template-columns: 1fr;
+  }
 }
 
 .clin-drawer-only {
@@ -2461,7 +2481,7 @@ body.easy-read-mode .auth-subtitle {
 .admin-desk .clin-roster {
   position: sticky;
   top: 0;
-  max-height: calc(100dvh - 175px);
+  max-height: calc(100dvh - 205px);
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -2525,10 +2545,7 @@ body.easy-read-mode .auth-subtitle {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
-  align-items: stretch;
-}
-.admin-two-col > .hud-card > :last-child {
-  margin-top: auto;
+  align-items: start;
 }
 .adm-unlink-btn {
   border: none;

@@ -955,7 +955,7 @@ window.LanApp = window.LanApp || {};
             ${alertsHtml}
           </article>
 
-          <article class="hud-card bento-span-6 bento-checkin-tall" id="checkin-card">
+          <article class="hud-card bento-span-6" id="checkin-card">
             <div class="hud-card-header" style="flex-wrap:wrap;">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>${esc(t("checkin_title"))} (${esc(PACK_LABELS[pack?.pack_key] || "General Care")})</h3>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -970,7 +970,7 @@ window.LanApp = window.LanApp || {};
               checkinMode === "guided"
                 ? renderGuidedCheckin(cancerQuestions)
                 : `
-            <form id="daily-checkin-form" style="display:flex;flex-direction:column;gap:10px;">
+            <form id="daily-checkin-form" style="display:flex;flex-direction:column;gap:7px;">
               <div class="vitals-grid">
                 <div>
                   <label for="dc-temp" style="font-size:0.74rem;color:var(--text-muted);">Temp (°C)</label>
@@ -1063,7 +1063,7 @@ window.LanApp = window.LanApp || {};
             </div>` : ""}
           </article>
 
-          <article class="hud-card bento-span-6">
+          <article class="hud-card bento-span-12">
             <div class="hud-card-header" style="flex-wrap:wrap;">
               <h3 class="hud-card-title"><span class="hud-icon-badge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>${esc(t("appts_title"))}</h3>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">

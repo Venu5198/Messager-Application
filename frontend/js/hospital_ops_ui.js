@@ -98,7 +98,7 @@ window.LanApp = window.LanApp || {};
 
     const labHtml = (labOrders || []).length
       ? `
-      <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+      <div style="display:flex;flex-direction:column;gap:6px;">
         <div style="font-size:0.78rem;font-weight:700;color:var(--text-secondary);">Lab Sample Collection Pipeline</div>
         ${labOrders
           .slice(0, 4)
@@ -119,9 +119,9 @@ window.LanApp = window.LanApp || {};
           })
           .join("")}
       </div>`
-      : "";
+      : `<div style="display:flex;flex-direction:column;gap:6px;"><div style="font-size:0.78rem;font-weight:700;color:var(--text-secondary);">Lab Sample Collection Pipeline</div><div class="ux-empty-teach"><strong>No active home/lab bookings</strong><span>Use <strong>+ Book Home/Lab Test</strong> to track collection &rarr; processing &rarr; ready stages.</span></div></div>`;
 
-    return `${liveQueueBanner}${apptsHtml}${labHtml}`;
+    return `${liveQueueBanner}<div class="clin-photo-surv-split"><div style="display:flex;flex-direction:column;gap:7px;">${apptsHtml}</div>${labHtml}</div>`;
   }
 
   function renderRxListHtml(prescriptions, role, tFn = t) {

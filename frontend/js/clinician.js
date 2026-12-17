@@ -245,7 +245,7 @@ window.LanApp = window.LanApp || {};
                     .join("")}</div>`
                 : ""
             }
-            <div class="clin-roster-list" style="display:flex;flex-direction:column;gap:7px;max-height:66vh;overflow-y:auto;">
+            <div class="clin-roster-list" style="display:flex;flex-direction:column;gap:7px;overflow-y:auto;">
               ${
                 items
                   .map(
@@ -429,52 +429,87 @@ window.LanApp = window.LanApp || {};
             <div id="clin-bm3d-host"></div>
           </article>
 
-          <!-- Row 4 Right: Private Clinician SOAP Notes + AI SOAP Drafter -->
-          <article class="hud-card clin-span-5">
-            <div class="hud-card-header">
-              <div>
-                <h3 class="hud-card-title">Private SOAP Notes</h3>
-                <span class="clin-lock-badge">Clinician-Only · Hidden from Patient</span>
+          <!-- Row 4 Right: Private Clinician SOAP Notes + Deterministic Calculators stacked to match 3D Map height -->
+          <div class="clin-col-stack clin-span-5">
+            <article class="hud-card">
+              <div class="hud-card-header">
+                <div>
+                  <h3 class="hud-card-title">Private SOAP Notes</h3>
+                  <span class="clin-lock-badge">Clinician-Only · Hidden from Patient</span>
+                </div>
+                <div style="display:flex;gap:4px;">
+                  <button type="button" id="clin-soap-autofill" class="btn btn-secondary" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Fill Vitals</button>
+                  <button type="button" id="clin-soap-ai-draft" class="btn btn-secondary" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">✨ AI Draft</button>
+                </div>
               </div>
-              <div style="display:flex;gap:4px;">
-                <button type="button" id="clin-soap-autofill" class="btn btn-secondary" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">Fill Vitals</button>
-                <button type="button" id="clin-soap-ai-draft" class="btn btn-secondary" style="min-height:26px;padding:2px 8px;font-size:0.72rem;">✨ AI Draft</button>
+              <div id="clin-soap-verify-banner" class="hidden" style="font-size:0.73rem;padding:5px 8px;border-radius:8px;background:#fef3c7;color:#92400e;font-weight:600;"></div>
+              <form id="clin-soap-form" style="display:flex;flex-direction:column;gap:7px;">
+                <div class="clin-soap-grid">
+                  <label>S · Subjective <textarea id="soap-s" class="input" maxlength="4000" placeholder="Patient-reported symptoms..."></textarea></label>
+                  <label>O · Objective <textarea id="soap-o" class="input" maxlength="4000" placeholder="Vitals, labs, cycle day..."></textarea></label>
+                  <label>A · Assessment <textarea id="soap-a" class="input" maxlength="4000" placeholder="Clinical impression / toxicity..."></textarea></label>
+                  <label>P · Plan <textarea id="soap-p" class="input" maxlength="4000" placeholder="Next steps & monitoring..."></textarea></label>
+                </div>
+                <button type="submit" class="btn btn-primary" style="min-height:34px;">Save Private SOAP Note</button>
+              </form>
+              <div style="display:flex;flex-direction:column;gap:7px;max-height:175px;overflow-y:auto;">
+                ${
+                  d.notes
+                    .map(
+                      (n) => `
+                    <div class="clin-soap-card">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                        <strong style="font-size:0.78rem;">${esc(n.author_name)} · ${esc(ns.api.formatDateTime(n.created_at))}</strong>
+                        ${
+                          me && n.author_id === me.id
+                            ? `<button type="button" class="icon-btn clin-del-note" data-id="${esc(n.id)}" title="Delete SOAP note" style="width:26px;height:26px;font-size:0.8rem;">🗑</button>`
+                            : ""
+                        }
+                      </div>
+                      ${n.subjective ? `<div style="font-size:0.75rem;"><strong>S:</strong> ${esc(n.subjective)}</div>` : ""}
+                      ${n.objective ? `<div style="font-size:0.75rem;"><strong>O:</strong> ${esc(n.objective)}</div>` : ""}
+                      ${n.assessment ? `<div style="font-size:0.75rem;"><strong>A:</strong> ${esc(n.assessment)}</div>` : ""}
+                      ${n.plan ? `<div style="font-size:0.75rem;"><strong>P:</strong> ${esc(n.plan)}</div>` : ""}
+                    </div>`
+                    )
+                    .join("") || `<div class="ux-empty-teach"><strong>No private SOAP notes yet</strong><span>Click <strong>Fill Vitals</strong> or <strong>✨ AI Draft</strong> above to generate a draft from labs, vitals, and 3D pain pins.</span></div>`
+                }
               </div>
-            </div>
-            <div id="clin-soap-verify-banner" class="hidden" style="font-size:0.73rem;padding:5px 8px;border-radius:8px;background:#fef3c7;color:#92400e;font-weight:600;"></div>
-            <form id="clin-soap-form" style="display:flex;flex-direction:column;gap:7px;">
-              <div class="clin-soap-grid">
-                <label>S · Subjective <textarea id="soap-s" class="input" maxlength="4000" placeholder="Patient-reported symptoms..."></textarea></label>
-                <label>O · Objective <textarea id="soap-o" class="input" maxlength="4000" placeholder="Vitals, labs, cycle day..."></textarea></label>
-                <label>A · Assessment <textarea id="soap-a" class="input" maxlength="4000" placeholder="Clinical impression / toxicity..."></textarea></label>
-                <label>P · Plan <textarea id="soap-p" class="input" maxlength="4000" placeholder="Next steps & monitoring..."></textarea></label>
-              </div>
-              <button type="submit" class="btn btn-primary" style="min-height:34px;">Save Private SOAP Note</button>
-            </form>
-            <div style="display:flex;flex-direction:column;gap:7px;max-height:190px;overflow-y:auto;">
-              ${
-                d.notes
-                  .map(
-                    (n) => `
-                  <div class="clin-soap-card">
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                      <strong style="font-size:0.78rem;">${esc(n.author_name)} · ${esc(ns.api.formatDateTime(n.created_at))}</strong>
-                      ${
-                        me && n.author_id === me.id
-                          ? `<button type="button" class="icon-btn clin-del-note" data-id="${esc(n.id)}" title="Delete SOAP note" style="width:26px;height:26px;font-size:0.8rem;">🗑</button>`
-                          : ""
-                      }
+            </article>
+
+            <article class="hud-card">
+              <details class="clin-accordion" open>
+                <summary class="hud-card-header clin-acc-summary">
+                  <div>
+                    <h3 class="hud-card-title">BSA &amp; CrCl Calculators</h3>
+                    <div style="font-size:0.71rem;color:var(--text-muted);">Deterministic math only (locked kg/cm/mg·dL)</div>
+                  </div>
+                  <span class="badge-pill">Non-LLM</span>
+                </summary>
+                <div class="clin-acc-body">
+                  <form id="clin-calc-form" style="display:flex;flex-direction:column;gap:6px;">
+                    <div class="clin-calc-fields">
+                      <label>Weight (kg)<input id="cc-wt" class="input" type="number" step="0.1" min="15" max="350" required value="${esc(bio.weight_kg || "")}" placeholder="kg" /></label>
+                      <label>Height (cm)<input id="cc-ht" class="input" type="number" step="0.1" min="50" max="260" required value="${esc(bio.height_cm || "")}" placeholder="cm" /></label>
+                      <label>Age (yrs)<input id="cc-age" class="input" type="number" min="1" max="125" required value="${esc(bio.age_years || "")}" placeholder="yrs" /></label>
+                      <label>SCr (mg/dL)<input id="cc-scr" class="input" type="number" step="0.01" min="0.1" max="25" required value="${esc(bio.creatinine_mg_dl || "0.9")}" placeholder="mg/dL" /></label>
                     </div>
-                    ${n.subjective ? `<div style="font-size:0.75rem;"><strong>S:</strong> ${esc(n.subjective)}</div>` : ""}
-                    ${n.objective ? `<div style="font-size:0.75rem;"><strong>O:</strong> ${esc(n.objective)}</div>` : ""}
-                    ${n.assessment ? `<div style="font-size:0.75rem;"><strong>A:</strong> ${esc(n.assessment)}</div>` : ""}
-                    ${n.plan ? `<div style="font-size:0.75rem;"><strong>P:</strong> ${esc(n.plan)}</div>` : ""}
-                  </div>`
-                  )
-                  .join("") || `<div class="ux-empty-teach"><strong>No private SOAP notes yet</strong><span>Click <strong>Fill Vitals</strong> or <strong>✨ AI Draft</strong> above to generate a draft from labs, vitals, and 3D pain pins.</span></div>`
-              }
-            </div>
-          </article>
+                    <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;">
+                      <label style="display:flex;flex-direction:column;gap:3px;font-size:0.71rem;font-weight:700;color:var(--text-muted);">
+                        Biological Sex
+                        <select id="cc-sex" class="input" aria-label="Biological sex">
+                          <option value="female" ${bio.biological_sex === "female" ? "selected" : ""}>Female</option>
+                          <option value="male" ${bio.biological_sex === "male" ? "selected" : ""}>Male</option>
+                        </select>
+                      </label>
+                      <button type="submit" class="btn btn-primary" style="min-height:36px;padding:4px 14px;">Compute</button>
+                    </div>
+                  </form>
+                  <div id="clin-calc-result" style="font-size:0.8rem;color:var(--text-secondary);"></div>
+                </div>
+              </details>
+            </article>
+          </div>
 
           <!-- Row 5 Left: Feature 5 Organ Safety Lab Deltas + Cumulative Toxicity Ceiling Tracker -->
           <article class="hud-card clin-span-6">
@@ -628,88 +663,59 @@ window.LanApp = window.LanApp || {};
             </details>
           </article>
 
-          <!-- Row 6 Left: Deterministic BSA / CrCl Calculators -->
-          <article class="hud-card clin-span-5">
-            <details class="clin-accordion" open>
-              <summary class="hud-card-header clin-acc-summary">
-                <div>
-                  <h3 class="hud-card-title">BSA &amp; CrCl Calculators</h3>
-                  <div style="font-size:0.71rem;color:var(--text-muted);">Deterministic math only (locked kg/cm/mg·dL)</div>
-                </div>
-                <span class="badge-pill">Non-LLM</span>
-              </summary>
-              <div class="clin-acc-body">
-            <form id="clin-calc-form" style="display:flex;flex-direction:column;gap:6px;">
-              <div class="clin-calc-fields">
-                <label>Weight (kg)<input id="cc-wt" class="input" type="number" step="0.1" min="15" max="350" required value="${esc(bio.weight_kg || "")}" placeholder="kg" /></label>
-                <label>Height (cm)<input id="cc-ht" class="input" type="number" step="0.1" min="50" max="260" required value="${esc(bio.height_cm || "")}" placeholder="cm" /></label>
-                <label>Age (yrs)<input id="cc-age" class="input" type="number" min="1" max="125" required value="${esc(bio.age_years || "")}" placeholder="yrs" /></label>
-                <label>SCr (mg/dL)<input id="cc-scr" class="input" type="number" step="0.01" min="0.1" max="25" required value="${esc(bio.creatinine_mg_dl || "0.9")}" placeholder="mg/dL" /></label>
-              </div>
-              <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;">
-                <label style="display:flex;flex-direction:column;gap:3px;font-size:0.71rem;font-weight:700;color:var(--text-muted);">
-                  Biological Sex
-                  <select id="cc-sex" class="input" aria-label="Biological sex">
-                    <option value="female" ${bio.biological_sex === "female" ? "selected" : ""}>Female</option>
-                    <option value="male" ${bio.biological_sex === "male" ? "selected" : ""}>Male</option>
-                  </select>
-                </label>
-                <button type="submit" class="btn btn-primary" style="min-height:36px;padding:4px 14px;">Compute</button>
-              </div>
-            </form>
-            <div id="clin-calc-result" style="font-size:0.8rem;color:var(--text-secondary);"></div>
-              </div>
-            </details>
-          </article>
-
-          <!-- Row 6 Right: Feature 4 & 6 Longitudinal Photos + Survivorship Surveillance -->
-          <article class="hud-card clin-span-7">
+          <!-- Row 6 Full: Feature 4 & 6 Longitudinal Photos + Survivorship Surveillance -->
+          <article class="hud-card clin-span-12">
             <details class="clin-accordion" open>
               <summary class="hud-card-header clin-acc-summary">
                 <h3 class="hud-card-title">Wound/Skin Photos &amp; Survivorship Surveillance</h3>
                 <span class="badge-pill">${d.photos.length} photos · ${d.surveillance.length} milestones</span>
               </summary>
               <div class="clin-acc-body">
-            ${
-              d.photos.length
-                ? `<div class="photo-timeline-grid" style="margin-bottom:8px;">
-                    ${d.photos
-                      .slice(0, 4)
-                      .map(
-                        (ph) => `
-                      <div class="photo-tile">
-                        <img data-photo-url="${esc(ph.download_url)}" alt="${esc(ph.body_site)}" />
-                        <strong style="font-size:0.76rem;">${esc(ph.body_site)}</strong>
-                        <span class="badge-pill">${esc(ph.lesion_category.replace(/_/g, " "))}</span>
-                        <span style="font-size:0.69rem;color:var(--text-muted);">${esc(ns.api.formatDateTime(ph.captured_at))}</span>
-                      </div>`
-                      )
-                      .join("")}
-                  </div>`
-                : `<div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:4px;">No body-site comparison photos uploaded yet.</div>`
-            }
-            <div style="border-top:1px solid var(--border);padding-top:8px;">
-              <div style="font-size:0.78rem;font-weight:700;margin-bottom:5px;">Survivorship Surveillance Tracker</div>
-              ${
-                d.surveillance.length
-                  ? d.surveillance
-                      .map(
-                        (sv) => `
-                      <div class="clin-order-card" style="margin-bottom:5px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-                          <span style="font-size:0.8rem;font-weight:600;">${esc(sv.title)}</span>
-                          <div style="display:flex;gap:5px;align-items:center;">
-                            <span class="triage-badge ${sv.status === "overdue" ? "red" : sv.status === "completed" ? "green" : "amber"}">${esc(sv.status)}</span>
-                            ${sv.status !== "completed" ? `<button type="button" class="btn btn-secondary clin-surv-done" data-id="${esc(sv.id)}" style="min-height:24px;padding:2px 7px;font-size:0.7rem;">Done</button>` : ""}
-                          </div>
-                        </div>
-                        <div style="font-size:0.72rem;color:var(--text-muted);">Due: ${esc(ns.api.formatDateTime(sv.due_at))}${sv.marker_name ? ` · Marker: ${esc(sv.marker_name)}` : ""}</div>
-                      </div>`
-                      )
-                      .join("")
-                  : `<div style="font-size:0.75rem;color:var(--text-muted);">No surveillance milestones yet (auto-seeded on cycle completion or added in Vault).</div>`
-              }
-            </div>
+                <div class="clin-photo-surv-split">
+                  <div>
+                    <div style="font-size:0.78rem;font-weight:700;margin-bottom:5px;">Longitudinal Skin &amp; Wound Photos</div>
+                    ${
+                      d.photos.length
+                        ? `<div class="photo-timeline-grid">
+                            ${d.photos
+                              .slice(0, 4)
+                              .map(
+                                (ph) => `
+                              <div class="photo-tile">
+                                <img data-photo-url="${esc(ph.download_url)}" alt="${esc(ph.body_site)}" />
+                                <strong style="font-size:0.76rem;">${esc(ph.body_site)}</strong>
+                                <span class="badge-pill">${esc(ph.lesion_category.replace(/_/g, " "))}</span>
+                                <span style="font-size:0.69rem;color:var(--text-muted);">${esc(ns.api.formatDateTime(ph.captured_at))}</span>
+                              </div>`
+                              )
+                              .join("")}
+                          </div>`
+                        : `<div style="font-size:0.75rem;color:var(--text-muted);">No body-site comparison photos uploaded yet.</div>`
+                    }
+                  </div>
+                  <div>
+                    <div style="font-size:0.78rem;font-weight:700;margin-bottom:5px;">Survivorship Surveillance Tracker</div>
+                    ${
+                      d.surveillance.length
+                        ? d.surveillance
+                            .map(
+                              (sv) => `
+                            <div class="clin-order-card" style="margin-bottom:5px;">
+                              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                                <span style="font-size:0.8rem;font-weight:600;">${esc(sv.title)}</span>
+                                <div style="display:flex;gap:5px;align-items:center;">
+                                  <span class="triage-badge ${sv.status === "overdue" ? "red" : sv.status === "completed" ? "green" : "amber"}">${esc(sv.status)}</span>
+                                  ${sv.status !== "completed" ? `<button type="button" class="btn btn-secondary clin-surv-done" data-id="${esc(sv.id)}" style="min-height:24px;padding:2px 7px;font-size:0.7rem;">Done</button>` : ""}
+                                </div>
+                              </div>
+                              <div style="font-size:0.72rem;color:var(--text-muted);">Due: ${esc(ns.api.formatDateTime(sv.due_at))}${sv.marker_name ? ` · Marker: ${esc(sv.marker_name)}` : ""}</div>
+                            </div>`
+                            )
+                            .join("")
+                        : `<div style="font-size:0.75rem;color:var(--text-muted);">No surveillance milestones yet (auto-seeded on cycle completion or added in Vault).</div>`
+                    }
+                  </div>
+                </div>
               </div>
             </details>
           </article>
