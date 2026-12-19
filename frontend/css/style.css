@@ -215,6 +215,13 @@ button {
   transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
 }
 
+@media (max-width: 480px) {
+  .auth-tab {
+    font-size: 0.72rem;
+    padding: 8px 3px;
+  }
+}
+
 .auth-tab.active {
   background: var(--bg-surface);
   color: var(--text-primary);

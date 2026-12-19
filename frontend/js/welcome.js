@@ -83,76 +83,23 @@
     if (e.key === "Escape") closeDrawer();
   });
 
-  // Solvane Curtain & Staggered Per-Word Entrance
+  // Fast Doherty-threshold reveal (< 320ms): avoid blocking first paint with a full-screen curtain
+  if (loader) loader.remove();
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduce) {
-    if (loader) loader.remove();
-    return;
-  }
+  if (reduce) return;
 
-  root.classList.add("js-intro");
-  const anims = [];
-  const run = (el, kf, opts) => {
-    if (!el || typeof el.animate !== "function") return null;
-    const a = el.animate(kf, Object.assign({ fill: "forwards" }, opts));
-    a.pause();
-    anims.push(a);
-    return a;
-  };
-
-  if (loader) {
-    run(
-      loader,
-      [{ clipPath: "inset(0 0 0 0)" }, { clipPath: "inset(100% 0 0 0)" }],
-      { delay: 650, duration: 580, easing: "cubic-bezier(0.65, 0, 0.35, 1)" }
-    );
-  }
-
-  const wordStarts = [900, 1080, 1200, 1320, 1440, 1540, 1640];
   document.querySelectorAll(".w-head .w-word > span").forEach((span, idx) => {
-    run(
-      span,
-      [{ transform: "translateY(112%)" }, { transform: "translateY(0)" }],
-      { delay: wordStarts[idx] || 1100 + idx * 100, duration: 680, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+    span.animate?.(
+      [{ opacity: 0.65, transform: "translateY(14px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 240, delay: idx * 24, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "backwards" }
     );
   });
 
-  const fadeOrder = [".w-logo", ".w-nav", ".w-inline-card", ".w-duo-card", ".w-stat.s1", ".w-vsep", ".w-stat.s2", ".w-copy", ".w-cta"];
-  fadeOrder.forEach((sel, idx) => {
-    run(
-      document.querySelector(sel),
-      [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "translateY(0)" }],
-      { delay: 1120 + idx * 70, duration: 720, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+  [".w-inline-card", ".w-duo-card", ".w-stat.s1", ".w-stat.s2", ".w-copy", ".w-cta"].forEach((sel, idx) => {
+    const el = document.querySelector(sel);
+    el?.animate?.(
+      [{ opacity: 0.72, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 240, delay: 40 + idx * 28, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "backwards" }
     );
   });
-
-  run(
-    document.querySelector(".w-rule"),
-    [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
-    { delay: 1400, duration: 820, easing: "cubic-bezier(0.65, 0, 0.35, 1)" }
-  );
-
-  let started = false;
-  function startIntro() {
-    if (started) return;
-    started = true;
-    anims.forEach((a) => a.play());
-    if (anims[0] && loader) {
-      anims[0].finished.then(() => loader.remove()).catch(() => loader.remove());
-    }
-    const last = anims[anims.length - 1];
-    if (last) {
-      last.finished.then(() => root.classList.remove("js-intro")).catch(() => root.classList.remove("js-intro"));
-    } else {
-      root.classList.remove("js-intro");
-    }
-  }
-
-  Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 900))]).then(startIntro);
-  setTimeout(() => {
-    startIntro();
-    if (loader && document.body.contains(loader)) {
-      setTimeout(() => loader.remove(), 1400);
-    }
-  }, 1500);
 })();
