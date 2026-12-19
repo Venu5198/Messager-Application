@@ -477,14 +477,17 @@ window.LanApp = window.LanApp || {};
   }
 
   function bindAdminListeners(hudEl, sel, extra) {
-    document.getElementById("adm-roster-search")?.addEventListener("input", (e) => {
-      registryQuery = e.target.value;
+    const debouncedRosterSearch = (ns.craft?.debounce || ((fn) => fn))((val) => {
+      registryQuery = val;
       renderAdminDesk(hudEl, extra);
       const ref = document.getElementById("adm-roster-search");
       if (ref) {
         ref.focus();
         ref.setSelectionRange(ref.value.length, ref.value.length);
       }
+    }, 180);
+    document.getElementById("adm-roster-search")?.addEventListener("input", (e) => {
+      debouncedRosterSearch(e.target.value);
     });
     hudEl.querySelectorAll(".adm-filter-btn").forEach((b) => {
       b.addEventListener("click", () => {

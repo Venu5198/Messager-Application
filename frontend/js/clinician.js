@@ -773,14 +773,17 @@ window.LanApp = window.LanApp || {};
     document.getElementById("clin-refresh-btn")?.addEventListener("click", () => loadWorkspace(selectedCircleId));
     const searchInp = document.getElementById("clin-roster-search");
     if (searchInp) {
-      searchInp.addEventListener("input", () => {
-        rosterQuery = searchInp.value;
+      const debouncedRosterFilter = (ns.craft?.debounce || ((fn) => fn))((val) => {
+        rosterQuery = val;
         renderDesk(hudEl);
         const ref = document.getElementById("clin-roster-search");
         if (ref) {
           ref.focus();
           ref.setSelectionRange(ref.value.length, ref.value.length);
         }
+      }, 180);
+      searchInp.addEventListener("input", () => {
+        debouncedRosterFilter(searchInp.value);
       });
     }
 

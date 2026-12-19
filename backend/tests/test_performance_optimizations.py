@@ -125,3 +125,58 @@ def test_frontend_lazy_loading_and_optimistic_ui_hooks():
     assert 'loading="lazy" decoding="async"' in clin_js
     assert "toggleReactionOptimistic" in chat_js and "replaceOptimisticMessage" in chat_js
     assert "rollbackWater" in med_js and "prevBadgeHtml" in med_js and "restoreClaimCard" in med_js
+
+
+def test_gzip_streaming_projections_and_debounced_bundle_hooks(client):
+    # 1. GZipMiddleware compresses responses > 500 bytes when requested
+    gz = client.get("/js/craft.js", headers={"Accept-Encoding": "gzip"})
+    assert gz.status_code == 200
+    assert gz.headers.get("content-encoding") == "gzip"
+
+    # 2. SSE token-by-token streaming endpoint for OncoGuide AI
+    tok, _ = _register(client, "streampat", "patient")
+    with client.stream(
+        "POST",
+        "/api/agent/chat/stream",
+        json={"message": "Give me a quick check-in tip"},
+        headers={"Authorization": f"Bearer {tok}"},
+    ) as s_res:
+        assert s_res.status_code == 200
+        assert "text/event-stream" in s_res.headers.get("content-type", "")
+        raw_stream = "".join(s_res.iter_text())
+    assert "event: delta" in raw_stream
+    assert "event: done" in raw_stream
+    assert '"reply"' in raw_stream and '"session_id"' in raw_stream
+
+    # 3. Frontend debounce, GET deduplication, SSE reader, deferred scripts & on-demand Three.js
+    root = Path(__file__).resolve().parents[2] / "frontend"
+    index_html = (root / "index.html").read_text(encoding="utf-8")
+    js_dir = root / "js"
+    api_js = (js_dir / "api.js").read_text(encoding="utf-8")
+    craft_js = (js_dir / "craft.js").read_text(encoding="utf-8")
+    med_js = (js_dir / "medical.js").read_text(encoding="utf-8")
+    clin_js = (js_dir / "clinician.js").read_text(encoding="utf-8")
+    admin_js = (js_dir / "admin.js").read_text(encoding="utf-8")
+    app_js = (js_dir / "app.js").read_text(encoding="utf-8")
+    agent_js = (js_dir / "agent.js").read_text(encoding="utf-8")
+    body_js = (js_dir / "bodymap3d.js").read_text(encoding="utf-8")
+
+    assert "inFlightGets" in api_js
+    assert "function debounce(" in craft_js
+    assert "debounce" in med_js
+    assert "debounce" in clin_js
+    assert "debounce" in admin_js
+    assert "debounce" in app_js
+    assert "streamAgentReply" in agent_js and "/api/agent/chat/stream" in agent_js
+    assert "ensureThreeLoaded" in body_js and "three-bundle.min.js" in body_js
+    assert "<script defer" in index_html
+    assert '<script src="/js/vendor/three-bundle.min.js' not in index_html
+    assert '<script defer src="/js/vendor/three-bundle.min.js' not in index_html
+
+    # 4. Repository projection helper and Nginx gzip config exist
+    user_repo = (Path(__file__).resolve().parents[1] / "app" / "repositories" / "user_repository.py").read_text(encoding="utf-8")
+    nginx_conf = (Path(__file__).resolve().parents[2] / "nginx" / "nginx.conf").read_text(encoding="utf-8")
+    assert "async def get_display_names" in user_repo
+    assert '{"display_name": 1}' in user_repo
+    assert "gzip on;" in nginx_conf
+

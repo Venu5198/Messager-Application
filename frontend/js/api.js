@@ -195,46 +195,69 @@ window.LanApp = window.LanApp || {};
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   }
 
+  const inFlightGets = new Map();
+
   async function request(path, options = {}) {
-    const headers = Object.assign({}, options.headers || {});
+    const method = (options.method || "GET").toUpperCase();
     const token = getToken();
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-    if (options.body && !(options.body instanceof FormData) && !headers["Content-Type"]) {
-      headers["Content-Type"] = "application/json";
+    const canDedupe = method === "GET" && !options.noDedupe && !options.signal;
+    const dedupeKey = canDedupe ? `${token ? "auth" : "anon"}:${path}` : null;
+    if (dedupeKey && inFlightGets.has(dedupeKey)) {
+      return inFlightGets.get(dedupeKey);
     }
 
-    const res = await fetch(path, {
-      method: options.method || "GET",
-      headers,
-      body:
-        options.body && !(options.body instanceof FormData) && typeof options.body !== "string"
-          ? JSON.stringify(options.body)
-          : options.body,
-      credentials: "same-origin",
-    });
-
-    if (res.status === 401 && !options.skipAuthRedirect) {
-      setToken(null);
-      if (!window.location.pathname.startsWith("/login") && !window.location.pathname.startsWith("/welcome")) {
-        window.location.href = "/login";
+    const execFetch = async () => {
+      const headers = Object.assign({}, options.headers || {});
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
       }
-    }
+      if (options.body && !(options.body instanceof FormData) && !headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
+      }
 
-    const contentType = res.headers.get("content-type") || "";
-    const data = contentType.includes("application/json") ? await res.json() : await res.text();
-    if (!res.ok) {
-      const detail =
-        (data && typeof data === "object" && (data.detail || data.message)) ||
-        (typeof data === "string" && data) ||
-        `Request failed (${res.status})`;
-      const err = new Error(Array.isArray(detail) ? detail.map((d) => d.msg || d).join(", ") : detail);
-      err.status = res.status;
-      err.requiredPort = res.headers.get("X-Required-Port");
-      throw err;
+      const res = await fetch(path, {
+        method,
+        headers,
+        body:
+          options.body && !(options.body instanceof FormData) && typeof options.body !== "string"
+            ? JSON.stringify(options.body)
+            : options.body,
+        credentials: "same-origin",
+        signal: options.signal,
+      });
+
+      if (res.status === 401 && !options.skipAuthRedirect) {
+        setToken(null);
+        if (!window.location.pathname.startsWith("/login") && !window.location.pathname.startsWith("/welcome")) {
+          window.location.href = "/login";
+        }
+      }
+
+      const contentType = res.headers.get("content-type") || "";
+      const data = contentType.includes("application/json") ? await res.json() : await res.text();
+      if (!res.ok) {
+        const detail =
+          (data && typeof data === "object" && (data.detail || data.message)) ||
+          (typeof data === "string" && data) ||
+          `Request failed (${res.status})`;
+        const err = new Error(Array.isArray(detail) ? detail.map((d) => d.msg || d).join(", ") : detail);
+        err.status = res.status;
+        err.requiredPort = res.headers.get("X-Required-Port");
+        throw err;
+      }
+      return data;
+    };
+
+    const reqPromise = execFetch();
+    if (dedupeKey) {
+      inFlightGets.set(dedupeKey, reqPromise);
+      reqPromise.finally(() => {
+        if (inFlightGets.get(dedupeKey) === reqPromise) {
+          inFlightGets.delete(dedupeKey);
+        }
+      });
     }
-    return data;
+    return reqPromise;
   }
 
   const PORTAL_CACHE_KEY = `oncocircle_portal_info_v1_${window.location.origin}`;

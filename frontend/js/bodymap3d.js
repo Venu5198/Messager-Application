@@ -4,6 +4,31 @@ window.LanApp = window.LanApp || {};
 (function (ns) {
   const MODEL_URL = "/static/models/human_body.glb";
   const ATLAS_URL = "/static/models/anatomy_atlas.glb";
+  const THREE_SCRIPT_URL = "/js/vendor/three-bundle.min.js?v=20261216_30";
+  let threeLoadPromise = null;
+
+  function ensureThreeLoaded() {
+    if (window.OncoThree) return Promise.resolve(window.OncoThree);
+    if (threeLoadPromise) return threeLoadPromise;
+    threeLoadPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[src^="/js/vendor/three-bundle.min.js"]`);
+      if (existing) {
+        existing.addEventListener("load", () => resolve(window.OncoThree), { once: true });
+        existing.addEventListener("error", () => reject(new Error("Failed to load 3D engine")), { once: true });
+        return;
+      }
+      const s = document.createElement("script");
+      s.src = THREE_SCRIPT_URL;
+      s.async = true;
+      s.onload = () => (window.OncoThree ? resolve(window.OncoThree) : reject(new Error("Three.js unavailable")));
+      s.onerror = () => reject(new Error("Failed to load 3D engine"));
+      document.head.appendChild(s);
+    }).catch((err) => {
+      threeLoadPromise = null;
+      throw err;
+    });
+    return threeLoadPromise;
+  }
 
   const SUBSITE_LABELS = {
     right_upper_lobe: "Right Upper Lobe (Lungs)",
@@ -290,7 +315,6 @@ window.LanApp = window.LanApp || {};
   }
 
   function hasWebGL() {
-    if (!window.OncoThree || !window.OncoThree.WebGLRenderer) return false;
     try {
       const c = document.createElement("canvas");
       return Boolean(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl")));
@@ -1552,12 +1576,22 @@ window.LanApp = window.LanApp || {};
 
     if (use2dFallback) mount2DFallback();
     else {
-      try {
-        mount3D();
-      } catch (_) {
-        use2dFallback = true;
-        mount2DFallback();
-      }
+      host.innerHTML = `<div class="bm3d-loading-badge">Loading 3D Engine &amp; Anatomy…</div>`;
+      ensureThreeLoaded()
+        .then(() => {
+          if (disposed) return;
+          if (!window.OncoThree || !window.OncoThree.WebGLRenderer) {
+            use2dFallback = true;
+            mount2DFallback();
+            return;
+          }
+          mount3D();
+        })
+        .catch(() => {
+          if (disposed) return;
+          use2dFallback = true;
+          mount2DFallback();
+        });
     }
     renderPinsList();
 
@@ -1612,7 +1646,25 @@ window.LanApp = window.LanApp || {};
       if (controls) controls.dispose();
       if (renderer) renderer.dispose();
       if (use2dFallback) mount2DFallback();
-      else mount3D();
+      else {
+        host.innerHTML = `<div class="bm3d-loading-badge">Loading 3D Engine &amp; Anatomy…</div>`;
+        ensureThreeLoaded()
+          .then(() => {
+            if (disposed) return;
+            if (!window.OncoThree || !window.OncoThree.WebGLRenderer) {
+              use2dFallback = true;
+              mount2DFallback();
+              return;
+            }
+            mount3D();
+          })
+          .catch(() => {
+            if (!disposed) {
+              use2dFallback = true;
+              mount2DFallback();
+            }
+          });
+      }
     });
 
     container.querySelectorAll(".bm3d-cyc-flt").forEach((btn) => {

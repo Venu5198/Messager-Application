@@ -1,8 +1,12 @@
 """Personal AI Agent REST API routes."""
 
+import asyncio
+import json
+import re
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import StreamingResponse
 
 from backend.app.agent_tools.registry import ToolRegistry
 from backend.app.dependencies import get_current_user, rate_limit
@@ -40,6 +44,36 @@ async def agent_chat(
     current_user: User = Depends(get_current_user),
 ) -> AgentChatResponse:
     return await AIOrchestrator().handle_chat(current_user, payload)
+
+
+@router.post(
+    "/chat/stream",
+    dependencies=[Depends(rate_limit("agent_chat", max_requests=40, window_seconds=60))],
+)
+async def agent_chat_stream(
+    payload: AgentChatRequest,
+    current_user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    """Stream OncoGuide AI answers token-by-token over Server-Sent Events."""
+
+    async def event_gen():
+        res = await AIOrchestrator().handle_chat(current_user, payload)
+        tokens = re.findall(r"\S+\s*", res.reply or "")
+        if not tokens:
+            tokens = [res.reply or ""]
+        # Batch ~2 words per SSE event for crisp 60fps streaming without framing overhead
+        step = 2
+        for i in range(0, len(tokens), step):
+            chunk = "".join(tokens[i : i + step])
+            yield f"event: delta\ndata: {json.dumps({'delta': chunk})}\n\n"
+            await asyncio.sleep(0.014)
+        yield f"event: done\ndata: {json.dumps(res.model_dump(mode='json'))}\n\n"
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/sessions", response_model=list[AgentSessionOut])

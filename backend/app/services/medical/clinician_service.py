@@ -400,18 +400,19 @@ class ClinicianService:
             return []
 
         circle_ids = [c.id for c in circles]
-        patient_users = await self.user_repo.get_by_ids([c.patient_id for c in circles])
-        pmap = {u.id: u.display_name for u in patient_users}
+        pmap = await self.user_repo.get_display_names([c.patient_id for c in circles])
 
         alerts = await TriageAlert.find(
             {"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["open", "acknowledged"]}}
         ).to_list()
-        reports = await MedicalReport.find(
-            {"care_circle_id": {"$in": circle_ids}, "reviewed_at": None}
-        ).to_list()
-        orders = await ClinicalOrder.find(
-            {"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["ordered", "in_progress"]}}
-        ).to_list()
+        report_rows = await MedicalReport.get_pymongo_collection().find(
+            {"care_circle_id": {"$in": circle_ids}, "reviewed_at": None},
+            {"care_circle_id": 1},
+        ).to_list(length=None)
+        order_rows = await ClinicalOrder.get_pymongo_collection().find(
+            {"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["ordered", "in_progress"]}},
+            {"care_circle_id": 1},
+        ).to_list(length=None)
         cycles = await TreatmentCycle.find(
             {"care_circle_id": {"$in": circle_ids}, "status": {"$in": ["active", "paused"]}}
         ).sort("-created_at").to_list()
@@ -420,11 +421,15 @@ class ClinicianService:
         for a in alerts:
             alerts_by_c.setdefault(a.care_circle_id, []).append(a)
         rep_count: dict = {}
-        for r in reports:
-            rep_count[r.care_circle_id] = rep_count.get(r.care_circle_id, 0) + 1
+        for r in report_rows:
+            cid = r.get("care_circle_id")
+            if cid is not None:
+                rep_count[cid] = rep_count.get(cid, 0) + 1
         ord_count: dict = {}
-        for o in orders:
-            ord_count[o.care_circle_id] = ord_count.get(o.care_circle_id, 0) + 1
+        for o in order_rows:
+            cid = o.get("care_circle_id")
+            if cid is not None:
+                ord_count[cid] = ord_count.get(cid, 0) + 1
         cycle_by_c: dict = {}
         for cy in cycles:
             if cy.care_circle_id not in cycle_by_c:

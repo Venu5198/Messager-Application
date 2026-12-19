@@ -343,12 +343,82 @@ window.LanApp = window.LanApp || {};
       }
     }
 
+    async function streamAgentReply(text, onDelta) {
+      const token = ns.api.getToken();
+      const res = await fetch("/api/agent/chat/stream", {
+        method: "POST",
+        headers: Object.assign(
+          { "Content-Type": "application/json" },
+          token ? { Authorization: `Bearer ${token}` } : {}
+        ),
+        credentials: "same-origin",
+        body: JSON.stringify({
+          message: text,
+          session_id: activeSessionId,
+          conversation_id: contextConvId,
+        }),
+      });
+      if (!res.ok) {
+        let msg = `Request failed (${res.status})`;
+        try {
+          const j = await res.json();
+          if (j?.detail) msg = j.detail;
+        } catch (_) {}
+        throw new Error(msg);
+      }
+      if (!res.body || typeof res.body.getReader !== "function") {
+        return ns.api.post("/api/agent/chat", {
+          message: text,
+          session_id: activeSessionId,
+          conversation_id: contextConvId,
+        });
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      let finalRes = null;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let sepIdx;
+        while ((sepIdx = buffer.indexOf("\n\n")) !== -1) {
+          const frame = buffer.slice(0, sepIdx);
+          buffer = buffer.slice(sepIdx + 2);
+          let evName = "message";
+          let dataLine = "";
+          frame.split("\n").forEach((ln) => {
+            if (ln.startsWith("event:")) evName = ln.slice(6).trim();
+            else if (ln.startsWith("data:")) dataLine += ln.slice(5).trim();
+          });
+          if (!dataLine) continue;
+          try {
+            const parsed = JSON.parse(dataLine);
+            if (evName === "delta" && parsed.delta) {
+              onDelta(parsed.delta);
+            } else if (evName === "done") {
+              finalRes = parsed;
+            }
+          } catch (_) {}
+        }
+      }
+      if (finalRes) return finalRes;
+      return ns.api.post("/api/agent/chat", {
+        message: text,
+        session_id: activeSessionId,
+        conversation_id: contextConvId,
+      });
+    }
+
     async function sendPrompt(text) {
       const input = document.getElementById("agent-input");
       const btn = document.getElementById("agent-send-btn");
       const turnsEl = document.getElementById("agent-turns");
       let tempUserTurn = null;
       let thinkingTurn = null;
+      let streamBubble = null;
+      let streamedText = "";
       if (turnsEl) {
         if (turnsEl.querySelector(".muted-state")) turnsEl.innerHTML = "";
         tempUserTurn = document.createElement("div");
@@ -362,10 +432,21 @@ window.LanApp = window.LanApp || {};
         turnsEl.scrollTop = turnsEl.scrollHeight;
       }
       const execAsk = async () => {
-        const res = await ns.api.post("/api/agent/chat", {
-          message: text,
-          session_id: activeSessionId,
-          conversation_id: contextConvId,
+        const res = await streamAgentReply(text, (delta) => {
+          streamedText += delta;
+          if (!streamBubble && turnsEl) {
+            if (thinkingTurn) {
+              thinkingTurn.remove();
+              thinkingTurn = null;
+            }
+            streamBubble = document.createElement("div");
+            streamBubble.className = "agent-turn assistant";
+            turnsEl.appendChild(streamBubble);
+          }
+          if (streamBubble) {
+            streamBubble.textContent = streamedText;
+            turnsEl.scrollTop = turnsEl.scrollHeight;
+          }
         });
         activeSessionId = res.session_id;
         currentTurns.push({ role: "user", content: text });
@@ -378,18 +459,19 @@ window.LanApp = window.LanApp || {};
       try {
         if (ns.craft?.withButtonProgress && btn) {
           await ns.craft.withButtonProgress(btn, execAsk, {
-            loadingLabel: "Thinking…",
+            loadingLabel: "Streaming…",
             doneLabel: "Ready",
           });
         } else {
           if (btn) {
             btn.disabled = true;
-            btn.textContent = "Thinking...";
+            btn.textContent = "Streaming...";
           }
           await execAsk();
         }
       } catch (err) {
         if (thinkingTurn) thinkingTurn.remove();
+        if (streamBubble) streamBubble.remove();
         if (tempUserTurn) tempUserTurn.remove();
         ns.notify.toast(err.message, "error");
       } finally {

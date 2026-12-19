@@ -23,6 +23,16 @@ class UserRepository:
             return []
         return await User.find(In(User.id, ids)).to_list()
 
+    async def get_display_names(self, user_ids: Iterable[PydanticObjectId]) -> dict[PydanticObjectId, str]:
+        ids = list({uid for uid in user_ids if uid is not None})
+        if not ids:
+            return {}
+        rows = await User.get_pymongo_collection().find(
+            {"_id": {"$in": ids}},
+            {"display_name": 1},
+        ).to_list(length=len(ids))
+        return {r["_id"]: r.get("display_name", "User") for r in rows}
+
     async def get_by_username(self, username: str) -> Optional[User]:
         return await User.find_one(User.username == username.strip().lower())
 

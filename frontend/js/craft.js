@@ -854,6 +854,24 @@
     candidates.forEach((c) => revealObserver.observe(c));
   }
 
+  function debounce(fn, delayMs = 170) {
+    let timer = null;
+    const wrapped = function (...args) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        fn.apply(this, args);
+      }, delayMs);
+    };
+    wrapped.cancel = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    return wrapped;
+  }
+
   // 10f. Underline Sweep (gliding tab underline instead of blinking swap)
   const underlinePosCache = new Map();
   function animateUnderlineSweep(barEl, activeBtn, cacheKey = null) {
@@ -1094,6 +1112,7 @@
     popBadge,
     observeScrollReveal,
     animateUnderlineSweep,
+    debounce,
     morphIcon,
     animateSlideDirection,
     captureFlip,

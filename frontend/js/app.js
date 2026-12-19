@@ -387,7 +387,11 @@
     if (emptyAiBtn) emptyAiBtn.addEventListener("click", () => window.LanApp.agent.openPanel());
     document.getElementById("starred-btn")?.addEventListener("click", () => chat.openStarredPanel());
     document.getElementById("global-search-btn")?.addEventListener("click", () => chat.openSearchPanel(null));
-    document.getElementById("sidebar-filter")?.addEventListener("input", () => chat.setConversations(chat.getConversations()));
+    const sidebarFilterEl = document.getElementById("sidebar-filter");
+    if (sidebarFilterEl) {
+      const filterRooms = () => chat.setConversations(chat.getConversations());
+      sidebarFilterEl.addEventListener("input", window.LanApp?.craft?.debounce ? window.LanApp.craft.debounce(filterRooms, 160) : filterRooms);
+    }
 
     document.getElementById("mobile-back-btn")?.addEventListener("click", () => chat.closeMobileChat());
     document.getElementById("load-older-btn")?.addEventListener("click", () => chat.loadOlderMessages());

@@ -2081,10 +2081,11 @@ window.LanApp = window.LanApp || {};
     const searchTrigger = document.getElementById("vault-search-trigger");
     if (searchEl) {
       ns.craft?.initExpandSearch?.(searchWrap, searchEl, searchTrigger);
-      searchEl.addEventListener("input", () => {
+      const runVaultSearch = () => {
         vaultQuery = searchEl.value;
         applyVaultReportFilter();
-      });
+      };
+      searchEl.addEventListener("input", ns.craft?.debounce ? ns.craft.debounce(runVaultSearch, 170) : runVaultSearch);
     }
     document.getElementById("vault-stack-clear-btn")?.addEventListener("click", () => {
       selectedReportIds.clear();
