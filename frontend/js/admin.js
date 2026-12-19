@@ -395,8 +395,8 @@ window.LanApp = window.LanApp || {};
                 <span class="ux-field-label">Clinical Summary Notes <span class="ux-opt-tag">Optional</span></span>
                 <textarea id="adm-rep-notes" class="input" rows="2" placeholder="Paste key impression or biomarker lines for instant AI extraction..."></textarea>
               </label>
-              <label style="display:flex;align-items:center;gap:8px;font-size:0.77rem;color:var(--text-secondary);cursor:pointer;">
-                <input id="adm-rep-hold" type="checkbox" />
+              <label class="toggle-row" style="justify-content:flex-start;gap:10px;font-size:0.77rem;color:var(--text-secondary);cursor:pointer;">
+                <input id="adm-rep-hold" class="craft-switch" type="checkbox" />
                 <span>Hold sensitive Pathology/Scan until Oncologist walkthrough (UK NHS Rule)</span>
               </label>
               <button type="submit" id="adm-upload-btn" class="btn btn-primary">Upload &amp; Sync AI Localization</button>

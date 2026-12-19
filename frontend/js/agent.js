@@ -346,6 +346,21 @@ window.LanApp = window.LanApp || {};
     async function sendPrompt(text) {
       const input = document.getElementById("agent-input");
       const btn = document.getElementById("agent-send-btn");
+      const turnsEl = document.getElementById("agent-turns");
+      let tempUserTurn = null;
+      let thinkingTurn = null;
+      if (turnsEl) {
+        if (turnsEl.querySelector(".muted-state")) turnsEl.innerHTML = "";
+        tempUserTurn = document.createElement("div");
+        tempUserTurn.className = "agent-turn user";
+        tempUserTurn.textContent = text;
+        thinkingTurn = document.createElement("div");
+        thinkingTurn.className = "med-ai-thinking";
+        thinkingTurn.setAttribute("role", "status");
+        thinkingTurn.innerHTML = `<span class="med-pulse-orb" aria-hidden="true"></span><span class="med-ai-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Reviewing your care circle…</span>`;
+        turnsEl.append(tempUserTurn, thinkingTurn);
+        turnsEl.scrollTop = turnsEl.scrollHeight;
+      }
       const execAsk = async () => {
         const res = await ns.api.post("/api/agent/chat", {
           message: text,
@@ -374,6 +389,8 @@ window.LanApp = window.LanApp || {};
           await execAsk();
         }
       } catch (err) {
+        if (thinkingTurn) thinkingTurn.remove();
+        if (tempUserTurn) tempUserTurn.remove();
         ns.notify.toast(err.message, "error");
       } finally {
         if (!ns.craft?.withButtonProgress && btn) {

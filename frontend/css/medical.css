@@ -201,6 +201,7 @@
 }
 
 .sos-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -215,11 +216,32 @@
   cursor: pointer;
   white-space: nowrap;
   margin-left: 4px;
-  transition: transform 180ms var(--spring-ios), filter 180ms ease;
+  transition: transform 180ms var(--spring-ios), filter 180ms ease, box-shadow 200ms ease;
+}
+
+.sos-btn::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 1.5px solid rgba(220, 38, 38, 0.42);
+  opacity: 0;
+  transform: scale(0.96);
+  pointer-events: none;
 }
 
 .sos-btn:hover {
   filter: brightness(1.07);
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.28);
+}
+
+.sos-btn:hover::after {
+  animation: sosHaloRipple 1.6s ease-out infinite;
+}
+
+@keyframes sosHaloRipple {
+  0% { opacity: 0.65; transform: scale(0.98); }
+  100% { opacity: 0; transform: scale(1.22); }
 }
 
 .sos-btn:active,
@@ -3573,6 +3595,32 @@ details.clin-accordion[open] > .clin-acc-body {
   opacity: 1;
   transform: translate3d(0, 0, 0);
   transition: opacity 300ms var(--ease-out), transform 340ms var(--ease-expo);
+}
+
+/* 60fps Fluid SVG Ring Fill & Tactile Medical Cards */
+.craft-ring-arc {
+  transition: stroke-dashoffset 540ms cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+
+.med-row,
+.clin-order-card {
+  transition: transform 200ms var(--ease-expo), border-color 180ms ease, box-shadow 200ms ease;
+}
+
+.med-row:hover,
+.clin-order-card:hover {
+  border-color: rgba(13, 148, 136, 0.32);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+body.neuropathy-mode .sos-btn::after,
+body.neuropathy-mode .med-pulse-orb,
+body.neuropathy-mode .med-ai-wave i {
+  animation: none !important;
+}
+
+body.neuropathy-mode .craft-ring-arc {
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce), (hover: none) {

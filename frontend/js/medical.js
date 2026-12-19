@@ -678,14 +678,14 @@ window.LanApp = window.LanApp || {};
       <div class="cycle-ring-wrap">
         <svg width="84" height="84" viewBox="0 0 84 84" style="flex-shrink:0;">
           <circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--border)" stroke-width="7"/>
-          <circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--accent)" stroke-width="7"
+          <circle class="craft-ring-arc" data-ring-circ="${circ.toFixed(1)}" cx="42" cy="42" r="${r}" fill="none" stroke="var(--accent)" stroke-width="7"
             stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dash.toFixed(1)}"
             transform="rotate(-90 42 42)"/>
-          <text x="42" y="39" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700" data-count-to="${pct}" data-count-suffix="%" data-count-key="hyd-pct">${pct}%</text>
-          <text x="42" y="53" text-anchor="middle" fill="var(--text-muted)" font-size="9" data-count-to="${ml}" data-count-suffix=" ml" data-count-key="hyd-ml">${ml} ml</text>
+          <text class="hyd-pct-txt" x="42" y="39" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700" data-count-to="${pct}" data-count-suffix="%" data-count-key="hyd-pct">${pct}%</text>
+          <text class="hyd-ml-txt" x="42" y="53" text-anchor="middle" fill="var(--text-muted)" font-size="9" data-count-to="${ml}" data-count-suffix=" ml" data-count-key="hyd-ml">${ml} ml</text>
         </svg>
         <div style="display:flex;flex-direction:column;gap:6px;flex:1;">
-          <div style="font-size:0.84rem;font-weight:700;">${ml} / ${goal} ml Daily Water</div>
+          <div class="hyd-summary-line" style="font-size:0.84rem;font-weight:700;">${ml} / ${goal} ml Daily Water</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn btn-primary quick-water-hud" data-ml="250" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+250 ml</button>
             <button type="button" class="btn btn-secondary quick-water-hud" data-ml="500" style="min-height:32px;padding:4px 10px;font-size:0.78rem;">+500 ml</button>
@@ -707,7 +707,7 @@ window.LanApp = window.LanApp || {};
       <div class="cycle-ring-wrap">
         <svg width="84" height="84" viewBox="0 0 84 84" style="flex-shrink:0;">
           <circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--border)" stroke-width="7"/>
-          <circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--accent)" stroke-width="7"
+          <circle class="craft-ring-arc" cx="42" cy="42" r="${r}" fill="none" stroke="var(--accent)" stroke-width="7"
             stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dash.toFixed(1)}"
             transform="rotate(-90 42 42)"/>
           <text x="42" y="39" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="700" data-count-to="${cycle.cycle_day}" data-count-prefix="Day " data-count-key="cyc-day">Day ${cycle.cycle_day}</text>
@@ -1795,7 +1795,24 @@ window.LanApp = window.LanApp || {};
           const renderOptimisticWater = (summaryVal) => {
             hudState.activitySummary = summaryVal;
             const host = document.getElementById("hud-hydration-ring-host");
-            if (host) {
+            if (!host) return;
+            const arc = host.querySelector(".craft-ring-arc");
+            const pctEl = host.querySelector(".hyd-pct-txt");
+            const mlEl = host.querySelector(".hyd-ml-txt");
+            const lineEl = host.querySelector(".hyd-summary-line");
+            if (arc && pctEl && mlEl && lineEl) {
+              const mlVal = summaryVal?.water_ml_today || 0;
+              const goalVal = summaryVal?.water_goal_ml || 2000;
+              const pctVal = summaryVal?.water_pct || 0;
+              const circ = Number(arc.dataset.ringCirc || 213.6);
+              arc.setAttribute("stroke-dashoffset", (((100 - pctVal) / 100) * circ).toFixed(1));
+              pctEl.dataset.countTo = String(pctVal);
+              mlEl.dataset.countTo = String(mlVal);
+              pctEl.textContent = `${pctVal}%`;
+              mlEl.textContent = `${mlVal} ml`;
+              lineEl.textContent = `${mlVal} / ${goalVal} ml Daily Water`;
+              ns.craft?.animateCounters?.(host);
+            } else {
               host.innerHTML = renderHydrationRing(summaryVal);
               bindQuickWaterButtons(host);
             }

@@ -439,17 +439,18 @@ button {
 .status-dot.online {
   background: var(--online);
   box-shadow: 0 0 0 2px var(--bg-surface), 0 0 8px var(--online);
-  animation: onlinePulse 2.4s ease-in-out infinite;
+  animation: onlinePulse 2.6s ease-out infinite;
 }
 
 @keyframes onlinePulse {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 1;
+  0% {
+    box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 2px rgba(16, 185, 129, 0.5);
   }
-  50% {
-    transform: scale(1.12);
-    opacity: 0.85;
+  70% {
+    box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 7px rgba(16, 185, 129, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 2px rgba(16, 185, 129, 0);
   }
 }
 
@@ -1832,15 +1833,75 @@ button {
   font-size: 0.84rem;
 }
 
+/* Calm Medical AI Loader (Uiverse-inspired fluid waveform + breathing orb) */
+.med-ai-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(13, 148, 136, 0.24);
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.06), rgba(20, 184, 166, 0.02));
+  color: var(--text-secondary);
+  font-size: 0.83rem;
+  font-weight: 600;
+  align-self: flex-start;
+  animation: msgPopIn 280ms var(--spring-ios) both;
+}
+
+.med-pulse-orb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.45);
+  animation: medOrbBreathe 1.8s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.med-ai-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+}
+
+.med-ai-wave i {
+  display: block;
+  width: 3px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  animation: medWaveBar 1.1s ease-in-out infinite;
+}
+
+.med-ai-wave i:nth-child(2) { animation-delay: 0.14s; }
+.med-ai-wave i:nth-child(3) { animation-delay: 0.28s; }
+.med-ai-wave i:nth-child(4) { animation-delay: 0.42s; }
+
+@keyframes medOrbBreathe {
+  0%, 100% { transform: scale(0.92); box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.4); }
+  50% { transform: scale(1.12); box-shadow: 0 0 0 6px rgba(13, 148, 136, 0); }
+}
+
+@keyframes medWaveBar {
+  0%, 100% { height: 5px; opacity: 0.5; }
+  50% { height: 14px; opacity: 1; }
+}
+
 /* Toasts */
 @keyframes toastSlide {
-  from {
+  0% {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translate3d(0, 14px, 0) scale(0.95);
   }
-  to {
+  70% {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, -2px, 0) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 

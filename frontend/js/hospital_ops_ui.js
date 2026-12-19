@@ -463,7 +463,7 @@ window.LanApp = window.LanApp || {};
         <button type="button" id="ops-rx-add-row" class="btn btn-secondary" style="min-height:30px;align-self:flex-start;font-size:0.76rem;">+ Add Another Drug</button>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
           <input id="ops-rx-reg" class="input" placeholder="Doctor Reg No (e.g. KMC-55210)" />
-          <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;"><input id="ops-rx-sync" type="checkbox" checked /> Sync to Patient Daily Meds</label>
+          <label class="toggle-row" style="justify-content:flex-start;gap:8px;font-size:0.78rem;cursor:pointer;"><input id="ops-rx-sync" class="craft-switch" type="checkbox" checked /> Sync to Patient Daily Meds</label>
         </div>
         <textarea id="ops-rx-notes" class="input" rows="2" placeholder="Pharmacy / dietary instructions..."></textarea>
         <button type="submit" class="btn btn-primary btn-full">Sign &amp; Issue e-Prescription</button>
