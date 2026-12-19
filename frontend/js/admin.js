@@ -348,9 +348,9 @@ window.LanApp = window.LanApp || {};
             </div>
             ${
               staffOptions
-                ? `<form id="adm-link-form" style="display:flex;gap:6px;flex-wrap:wrap;">
-                     <select id="adm-link-user" class="input" style="flex:1;min-width:170px;">${staffOptions}</select>
-                     <select id="adm-link-role" class="input" style="max-width:130px;">
+                ? `<form id="adm-link-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                     <select id="adm-link-user" class="input" style="flex:1 1 100%;min-width:0;">${staffOptions}</select>
+                     <select id="adm-link-role" class="input" style="flex:1 1 140px;">
                        <option value="clinician">Oncologist</option>
                        <option value="caregiver">Caregiver</option>
                        <option value="family">Family</option>

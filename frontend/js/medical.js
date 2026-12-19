@@ -952,7 +952,7 @@ window.LanApp = window.LanApp || {};
                 <span class="role-pill">${hudState.alerts.length} Open</span>
               </div>
             </div>
-            ${alertsHtml}
+            <div class="triage-alerts-scroll">${alertsHtml}</div>
           </article>
 
           <article class="hud-card bento-span-6" id="checkin-card">
@@ -1154,8 +1154,8 @@ window.LanApp = window.LanApp || {};
         const isHeldForPatient = Boolean(r.hold_for_clinician_review) && !p.isClinician;
         return `
           <div class="report-card ${isSel ? "craft-multi-selected" : ""}" data-report-id="${r.id}" data-flip-id="${r.id}">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:1 1 260px;min-width:0;">
                 ${isHeldForPatient ? "" : `<input type="checkbox" class="report-select-chk" data-rep-id="${r.id}" ${isSel ? "checked" : ""} title="Select to compare reports with OncoGuide AI" aria-label="Select ${esc(r.title)} to compare" />`}
                 <strong>${esc(r.title)}</strong>
                 <span class="role-pill">${esc(r.category)}</span>
@@ -1171,7 +1171,7 @@ window.LanApp = window.LanApp || {};
               ${
                 isHeldForPatient
                   ? ""
-                  : `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+                  : `<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
                 ${
                   r.cancer_localization && r.cancer_localization.target_organ
                     ? `<button type="button" class="btn btn-secondary report-3d-organ-btn" data-id="${r.id}" style="min-height:30px;padding:3px 10px;font-size:0.76rem;border-color:#fda4af;color:#be123c;background:#fff1f2;">🔬 View Highlighted Organ in 3D</button>`
@@ -1197,7 +1197,7 @@ window.LanApp = window.LanApp || {};
             }).join("")}</div>` : ""}
             ${r.clinician_note ? `<div class="clinician-note-box"><strong>Clinician Note (${esc(r.reviewed_by_name || "Oncologist")}):</strong> ${highlightClinicalPhrases(r.clinician_note)}</div>` : ""}
             ${r.auto_actions && r.auto_actions.length ? `<div style="display:flex;flex-wrap:wrap;gap:5px;">${r.auto_actions.map((act) => `<span class="role-pill" style="background:#f0fdfa;color:#0f766e;border-color:#99f6e4;">⚡ ${esc(act)}</span>`).join("")}</div>` : ""}
-            ${r.ai_plain_summary ? `<div style="font-size:0.82rem;color:var(--text-secondary);line-height:1.52;">${highlightClinicalPhrases(r.ai_plain_summary).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</div>` : ""}
+            ${r.ai_plain_summary ? `<div class="report-summary-prose" style="font-size:0.82rem;color:var(--text-secondary);line-height:1.52;">${highlightClinicalPhrases(r.ai_plain_summary).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\n/g, "<br>")}</div>` : ""}
             ${r.doctor_questions && r.doctor_questions.length ? `<details style="font-size:0.78rem;"><summary style="cursor:pointer;color:var(--accent);font-weight:600;">Smart Oncologist Questions (${r.doctor_questions.length})</summary><ul style="margin:6px 0 0;padding-left:18px;">${r.doctor_questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul></details>` : ""}
             <div class="clinical-disclaimer">${esc(r.disclaimer)}</div>
           </div>`;

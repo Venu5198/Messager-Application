@@ -309,7 +309,7 @@ window.LanApp = window.LanApp || {};
               <button type="button" class="btn btn-secondary ops-add-preauth-btn" data-cid="${esc(circleId)}" style="min-height:30px;padding:4px 10px;font-size:0.76rem;">+ Insurance Pre-Auth</button>
             </div>
           </div>
-          <div class="admin-kpi-grid" style="margin-bottom:10px;">
+          <div class="ops-billing-kpi-grid" style="margin-bottom:10px;">
             <div class="metric-chip"><span class="metric-chip-label">Treatment Estimate</span><span class="metric-chip-val">${esc(fmt(s.total_estimated))}</span></div>
             <div class="metric-chip"><span class="metric-chip-label">Total Billed</span><span class="metric-chip-val">${esc(fmt(s.total_billed))}</span></div>
             <div class="metric-chip"><span class="metric-chip-label">Smart Card / Paid</span><span class="metric-chip-val" style="color:var(--accent);">${esc(fmt(s.total_paid))}</span></div>
@@ -452,17 +452,17 @@ window.LanApp = window.LanApp || {};
       </div>
       <form id="ops-rx-form" style="display:flex;flex-direction:column;gap:9px;">
         <div id="ops-rx-rows" style="display:flex;flex-direction:column;gap:8px;">
-          <div class="ops-rx-row" style="display:grid;grid-template-columns:1.4fr 0.8fr 0.7fr 1fr 0.6fr;gap:6px;">
-            <input class="input rx-drug" required placeholder="Drug (e.g. Ondansetron)" />
-            <input class="input rx-str" placeholder="8 mg" />
-            <input class="input rx-freq" value="1-0-1" placeholder="1-0-1" />
-            <input class="input rx-time" value="After Food" placeholder="Timing" />
-            <input class="input rx-days" type="number" min="1" max="365" value="5" />
+          <div class="ops-rx-row" style="display:grid;grid-template-columns:1.5fr 0.75fr 0.7fr 0.95fr 0.55fr;gap:6px;">
+            <input class="input rx-drug" required placeholder="Drug name" title="e.g. Ondansetron" />
+            <input class="input rx-str" placeholder="8 mg" title="Strength" />
+            <input class="input rx-freq" value="1-0-1" placeholder="1-0-1" title="Frequency" />
+            <input class="input rx-time" value="After Food" placeholder="Timing" title="Timing" />
+            <input class="input rx-days" type="number" min="1" max="365" value="5" title="Days" />
           </div>
         </div>
         <button type="button" id="ops-rx-add-row" class="btn btn-secondary" style="min-height:30px;align-self:flex-start;font-size:0.76rem;">+ Add Another Drug</button>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <input id="ops-rx-reg" class="input" placeholder="Doctor Reg No (e.g. KMC-55210)" />
+          <input id="ops-rx-reg" class="input" placeholder="Doctor Reg No" title="e.g. KMC-55210" />
           <label class="toggle-row" style="justify-content:flex-start;gap:8px;font-size:0.78rem;cursor:pointer;"><input id="ops-rx-sync" class="craft-switch" type="checkbox" checked /> Sync to Patient Daily Meds</label>
         </div>
         <textarea id="ops-rx-notes" class="input" rows="2" placeholder="Pharmacy / dietary instructions..."></textarea>

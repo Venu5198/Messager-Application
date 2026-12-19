@@ -87,12 +87,15 @@
 }
 
 .top-floating-nav .user-pill-meta {
-  max-width: 230px;
+  max-width: 280px;
   overflow: hidden;
 }
 
 .top-floating-nav .connection-status {
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .top-floating-nav .status-dot {
@@ -397,7 +400,7 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-flow: dense;
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .bento-span-4 {
@@ -512,6 +515,21 @@ body.easy-read-mode .hud-card:hover {
 .hud-topbar .btn {
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.triage-alerts-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 295px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.ops-billing-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .hud-card-title {
@@ -975,6 +993,7 @@ body.easy-read-mode .hud-card:hover {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex: 1 1 auto;
 }
 
 .bento-span-6 {
@@ -1897,7 +1916,7 @@ body.easy-read-mode .auth-subtitle {
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-auto-flow: dense;
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -2599,7 +2618,7 @@ body.easy-read-mode .auth-subtitle {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
-  align-items: start;
+  align-items: stretch;
 }
 .adm-unlink-btn {
   border: none;
@@ -2613,7 +2632,8 @@ body.easy-read-mode .auth-subtitle {
   color: #dc2626;
 }
 @media (max-width: 1099px) {
-  .admin-kpi-grid {
+  .admin-kpi-grid,
+  .ops-billing-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .admin-desk {
@@ -2991,11 +3011,12 @@ body.neuropathy-mode input[type="checkbox"].craft-switch:not(:checked)::before {
 }
 
 /* Oncology UX Readability, Teaching Empty States, Disabled Explanations & Destructive Separation */
-.bm3d-focus-card > div,
-.report-card > div,
-.clin-soap-card > div,
 .agent-msg-bubble {
-  max-width: 65ch;
+  max-width: 68ch;
+}
+
+.report-summary-prose {
+  max-width: 92ch;
 }
 
 .ux-empty-teach {
