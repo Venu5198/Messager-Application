@@ -905,7 +905,15 @@ window.LanApp = window.LanApp || {};
       const lbl = container.querySelector("#bm3d-picked-label");
       const formFields = container.querySelector("#bm3d-form-fields");
       if (lbl) lbl.textContent = `Pinned: ${zoneObj.label}`;
-      if (formFields) formFields.classList.remove("hidden");
+      if (formFields) {
+        const wasHidden = formFields.classList.contains("hidden");
+        formFields.classList.remove("hidden");
+        if (wasHidden) {
+          formFields.classList.remove("craft-sheet-spring");
+          void formFields.offsetWidth;
+          formFields.classList.add("craft-sheet-spring");
+        }
+      }
     }
 
     function renderPinsList() {

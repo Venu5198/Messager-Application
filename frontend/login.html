@@ -7,8 +7,8 @@
   <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/css/fonts.css?v=20261217_40" />
   <link rel="stylesheet" href="/css/themes.css?v=20261217_40" />
-  <link rel="stylesheet" href="/css/style.css?v=20261217_40" />
-  <link rel="stylesheet" href="/css/medical.css?v=20261217_40" />
+  <link rel="stylesheet" href="/css/style.css?v=20261218_48" />
+  <link rel="stylesheet" href="/css/medical.css?v=20261218_48" />
   <link rel="stylesheet" href="/css/responsive.css?v=20261217_40" />
 </head>
 <body class="auth-page aurai-auth-page">
@@ -67,13 +67,13 @@
       <div id="auth-error" class="error-banner hidden" role="alert"></div>
 
       <form id="login-form">
-        <div class="form-group">
+        <div class="form-group craft-float-group">
+          <input id="login-username" class="input" type="text" autocomplete="username" required minlength="3" maxlength="32" placeholder=" " />
           <label for="login-username">Username</label>
-          <input id="login-username" class="input" type="text" autocomplete="username" required minlength="3" maxlength="32" placeholder="e.g. maya" />
         </div>
-        <div class="form-group">
+        <div class="form-group craft-float-group">
+          <input id="login-password" class="input" type="password" autocomplete="current-password" required placeholder=" " />
           <label for="login-password">Password</label>
-          <input id="login-password" class="input" type="password" autocomplete="current-password" required placeholder="Enter password" />
         </div>
         <button type="submit" id="login-submit" class="btn btn-primary btn-full aurai-cta-btn">
           <span>Sign In</span>
@@ -82,13 +82,13 @@
       </form>
 
       <form id="register-form" class="hidden">
-        <div class="form-group">
-          <label for="reg-username">Username</label>
-          <input id="reg-username" class="input" type="text" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]+" placeholder="letters, numbers, ., _, -" />
+        <div class="form-group craft-float-group">
+          <input id="reg-username" class="input" type="text" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]+" placeholder=" " />
+          <label for="reg-username">Username (letters, numbers, ., _, -)</label>
         </div>
-        <div class="form-group">
-          <label for="reg-display-name">Display Name</label>
-          <input id="reg-display-name" class="input" type="text" required minlength="1" maxlength="64" placeholder="Your name shown in chats" />
+        <div class="form-group craft-float-group">
+          <input id="reg-display-name" class="input" type="text" required minlength="1" maxlength="64" placeholder=" " />
+          <label for="reg-display-name">Display Name (shown in chats)</label>
         </div>
         <div class="form-group">
           <span id="reg-role-label" style="display:block;font-size:0.84rem;font-weight:600;margin-bottom:6px;color:var(--text-secondary);">Care Role</span>
@@ -133,8 +133,10 @@
           </div>
         </div>
         <div class="form-group">
-          <label for="reg-password">Password</label>
-          <input id="reg-password" class="input" type="password" autocomplete="new-password" required minlength="6" maxlength="128" placeholder="At least 6 characters" />
+          <div class="craft-float-group" style="margin-bottom:6px;">
+            <input id="reg-password" class="input" type="password" autocomplete="new-password" required minlength="6" maxlength="128" placeholder=" " />
+            <label for="reg-password">Password (at least 6 characters)</label>
+          </div>
           <div id="reg-pw-rules" class="pw-rules-box" aria-live="polite">
             <span class="pw-rule" data-rule="len">○ At least 6 characters</span>
             <span class="pw-rule" data-rule="nospace">○ No leading/trailing spaces</span>
@@ -150,17 +152,29 @@
         <div class="aurai-subpanel" style="margin-bottom:10px;font-size:0.8rem;color:var(--text-secondary);">
           Created by Hospital Intake? Enter your assigned username and 8-character Claim Code to set your private password and open your pre-loaded Care Circle.
         </div>
-        <div class="form-group">
+        <div class="form-group craft-float-group">
+          <input id="claim-username" class="input" type="text" required minlength="3" maxlength="32" placeholder=" " />
           <label for="claim-username">Assigned Username</label>
-          <input id="claim-username" class="input" type="text" required minlength="3" maxlength="32" placeholder="e.g. anita_p" />
         </div>
         <div class="form-group">
-          <label for="claim-code">Hospital Claim Code</label>
-          <input id="claim-code" class="input" type="text" required minlength="4" maxlength="24" style="text-transform:uppercase;letter-spacing:0.08em;" placeholder="e.g. K8M4P2QR" />
+          <label for="claim-otp-0">Hospital Claim Code (8 characters)</label>
+          <input id="claim-code" type="hidden" />
+          <div class="craft-otp-grid" id="claim-otp-grid" role="group" aria-label="8-character Hospital Claim Code">
+            <input id="claim-otp-0" class="craft-otp-cell" type="text" maxlength="1" inputmode="text" autocomplete="one-time-code" aria-label="Claim code character 1" />
+            <input id="claim-otp-1" class="craft-otp-cell" type="text" maxlength="1" inputmode="text" aria-label="Claim code character 2" />
+            <input id="claim-otp-2" class="craft-otp-cell" type="text" maxlength="1" inputmode="text" aria-label="Claim code character 3" />
+            <input id="claim-otp-3" class="craft-otp-cell" type="text" maxlength="1" inputmode="text" aria-label="Claim code character 4" />
+            <input id="claim-otp-4" class="craft-otp-cell" type="text" maxlength="1" inputmode="text" aria-label="Claim code character 5" />
+            <input id="claim-otp-5" class="craft-otp-cell" type="text" maxlength="1" inputmode="text" aria-label="Claim code character 6" />
+            <input id="claim-otp-6" class="craft-otp-cell" type="text" maxlength="1" inputmode="text" aria-label="Claim code character 7" />
+            <input id="claim-otp-7" class="craft-otp-cell" type="text" maxlength="1" inputmode="text" aria-label="Claim code character 8" />
+          </div>
         </div>
         <div class="form-group">
-          <label for="claim-password">Set Private Password</label>
-          <input id="claim-password" class="input" type="password" autocomplete="new-password" required minlength="6" maxlength="128" placeholder="At least 6 characters" />
+          <div class="craft-float-group" style="margin-bottom:6px;">
+            <input id="claim-password" class="input" type="password" autocomplete="new-password" required minlength="6" maxlength="128" placeholder=" " />
+            <label for="claim-password">Set Private Password</label>
+          </div>
           <div id="claim-pw-rules" class="pw-rules-box" aria-live="polite">
             <span class="pw-rule" data-rule="len">○ At least 6 characters</span>
             <span class="pw-rule" data-rule="nospace">○ No leading/trailing spaces</span>
@@ -175,7 +189,8 @@
     </main>
   </div>
 
-  <script src="/js/api.js?v=20261218_46"></script>
-  <script src="/js/auth.js?v=20261218_46"></script>
+  <script src="/js/api.js?v=20261218_48"></script>
+  <script src="/js/craft.js?v=20261218_48"></script>
+  <script src="/js/auth.js?v=20261218_48"></script>
 </body>
 </html>

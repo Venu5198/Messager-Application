@@ -37,12 +37,80 @@
   const errorBanner = document.getElementById("auth-error");
 
   function setActiveTab(target) {
+    let activeBtn = null;
     tabs.forEach((t) => {
       const active = t.dataset.tab === target;
       t.classList.toggle("active", active);
       t.setAttribute("aria-selected", active ? "true" : "false");
+      if (active) activeBtn = t;
     });
     loginForm.classList.toggle("hidden", target !== "login");
+    registerForm.classList.toggle("hidden", target !== "register");
+    if (claimForm) claimForm.classList.toggle("hidden", target !== "claim");
+    const tabBar = document.querySelector(".auth-tabs");
+    if (tabBar && activeBtn && window.LanApp?.craft?.animateUnderlineSweep) {
+      requestAnimationFrame(() => window.LanApp.craft.animateUnderlineSweep(tabBar, activeBtn, "auth-tabs"));
+    }
+  }
+
+  function initClaimOtpBoxes() {
+    const grid = document.getElementById("claim-otp-grid");
+    const hiddenCode = document.getElementById("claim-code");
+    if (!grid || !hiddenCode) return;
+    const cells = Array.from(grid.querySelectorAll(".craft-otp-cell"));
+    const syncHidden = () => {
+      const joined = cells.map((c) => c.value.trim().toUpperCase()).join("");
+      hiddenCode.value = joined;
+      cells.forEach((c) => c.classList.toggle("has-val", Boolean(c.value)));
+    };
+    const fillFrom = (startIdx, rawStr) => {
+      const clean = String(rawStr || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (!clean) return;
+      let cursor = startIdx;
+      for (let k = 0; k < clean.length && cursor < cells.length; k += 1) {
+        cells[cursor].value = clean[k];
+        cursor += 1;
+      }
+      syncHidden();
+      const focusIdx = Math.min(cursor, cells.length - 1);
+      cells[focusIdx].focus();
+    };
+    cells.forEach((cell, idx) => {
+      cell.addEventListener("input", () => {
+        const clean = cell.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+        if (clean.length > 1) {
+          fillFrom(idx, clean);
+          return;
+        }
+        cell.value = clean;
+        syncHidden();
+        if (clean && idx < cells.length - 1) {
+          cells[idx + 1].focus();
+        }
+      });
+      cell.addEventListener("keydown", (e) => {
+        if (e.key === "Backspace" && !cell.value && idx > 0) {
+          e.preventDefault();
+          cells[idx - 1].value = "";
+          syncHidden();
+          cells[idx - 1].focus();
+        } else if (e.key === "ArrowLeft" && idx > 0) {
+          e.preventDefault();
+          cells[idx - 1].focus();
+        } else if (e.key === "ArrowRight" && idx < cells.length - 1) {
+          e.preventDefault();
+          cells[idx + 1].focus();
+        }
+      });
+      cell.addEventListener("paste", (e) => {
+        const txt = (e.clipboardData || window.clipboardData)?.getData("text");
+        if (!txt) return;
+        e.preventDefault();
+        fillFrom(idx, txt);
+      });
+    });
+  }
+  initClaimOtpBoxes();
     registerForm.classList.toggle("hidden", target !== "register");
     if (claimForm) claimForm.classList.toggle("hidden", target !== "claim");
   }
@@ -125,6 +193,12 @@
   const initialTab = new URLSearchParams(window.location.search).get("tab");
   if (initialTab === "register" || initialTab === "login" || initialTab === "claim") {
     setActiveTab(initialTab);
+  } else {
+    const activeInitial = document.querySelector(".auth-tabs .auth-tab.active");
+    const tabBar = document.querySelector(".auth-tabs");
+    if (tabBar && activeInitial && window.LanApp?.craft?.animateUnderlineSweep) {
+      requestAnimationFrame(() => window.LanApp.craft.animateUnderlineSweep(tabBar, activeInitial, "auth-tabs"));
+    }
   }
 
   tabs.forEach((tab) => {
@@ -299,6 +373,18 @@
   claimForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     showError("");
+    const otpCells = Array.from(document.querySelectorAll("#claim-otp-grid .craft-otp-cell"));
+    const codeInput = document.getElementById("claim-code");
+    const otpVal = otpCells.map((c) => c.value.trim().toUpperCase()).join("");
+    if (otpVal.length >= 4 && codeInput) {
+      codeInput.value = otpVal;
+    }
+    const finalCode = (codeInput?.value || "").trim().toUpperCase();
+    if (finalCode.length < 4) {
+      showError("Please enter your Hospital Claim Code");
+      otpCells[0]?.focus();
+      return;
+    }
     const btn = document.getElementById("claim-submit");
     btn.disabled = true;
     setBtnLabel(btn, "Activating...");
@@ -307,7 +393,7 @@
         "/api/auth/claim",
         {
           username: document.getElementById("claim-username").value,
-          claim_code: document.getElementById("claim-code").value,
+          claim_code: finalCode,
           new_password: document.getElementById("claim-password").value,
         },
         { skipAuthRedirect: true }

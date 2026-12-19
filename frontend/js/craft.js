@@ -685,7 +685,7 @@
     });
   }
 
-  // 06. Universal Fine-Pointer Spotlight Tracking on Bento cards
+  // 06. Universal Fine-Pointer Spotlight Tracking on Bento cards (fill + border edge)
   function initGlobalSpotlight() {
     if (typeof document === "undefined" || document.body?.dataset?.craftSpotInit === "1") return;
     document.body.dataset.craftSpotInit = "1";
@@ -696,11 +696,200 @@
         const card = e.target?.closest?.(".hud-card, .twin-card");
         if (!card) return;
         const rect = card.getBoundingClientRect();
-        card.style.setProperty("--spot-x", `${(e.clientX - rect.left).toFixed(0)}px`);
-        card.style.setProperty("--spot-y", `${(e.clientY - rect.top).toFixed(0)}px`);
+        card.style.setProperty("--spot-x", `${(e.clientX - rect.left).toFixed(1)}px`);
+        card.style.setProperty("--spot-y", `${(e.clientY - rect.top).toFixed(1)}px`);
       },
       { passive: true }
     );
+  }
+
+  // 10b. Sticky Header Shrink on Scroll (compact pill bar with hysteresis to prevent jitter)
+  function initStickyHeaderShrink() {
+    if (typeof document === "undefined" || document.body?.dataset?.craftHeaderScrollInit === "1") return;
+    document.body.dataset.craftHeaderScrollInit = "1";
+    let isCompact = false;
+    const syncCompact = (scrollTop) => {
+      const wrap = document.querySelector(".top-nav-wrap");
+      const nav = document.querySelector(".top-floating-nav");
+      if (!wrap || !nav) return;
+      const nextCompact = isCompact ? scrollTop > 10 : scrollTop > 28;
+      if (nextCompact === isCompact) return;
+      isCompact = nextCompact;
+      wrap.classList.toggle("is-scrolled", isCompact);
+      nav.classList.toggle("is-scrolled", isCompact);
+      const activeBtn = document.querySelector("#nav-segmented .mode-btn.active");
+      const gliderEl = document.getElementById("nav-pill-glider");
+      const seg = document.getElementById("nav-segmented");
+      if (seg && gliderEl && activeBtn) {
+        setTimeout(() => animateTabGlider(seg, gliderEl, activeBtn), 190);
+      }
+    };
+    document.addEventListener(
+      "scroll",
+      (ev) => {
+        const t = ev.target;
+        const top = t === document || t === window
+          ? window.scrollY || document.documentElement.scrollTop || 0
+          : typeof t?.scrollTop === "number"
+            ? t.scrollTop
+            : 0;
+        syncCompact(top);
+      },
+      { passive: true, capture: true }
+    );
+  }
+
+  // 10c. Accordion Glide (smooth WAAPI height expand/collapse so siblings below slide cleanly)
+  function bindAccordionGlide(rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll("details.clin-accordion").forEach((det) => {
+      if (det.dataset.craftAccBound === "1") return;
+      det.dataset.craftAccBound = "1";
+      const summary = det.querySelector(":scope > summary.clin-acc-summary");
+      const body = det.querySelector(":scope > .clin-acc-body");
+      if (!summary || !body) return;
+
+      summary.addEventListener("click", (ev) => {
+        if (isReducedMotion() || typeof det.animate !== "function") return;
+        ev.preventDefault();
+        if (det._craftAccAnim) {
+          det._craftAccAnim.cancel();
+          det._craftAccAnim = null;
+        }
+        const isClosing = det.open;
+        const startH = det.offsetHeight;
+        det.style.overflow = "hidden";
+
+        if (isClosing) {
+          const endH = summary.offsetHeight + 2;
+          const anim = det.animate(
+            [{ height: `${startH}px` }, { height: `${endH}px` }],
+            { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+          );
+          det._craftAccAnim = anim;
+          anim.onfinish = () => {
+            det.open = false;
+            det.style.height = "";
+            det.style.overflow = "";
+            det._craftAccAnim = null;
+          };
+          anim.oncancel = () => {
+            det.style.height = "";
+            det.style.overflow = "";
+          };
+        } else {
+          det.style.height = `${startH}px`;
+          det.open = true;
+          requestAnimationFrame(() => {
+            const endH = summary.offsetHeight + body.offsetHeight + 22;
+            const anim = det.animate(
+              [{ height: `${startH}px` }, { height: `${endH}px` }],
+              { duration: 270, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+            );
+            det._craftAccAnim = anim;
+            anim.onfinish = () => {
+              det.style.height = "";
+              det.style.overflow = "";
+              det._craftAccAnim = null;
+            };
+            anim.oncancel = () => {
+              det.style.height = "";
+              det.style.overflow = "";
+            };
+          });
+        }
+      });
+    });
+  }
+
+  // 10d. Badge Pop (spring overshoot bounce on count update)
+  function popBadge(el) {
+    if (!el || isReducedMotion()) return;
+    el.classList.remove("craft-badge-pop");
+    void el.offsetWidth;
+    el.classList.add("craft-badge-pop");
+  }
+
+  // 10e. Scroll Reveal Stagger (IntersectionObserver reveals cards below fold in clean cadence)
+  let revealObserver = null;
+  function observeScrollReveal(rootEl, selector = ".hud-card, .report-card, .photo-tile") {
+    if (!rootEl || isReducedMotion() || typeof IntersectionObserver === "undefined") return;
+    const vh = window.innerHeight || 900;
+    const candidates = [];
+    rootEl.querySelectorAll(selector).forEach((el) => {
+      if (el.dataset.craftRevealDone === "1") return;
+      const rect = el.getBoundingClientRect();
+      // Only stagger items entering from below the fold so visible top cards never flicker
+      if (rect.top > vh * 0.92) {
+        el.classList.add("craft-reveal-pending");
+        candidates.push(el);
+      } else {
+        el.dataset.craftRevealDone = "1";
+      }
+    });
+    if (!candidates.length) return;
+    if (!revealObserver) {
+      revealObserver = new IntersectionObserver(
+        (entries) => {
+          let batchIdx = 0;
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            const target = entry.target;
+            revealObserver.unobserve(target);
+            target.dataset.craftRevealDone = "1";
+            const delayMs = Math.min(batchIdx, 6) * 45;
+            batchIdx += 1;
+            target.style.transitionDelay = `${delayMs}ms`;
+            target.classList.remove("craft-reveal-pending");
+            target.classList.add("craft-reveal-in");
+            setTimeout(() => {
+              target.classList.remove("craft-reveal-in");
+              target.style.transitionDelay = "";
+            }, 380 + delayMs);
+          });
+        },
+        { threshold: 0.05, rootMargin: "0px 0px -12px 0px" }
+      );
+    }
+    candidates.forEach((c) => revealObserver.observe(c));
+  }
+
+  // 10f. Underline Sweep (gliding tab underline instead of blinking swap)
+  const underlinePosCache = new Map();
+  function animateUnderlineSweep(barEl, activeBtn, cacheKey = null) {
+    if (!barEl || !activeBtn || !activeBtn.offsetWidth) return;
+    barEl.classList.add("craft-underline-bar");
+    let line = barEl.querySelector(":scope > .craft-tab-underline");
+    if (!line) {
+      line = document.createElement("span");
+      line.className = "craft-tab-underline";
+      line.setAttribute("aria-hidden", "true");
+      barEl.appendChild(line);
+    }
+    const targetLeft = activeBtn.offsetLeft;
+    const targetWidth = activeBtn.offsetWidth;
+    const prev = (cacheKey && underlinePosCache.get(cacheKey)) || barEl._craftUnderlinePrev;
+
+    if (!prev || isReducedMotion() || (prev.left === targetLeft && prev.width === targetWidth)) {
+      line.style.transition = "none";
+      line.style.width = `${targetWidth}px`;
+      line.style.transform = `translate3d(${targetLeft}px, 0, 0)`;
+      void line.offsetWidth;
+      line.style.transition = "";
+    } else {
+      line.style.transition = "none";
+      line.style.width = `${prev.width}px`;
+      line.style.transform = `translate3d(${prev.left}px, 0, 0)`;
+      void line.offsetWidth;
+      line.style.transition = "";
+      requestAnimationFrame(() => {
+        line.style.width = `${targetWidth}px`;
+        line.style.transform = `translate3d(${targetLeft}px, 0, 0)`;
+      });
+    }
+    const nextPos = { left: targetLeft, width: targetWidth };
+    barEl._craftUnderlinePrev = nextPos;
+    if (cacheKey) underlinePosCache.set(cacheKey, nextPos);
   }
 
   // 07. Icon Morphing (swap icon/label cleanly on state toggle)
@@ -732,14 +921,17 @@
     } catch (_) {}
   }
 
-  // 10. Animated Sorting (FLIP helper for Urgency Roster / Patient Registry)
+  // 10. Animated Filter Reflow & Sorting (2D FLIP glide across grid/list filters)
   const flipSnapshots = new Map();
   function captureFlip(namespace, listEl, selector = "[data-flip-id]") {
     if (!listEl || isReducedMotion()) return;
     const map = {};
     listEl.querySelectorAll(selector).forEach((item) => {
       const id = item.dataset.flipId;
-      if (id) map[id] = item.getBoundingClientRect().top;
+      if (id) {
+        const r = item.getBoundingClientRect();
+        map[id] = { left: r.left, top: r.top };
+      }
     });
     flipSnapshots.set(namespace, map);
   }
@@ -751,16 +943,31 @@
     requestAnimationFrame(() => {
       listEl.querySelectorAll(selector).forEach((item) => {
         const id = item.dataset.flipId;
-        if (!id || typeof prev[id] !== "number") return;
-        const dy = prev[id] - item.getBoundingClientRect().top;
-        if (Math.abs(dy) < 2) return;
+        if (!id) return;
+        const oldPos = prev[id];
+        if (!oldPos) {
+          try {
+            item.animate(
+              [
+                { opacity: 0, transform: "translate3d(0, 10px, 0) scale(0.985)" },
+                { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+              ],
+              { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+            );
+          } catch (_) {}
+          return;
+        }
+        const cur = item.getBoundingClientRect();
+        const dx = oldPos.left - cur.left;
+        const dy = oldPos.top - cur.top;
+        if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
         try {
           item.animate(
             [
-              { transform: `translate3d(0, ${dy.toFixed(1)}px, 0)` },
+              { transform: `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)` },
               { transform: "translate3d(0, 0, 0)" },
             ],
-            { duration: 250, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }
+            { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
           );
         } catch (_) {}
       });
@@ -825,6 +1032,7 @@
   function initModalOriginObserver() {
     initSelectionToolbar();
     initGlobalSpotlight();
+    initStickyHeaderShrink();
     let lastAnchor = null;
     document.addEventListener(
       "pointerdown",
@@ -881,6 +1089,11 @@
     animateCounters,
     bindMagneticButtons,
     initGlobalSpotlight,
+    initStickyHeaderShrink,
+    bindAccordionGlide,
+    popBadge,
+    observeScrollReveal,
+    animateUnderlineSweep,
     morphIcon,
     animateSlideDirection,
     captureFlip,

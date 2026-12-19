@@ -740,6 +740,8 @@ window.LanApp = window.LanApp || {};
       });
     }
     bindDeskListeners(hudEl, d);
+    ns.craft?.bindAccordionGlide?.(hudEl);
+    ns.craft?.observeScrollReveal?.(hudEl, ".hud-card, .photo-tile");
     ns.craft?.playFlip?.("clin-roster", hudEl.querySelector(".clin-roster-list"));
     ns.craft?.animateCounters?.(hudEl);
     ns.craft?.bindMagneticButtons?.(hudEl);

@@ -1088,6 +1088,10 @@ window.LanApp = window.LanApp || {};
       </div>
     `;
     bindTodayListeners(circle);
+    ns.craft?.observeScrollReveal?.(hudEl, ".hud-card, .med-row");
+    if ((hudState.alerts || []).length > 0) {
+      ns.craft?.popBadge?.(hudEl.querySelector(".triage-badge"));
+    }
   }
 
   function computeVaultTrends(reports) {
@@ -1149,7 +1153,7 @@ window.LanApp = window.LanApp || {};
         const isSel = selectedReportIds.has(r.id);
         const isHeldForPatient = Boolean(r.hold_for_clinician_review) && !p.isClinician;
         return `
-          <div class="report-card ${isSel ? "craft-multi-selected" : ""}" data-report-id="${r.id}">
+          <div class="report-card ${isSel ? "craft-multi-selected" : ""}" data-report-id="${r.id}" data-flip-id="${r.id}">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 ${isHeldForPatient ? "" : `<input type="checkbox" class="report-select-chk" data-rep-id="${r.id}" ${isSel ? "checked" : ""} title="Select to compare reports with OncoGuide AI" aria-label="Select ${esc(r.title)} to compare" />`}
@@ -1549,6 +1553,12 @@ window.LanApp = window.LanApp || {};
       </div>
     `;
     bindVaultListeners(circle);
+    ns.craft?.observeScrollReveal?.(hudEl, ".hud-card, .report-card, .photo-tile");
+    const subtabBar = hudEl.querySelector(".ops-subtab-bar");
+    const activeSubtab = subtabBar?.querySelector(".ops-subtab-btn.active");
+    if (subtabBar && activeSubtab && ns.craft?.animateUnderlineSweep) {
+      ns.craft.animateUnderlineSweep(subtabBar, activeSubtab, "vault-subtabs");
+    }
   }
 
   function bindCommonHudListeners(circle) {
@@ -2028,10 +2038,25 @@ window.LanApp = window.LanApp || {};
         ns.notify.toast(err.message, "error");
       }
     });
-    document.querySelectorAll(".vault-filter-pill").forEach((pill) => {
+    const applyVaultReportFilter = () => {
+      const listEl = document.getElementById("vault-reports-list");
+      if (!listEl) {
+        renderVaultHud(circle);
+        return;
+      }
+      ns.craft?.captureFlip?.("vault-reports", listEl);
+      listEl.innerHTML = renderReportCardsHtml(filterVaultReports(hudState.reports || []), circle);
+      bindReportCardActions(circle);
+      syncVaultStackBar(circle);
+      ns.craft?.playFlip?.("vault-reports", listEl);
+    };
+    document.querySelectorAll(".vault-filter-pill[data-vfilter]").forEach((pill) => {
       pill.addEventListener("click", () => {
         vaultFilter = pill.dataset.vfilter || "all";
-        renderVaultHud(circle);
+        document.querySelectorAll(".vault-filter-pill[data-vfilter]").forEach((p) => {
+          p.classList.toggle("active", p === pill);
+        });
+        applyVaultReportFilter();
       });
     });
     const searchEl = document.getElementById("vault-search-input");
@@ -2041,11 +2066,9 @@ window.LanApp = window.LanApp || {};
       ns.craft?.initExpandSearch?.(searchWrap, searchEl, searchTrigger);
       searchEl.addEventListener("input", () => {
         vaultQuery = searchEl.value;
-        const listEl = document.getElementById("vault-reports-list");
-        if (listEl) {
-          listEl.innerHTML = renderReportCardsHtml(filterVaultReports(hudState.reports || []), circle);
-          bindReportCardActions(circle);
-    syncVaultStackBar(circle);
+        applyVaultReportFilter();
+      });
+    }
     document.getElementById("vault-stack-clear-btn")?.addEventListener("click", () => {
       selectedReportIds.clear();
       document.querySelectorAll(".report-select-chk").forEach((c) => {
@@ -2062,9 +2085,6 @@ window.LanApp = window.LanApp || {};
         .join("\n");
       ns.agent.openWithPrompt(`Compare and explain these ${picked.length} health reports together in clear, calm terms and list key questions for the oncologist:\n${digest}`);
     });
-        }
-      });
-    }
     bindReportCardActions(circle);
     syncVaultStackBar(circle);
     document.getElementById("vault-stack-clear-btn")?.addEventListener("click", () => {
