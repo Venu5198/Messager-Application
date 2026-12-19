@@ -69,6 +69,60 @@ window.LanApp = window.LanApp || {};
 
   const pendingUndos = new Set();
 
+  function removeToastGracefully(el) {
+    if (!el || el.dataset.toastClosing === "1") return;
+    el.dataset.toastClosing = "1";
+    const reduced = ns.craft?.isReducedMotion?.();
+    if (reduced) {
+      el.remove();
+      return;
+    }
+    el.classList.add("is-leaving");
+    setTimeout(() => el.remove(), 220);
+  }
+
+  function bindToastSwipeSpring(el, onDismiss) {
+    if (!el || el.dataset.toastSwipeBound === "1") return;
+    el.dataset.toastSwipeBound = "1";
+    let startX = 0;
+    let dx = 0;
+    let dragging = false;
+
+    el.addEventListener("pointerdown", (ev) => {
+      if ((ev.button !== undefined && ev.button !== 0) || ev.target.closest("button")) return;
+      startX = ev.clientX;
+      dx = 0;
+      dragging = true;
+      el.classList.add("is-dragging");
+    });
+
+    el.addEventListener("pointermove", (ev) => {
+      if (!dragging) return;
+      const moveX = ev.clientX - startX;
+      dx = moveX >= 0 ? moveX : moveX * 0.25; // rubber-band left, smooth slide right
+      el.style.transform = `translate3d(${dx.toFixed(1)}px, 0, 0)`;
+      if (dx > 0) el.style.opacity = String(Math.max(0.35, 1 - dx / 180));
+    });
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      el.classList.remove("is-dragging");
+      if (dx >= 68) {
+        if (typeof onDismiss === "function") onDismiss();
+        else removeToastGracefully(el);
+      } else {
+        // Spring back smoothly when released before dismiss threshold
+        el.style.transform = "";
+        el.style.opacity = "";
+      }
+      dx = 0;
+    };
+
+    el.addEventListener("pointerup", endDrag);
+    el.addEventListener("pointercancel", endDrag);
+  }
+
   function showToast(message, type = "info", durationMs = 3000) {
     const container = document.getElementById("toast-container");
     if (!container) return;
@@ -76,9 +130,11 @@ window.LanApp = window.LanApp || {};
     el.className = `toast ${type}`;
     el.textContent = message;
     container.appendChild(el);
-    setTimeout(() => {
-      el.remove();
-    }, durationMs);
+    const t = setTimeout(() => removeToastGracefully(el), durationMs);
+    bindToastSwipeSpring(el, () => {
+      clearTimeout(t);
+      removeToastGracefully(el);
+    });
   }
 
   function toastWithUndo(message, onCommit, options = {}) {
@@ -115,19 +171,20 @@ window.LanApp = window.LanApp || {};
         settled = true;
         clearTimeout(timer);
         pendingUndos.delete(entry);
-        el.remove();
+        removeToastGracefully(el);
         Promise.resolve(onCommit()).catch((err) => showToast(err?.message || "Action failed", "error"));
       },
     };
     const timer = setTimeout(entry.flush, delayMs);
     pendingUndos.add(entry);
+    bindToastSwipeSpring(el, () => entry.flush());
 
     undoBtn.addEventListener("click", () => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       pendingUndos.delete(entry);
-      el.remove();
+      removeToastGracefully(el);
       if (typeof options.onUndo === "function") options.onUndo();
       showToast("Cancelled — no changes saved", "info", 2400);
     });

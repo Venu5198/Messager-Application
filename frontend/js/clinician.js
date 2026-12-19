@@ -743,6 +743,7 @@ window.LanApp = window.LanApp || {};
     ns.craft?.bindAccordionGlide?.(hudEl);
     ns.craft?.observeScrollReveal?.(hudEl, ".hud-card, .photo-tile");
     ns.craft?.playFlip?.("clin-roster", hudEl.querySelector(".clin-roster-list"));
+    ns.craft?.bindElasticScroll?.(hudEl.querySelector(".clin-roster-list"));
     ns.craft?.animateCounters?.(hudEl);
     ns.craft?.bindMagneticButtons?.(hudEl);
     requestAnimationFrame(() => {

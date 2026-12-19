@@ -122,6 +122,7 @@ window.LanApp = window.LanApp || {};
     if (!img || !url) return;
     img.loading = "lazy";
     img.decoding = "async";
+    ns.craft?.bindBlurUpImage?.(img);
     if (authImageBlobCache.has(url)) {
       img.src = authImageBlobCache.get(url);
       return;

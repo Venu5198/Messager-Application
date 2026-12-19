@@ -180,3 +180,18 @@ def test_gzip_streaming_projections_and_debounced_bundle_hooks(client):
     assert '{"display_name": 1}' in user_repo
     assert "gzip on;" in nginx_conf
 
+    # 5. 10 UI motion polish hooks + attachments blobUrlCache bugfix
+    css_dir = root / "css"
+    med_css = (css_dir / "medical.css").read_text(encoding="utf-8")
+    style_css = (css_dir / "style.css").read_text(encoding="utf-8")
+    notify_js = (js_dir / "notifications.js").read_text(encoding="utf-8")
+    att_js = (js_dir / "attachments.js").read_text(encoding="utf-8")
+
+    assert "craftWipeInY" in med_css and "craftFlashChange" in med_css and "craft-blur-up" in med_css
+    assert "transition-delay: 420ms" in med_css
+    assert ".toggle-row input[type=\"checkbox\"]" in med_css
+    assert "toast.is-leaving" in style_css and "removeToastGracefully" in notify_js and "bindToastSwipeSpring" in notify_js
+    assert "function wipeIn(" in craft_js and "function keepWidth(" in craft_js and "function flashChange(" in craft_js
+    assert "blobUrlCache.has" in att_js and "blobCache.has" not in att_js
+
+

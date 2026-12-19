@@ -1046,11 +1046,149 @@
     syncLabel(false);
   }
 
+  // 2. Wipe it in: directional clip-path reveal
+  function wipeIn(el, axis = "y") {
+    if (!el || isReducedMotion()) return;
+    const cls = axis === "x" ? "craft-wipe-x" : "craft-wipe-in";
+    el.classList.remove("craft-wipe-in", "craft-wipe-x");
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+
+  // 5. Keep the width: lock button min-width while swapping label/async work
+  async function keepWidth(btn, asyncFn, busyLabel, doneLabel) {
+    if (!btn) return typeof asyncFn === "function" ? asyncFn() : undefined;
+    const origHtml = btn.innerHTML;
+    const origMinW = btn.style.minWidth || "";
+    const w = Math.ceil(btn.getBoundingClientRect().width || btn.offsetWidth || 0);
+    if (w > 0) btn.style.minWidth = `${w}px`;
+    btn.classList.add("craft-keep-width");
+    btn.disabled = true;
+    if (busyLabel) btn.textContent = busyLabel;
+    try {
+      const res = await asyncFn();
+      if (document.body.contains(btn) && doneLabel) {
+        btn.textContent = doneLabel;
+        setTimeout(() => {
+          if (!document.body.contains(btn)) return;
+          btn.innerHTML = origHtml;
+          btn.style.minWidth = origMinW;
+          btn.disabled = false;
+        }, isReducedMotion() ? 220 : 700);
+      } else if (document.body.contains(btn)) {
+        btn.innerHTML = origHtml;
+        btn.style.minWidth = origMinW;
+        btn.disabled = false;
+      }
+      return res;
+    } catch (err) {
+      if (document.body.contains(btn)) {
+        btn.innerHTML = origHtml;
+        btn.style.minWidth = origMinW;
+        btn.disabled = false;
+      }
+      throw err;
+    }
+  }
+
+  // 6. Blur-up progressive image reveal
+  function bindBlurUpImage(img) {
+    if (!img) return;
+    if (isReducedMotion()) {
+      img.classList.remove("craft-blur-up");
+      img.classList.add("is-loaded");
+      return;
+    }
+    img.classList.remove("is-loaded");
+    img.classList.add("craft-blur-up");
+    const markLoaded = () => {
+      requestAnimationFrame(() => img.classList.add("is-loaded"));
+    };
+    if (img.complete && img.naturalWidth > 0 && img.src) {
+      markLoaded();
+    } else {
+      img.addEventListener("load", markLoaded, { once: true });
+    }
+  }
+
+  // 7. Flash changes: subtle pulse on updated values/cards
+  function flashChange(el) {
+    if (!el || isReducedMotion()) return;
+    el.classList.remove("craft-flash-change");
+    void el.offsetWidth;
+    el.classList.add("craft-flash-change");
+    setTimeout(() => el.classList.remove("craft-flash-change"), 740);
+  }
+
+  // 9. Tooltip delay warm-group handoff: wait 420ms initially, 0ms when gliding across toolbar icons
+  function initTooltipDelayGroups() {
+    if (typeof document === "undefined" || document.body?.dataset?.craftTipDelayInit === "1") return;
+    if (document.body) document.body.dataset.craftTipDelayInit = "1";
+    let warmTimer = null;
+    document.addEventListener(
+      "pointerenter",
+      (ev) => {
+        const tipEl = ev.target && ev.target.closest ? ev.target.closest("[data-warm-tip]") : null;
+        if (!tipEl) return;
+        const group = tipEl.closest(".hud-nav-tabs, .bm3d-toolbar, .clin-actions, .craft-tooltip-group") || tipEl.parentElement;
+        if (!group) return;
+        clearTimeout(warmTimer);
+        warmTimer = setTimeout(() => group.classList.add("is-tip-warm"), 420);
+        const onGroupLeave = () => {
+          clearTimeout(warmTimer);
+          setTimeout(() => {
+            if (!group.matches(":hover")) group.classList.remove("is-tip-warm");
+          }, 260);
+        };
+        if (group.dataset.craftTipGroupBound !== "1") {
+          group.dataset.craftTipGroupBound = "1";
+          group.addEventListener("pointerleave", onGroupLeave, { passive: true });
+        }
+      },
+      true
+    );
+  }
+
+  // 10. Spring-back pull gesture on vertical sheets / cards
+  function bindSpringBackSheet(el) {
+    if (!el || el.dataset.craftSpringBound === "1") return;
+    el.dataset.craftSpringBound = "1";
+    let startY = 0;
+    let dragging = false;
+    let dy = 0;
+    el.addEventListener("pointerdown", (ev) => {
+      if (isReducedMotion() || (ev.button !== undefined && ev.button !== 0)) return;
+      if (ev.target && ev.target.closest && ev.target.closest("input, textarea, select, button, canvas")) return;
+      startY = ev.clientY;
+      dy = 0;
+      dragging = true;
+      el.classList.remove("craft-spring-snap");
+    });
+    el.addEventListener("pointermove", (ev) => {
+      if (!dragging) return;
+      const delta = ev.clientY - startY;
+      if (Math.abs(delta) < 4) return;
+      // Rubber-band resistance past pull point
+      dy = Math.max(-24, Math.min(28, delta * 0.28));
+      el.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
+    });
+    const snap = () => {
+      if (!dragging) return;
+      dragging = false;
+      el.classList.add("craft-spring-snap");
+      el.style.transform = "";
+      dy = 0;
+    };
+    el.addEventListener("pointerup", snap);
+    el.addEventListener("pointercancel", snap);
+  }
+
   // Auto-attach Origin-Aware bloom onto #modal-card when #modal-backdrop opens + selection toolbar
   function initModalOriginObserver() {
     initSelectionToolbar();
     initGlobalSpotlight();
     initStickyHeaderShrink();
+    initTooltipDelayGroups();
     let lastAnchor = null;
     document.addEventListener(
       "pointerdown",
@@ -1118,5 +1256,11 @@
     captureFlip,
     playFlip,
     bindFileDropzone,
+    wipeIn,
+    keepWidth,
+    bindBlurUpImage,
+    flashChange,
+    initTooltipDelayGroups,
+    bindSpringBackSheet,
   };
 })(window.LanApp = window.LanApp || {});

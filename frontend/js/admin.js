@@ -471,6 +471,7 @@ window.LanApp = window.LanApp || {};
 
     hudEl.innerHTML = `<div class="hud-container">${kpiHtml}<div class="admin-desk">${rosterHtml}<main class="clin-main">${detailHtml}</main></div></div>`;
     bindAdminListeners(hudEl, sel, extra);
+    ns.craft?.bindElasticScroll?.(hudEl.querySelector(".clin-roster-list"));
     requestAnimationFrame(() => {
       if (hudEl && prevScroll) hudEl.scrollTop = prevScroll;
     });

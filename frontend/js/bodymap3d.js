@@ -1696,6 +1696,9 @@ window.LanApp = window.LanApp || {};
       });
     });
 
+    const sheetEl = container.querySelector("#bm3d-sheet");
+    if (sheetEl) ns.craft?.bindSpringBackSheet?.(sheetEl);
+
     const saveBtn = container.querySelector("#bm3d-save-btn");
     saveBtn?.addEventListener("click", async () => {
       if (!selectedZone) {

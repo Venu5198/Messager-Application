@@ -1712,11 +1712,15 @@ window.LanApp = window.LanApp || {};
       syncGuidedInputs();
       guidedStep = Math.max(0, guidedStep - 1);
       renderTodayHud(circle);
+      const gCard = document.querySelector(".guided-step-card");
+      if (gCard) ns.craft?.animateSlideDirection?.(gCard, -1);
     });
     document.getElementById("g-next-btn")?.addEventListener("click", () => {
       syncGuidedInputs();
       guidedStep = Math.min(3, guidedStep + 1);
       renderTodayHud(circle);
+      const gCard = document.querySelector(".guided-step-card");
+      if (gCard) ns.craft?.animateSlideDirection?.(gCard, 1);
     });
     document.getElementById("g-submit-btn")?.addEventListener("click", async () => {
       syncGuidedInputs();
@@ -1812,8 +1816,10 @@ window.LanApp = window.LanApp || {};
               mlEl.textContent = `${mlVal} ml`;
               lineEl.textContent = `${mlVal} / ${goalVal} ml Daily Water`;
               ns.craft?.animateCounters?.(host);
+              ns.craft?.flashChange?.(host);
             } else {
               host.innerHTML = renderHydrationRing(summaryVal);
+              ns.craft?.flashChange?.(host);
               bindQuickWaterButtons(host);
             }
           };
@@ -1958,10 +1964,13 @@ window.LanApp = window.LanApp || {};
         if (badgeEl) {
           badgeEl.className = `triage-badge med-status-badge ${statusVal === "taken" ? "green" : "amber"}`;
           badgeEl.innerHTML = statusVal === "taken" ? `${SPRING_CHECK_SVG} Taken` : "Skipped";
+          ns.craft?.flashChange?.(medRow || badgeEl);
         }
         try {
           if (statusVal === "taken") ns.craft?.spawnParticleBurst?.(btn);
-          await ns.api.post(`/api/medications/${medId}/log`, { status: statusVal });
+          const runner = () => ns.api.post(`/api/medications/${medId}/log`, { status: statusVal });
+          if (ns.craft?.keepWidth) await ns.craft.keepWidth(btn, runner, "Saving…", statusVal === "taken" ? "✓ Taken" : "Skipped");
+          else await runner();
           ns.notify.toast(`Medication marked ${statusVal}`, "success");
           refreshHud();
         } catch (err) {

@@ -1183,13 +1183,21 @@ body.neuropathy-mode .chat-quick-bar {
   opacity: 0;
   pointer-events: none;
   z-index: 70;
-  transition: opacity 180ms var(--ease-expo), transform 180ms var(--ease-expo);
+  transition: opacity 160ms var(--ease-expo) 0ms, transform 180ms var(--ease-expo) 0ms;
 }
 
+/* Tooltip delay: gentle 420ms pause on initial hover, instant handoff inside warm groups */
 [data-warm-tip]:hover::after,
 [data-warm-tip]:focus-visible::after {
   opacity: 1;
   transform: translate(0, 0);
+  transition-delay: 420ms;
+}
+
+.is-tip-warm [data-warm-tip]:hover::after,
+.is-tip-warm [data-warm-tip]:focus-visible::after,
+[data-warm-tip].is-tip-instant:hover::after {
+  transition-delay: 0ms;
 }
 
 /* MotionSites Aurai Calm Atmospheric Auth Layout */
@@ -2878,8 +2886,9 @@ body.easy-read-mode .auth-subtitle {
   pointer-events: auto;
 }
 
-/* 6. Toggle Squash switch (native checkbox preserved) */
-input[type="checkbox"].craft-switch {
+/* 6. Toggle Squash switch (native checkbox preserved across all toggle rows) */
+input[type="checkbox"].craft-switch,
+.toggle-row input[type="checkbox"] {
   -webkit-appearance: none;
   appearance: none;
   position: relative;
@@ -2894,7 +2903,8 @@ input[type="checkbox"].craft-switch {
   transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease;
   flex-shrink: 0;
 }
-input[type="checkbox"].craft-switch::before {
+input[type="checkbox"].craft-switch::before,
+.toggle-row input[type="checkbox"]::before {
   content: "";
   position: absolute;
   top: 2px;
@@ -2907,15 +2917,18 @@ input[type="checkbox"].craft-switch::before {
   transform-origin: center;
   transition: transform 240ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
-input[type="checkbox"].craft-switch:checked {
+input[type="checkbox"].craft-switch:checked,
+.toggle-row input[type="checkbox"]:checked {
   background: var(--teal-600, #0d9488);
   border-color: var(--teal-700, #0f766e);
 }
-input[type="checkbox"].craft-switch:checked::before {
+input[type="checkbox"].craft-switch:checked::before,
+.toggle-row input[type="checkbox"]:checked::before {
   transform: translateX(18px);
   animation: craftSwitchSquash 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-input[type="checkbox"].craft-switch:not(:checked)::before {
+input[type="checkbox"].craft-switch:not(:checked)::before,
+.toggle-row input[type="checkbox"]:not(:checked)::before {
   animation: craftSwitchSquashOff 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes craftSwitchSquash {
@@ -3689,6 +3702,136 @@ body.neuropathy-mode .top-floating-nav {
   transition: none !important;
 }
 body.neuropathy-mode .bm3d-form.craft-sheet-spring {
+  animation: none !important;
+}
+
+/* === 10 UI Motion System (Dim Rest, Wipe In, Keep Width, Blur-Up, Flash Changes, Spring Back) === */
+
+/* 1. Dim the rest: keep focus on the hovered patient row / care room / alert */
+.clin-roster-item,
+.conv-item,
+.alert-row,
+.craft-dim-item {
+  transition: opacity 180ms ease, transform 180ms var(--ease-expo), border-color 180ms ease, background-color 180ms ease;
+}
+
+.clin-roster-list:hover > .clin-roster-item:not(:hover):not(.active),
+.conversation-list:hover > .conv-item:not(:hover):not(.active),
+.triage-alerts-scroll:hover > .alert-row:not(:hover),
+.craft-dim-group:hover > .craft-dim-item:not(:hover):not(.active) {
+  opacity: 0.68;
+}
+
+/* 2. Wipe it in: clean directional clip-path reveal */
+@keyframes craftWipeInY {
+  from {
+    clip-path: inset(0 0 100% 0);
+    opacity: 0.4;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+@keyframes craftWipeInX {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.4;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+.craft-wipe-in,
+.alert-banner-global,
+.clin-clearance-banner {
+  animation: craftWipeInY 280ms var(--ease-expo) both;
+}
+
+.craft-wipe-x {
+  animation: craftWipeInX 300ms var(--ease-expo) both;
+}
+
+/* 5. Keep the width: lock label button footprint & align numbers */
+.craft-keep-width,
+.quick-water-hud,
+.med-quick-btn {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 6. Blur-up images: progressive frosted decode transition */
+.craft-blur-up {
+  filter: blur(11px);
+  transform: scale(1.025);
+  opacity: 0.72;
+  transition: filter 340ms var(--ease-out), transform 360ms var(--ease-expo), opacity 240ms ease;
+}
+
+.craft-blur-up.is-loaded {
+  filter: blur(0);
+  transform: scale(1);
+  opacity: 1;
+}
+
+/* 7. Flash changes: crisp teal pulse when live telemetry/counts update */
+@keyframes craftFlashChange {
+  0% {
+    box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.45), 0 0 16px rgba(13, 148, 136, 0.18);
+    background-color: rgba(13, 148, 136, 0.12);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(13, 148, 136, 0), 0 0 0 rgba(13, 148, 136, 0);
+    background-color: transparent;
+  }
+}
+
+.craft-flash-change {
+  animation: craftFlashChange 720ms var(--ease-out);
+}
+
+/* 10. Spring back helper for pulled panels/sheets */
+.craft-spring-snap {
+  transition: transform 320ms cubic-bezier(0.34, 1.4, 0.64, 1) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .craft-wipe-in,
+  .craft-wipe-x,
+  .alert-banner-global,
+  .clin-clearance-banner,
+  .craft-flash-change {
+    animation: none !important;
+  }
+  .craft-blur-up {
+    filter: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+    transition: none !important;
+  }
+  .clin-roster-list:hover > .clin-roster-item:not(:hover):not(.active),
+  .conversation-list:hover > .conv-item:not(:hover):not(.active),
+  .triage-alerts-scroll:hover > .alert-row:not(:hover),
+  .craft-dim-group:hover > .craft-dim-item:not(:hover):not(.active) {
+    opacity: 1 !important;
+  }
+}
+
+body.neuropathy-mode .clin-roster-list:hover > .clin-roster-item:not(:hover):not(.active),
+body.neuropathy-mode .conversation-list:hover > .conv-item:not(:hover):not(.active),
+body.neuropathy-mode .triage-alerts-scroll:hover > .alert-row:not(:hover),
+body.neuropathy-mode .craft-dim-group:hover > .craft-dim-item:not(:hover):not(.active) {
+  opacity: 1 !important;
+}
+
+body.neuropathy-mode .craft-wipe-in,
+body.neuropathy-mode .craft-wipe-x,
+body.neuropathy-mode .alert-banner-global,
+body.neuropathy-mode .clin-clearance-banner,
+body.neuropathy-mode .craft-flash-change {
   animation: none !important;
 }
 

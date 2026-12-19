@@ -285,6 +285,7 @@ window.LanApp = window.LanApp || {};
       img.alt = att.original_filename;
       img.loading = "lazy";
       img.decoding = "async";
+      ns.craft?.bindBlurUpImage?.(img);
       const loadAttImg = () => {
         fetchAuthorizedBlobUrl(att.download_url)
           .then((u) => {
@@ -294,8 +295,8 @@ window.LanApp = window.LanApp || {};
             img.alt = "Image unavailable";
           });
       };
-      if (blobCache.has(att.download_url)) {
-        img.src = blobCache.get(att.download_url);
+      if (blobUrlCache.has(att.download_url)) {
+        img.src = blobUrlCache.get(att.download_url);
       } else if (ns.api?.observeLazyImage) {
         ns.api.observeLazyImage(img, loadAttImg);
       } else {
@@ -356,6 +357,8 @@ window.LanApp = window.LanApp || {};
       </div>
     `;
     backdrop.classList.remove("hidden");
+    const fullImgEl = document.getElementById("preview-full-img");
+    ns.craft?.bindBlurUpImage?.(fullImgEl);
     fetchAuthorizedBlobUrl(att.download_url)
       .then((u) => {
         const img = document.getElementById("preview-full-img");
