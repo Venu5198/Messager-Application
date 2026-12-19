@@ -111,9 +111,6 @@
     });
   }
   initClaimOtpBoxes();
-    registerForm.classList.toggle("hidden", target !== "register");
-    if (claimForm) claimForm.classList.toggle("hidden", target !== "claim");
-  }
 
   function setBtnLabel(btn, text) {
     const labelSpan = btn ? btn.querySelector("span:not(.aurai-cta-arrow)") : null;

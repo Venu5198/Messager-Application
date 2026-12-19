@@ -833,7 +833,7 @@
         (entries) => {
           let batchIdx = 0;
           entries.forEach((entry) => {
-            if (!entry.isIntersecting) return;
+            if (!entry.isIntersecting && entry.boundingClientRect.top > (window.innerHeight || 900)) return;
             const target = entry.target;
             revealObserver.unobserve(target);
             target.dataset.craftRevealDone = "1";
