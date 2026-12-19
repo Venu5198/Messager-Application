@@ -27,6 +27,27 @@
       });
   }
 
+  // Frosted Glass + Blurred Logo Footer scroll reaction (shrink CTA gently & settle glass footer)
+  const footerEl = document.getElementById("welcome-footer");
+  if (footerEl && typeof IntersectionObserver !== "undefined") {
+    const footerObs = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          document.body.classList.toggle("footer-in-view", entry.isIntersecting);
+        });
+      },
+      { threshold: 0.12 }
+    );
+    footerObs.observe(footerEl);
+  }
+  // Rewrite portal links inside footer to match current hostname dynamically
+  document.querySelectorAll("[data-portal-port]").forEach((a) => {
+    const p = a.getAttribute("data-portal-port");
+    if (p) {
+      a.href = `${window.location.protocol}//${window.location.hostname}:${p}/login`;
+    }
+  });
+
   // Feature overview drawer
   const drawer = document.getElementById("welcome-drawer");
   const menuBtn = document.getElementById("welcome-menu-btn");

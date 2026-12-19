@@ -591,18 +591,27 @@ body.easy-read-mode .hud-card:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.triage-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
 .triage-badge.red {
-  background: var(--triage-red-soft);
+  background: rgba(220, 38, 38, 0.075);
   color: var(--triage-red);
 }
 
 .triage-badge.amber {
-  background: var(--triage-amber-soft);
+  background: rgba(217, 119, 6, 0.085);
   color: var(--triage-amber);
 }
 
 .triage-badge.green {
-  background: var(--triage-green-soft);
+  background: rgba(5, 150, 105, 0.085);
   color: var(--triage-green);
 }
 
@@ -685,10 +694,10 @@ body.easy-read-mode .hud-card:hover {
 .med-row,
 .alert-row,
 .report-card {
-  border: 1px solid var(--border);
+  border: 1px solid rgba(15, 38, 37, 0.055);
   border-radius: 14px;
   padding: 12px 14px;
-  background: var(--bg-chat);
+  background: var(--bg-surface-muted, #f7fafa);
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -699,7 +708,8 @@ body.easy-read-mode .hud-card:hover {
 .alert-row:hover,
 .report-card:hover {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
+  background: var(--bg-surface);
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
 .biomarker-grid {
@@ -710,22 +720,26 @@ body.easy-read-mode .hud-card:hover {
 
 .biomarker-pill {
   font-size: 0.75rem;
-  padding: 4px 9px;
+  padding: 4px 10px;
   border-radius: 8px;
   background: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: 1px solid rgba(15, 38, 37, 0.07);
   font-variant-numeric: tabular-nums;
 }
 
+/* Rule 05: Color the detail (left indicator accent + text), not loud boxy borders */
 .biomarker-pill.low,
 .biomarker-pill.high {
-  border-color: var(--triage-amber);
-  background: var(--triage-amber-soft);
+  border-color: rgba(217, 119, 6, 0.18);
+  border-left: 3px solid var(--triage-amber);
+  background: rgba(217, 119, 6, 0.06);
+  color: #92400e;
 }
 
 .biomarker-pill.critical {
-  border-color: var(--triage-red);
-  background: var(--triage-red-soft);
+  border-color: rgba(220, 38, 38, 0.2);
+  border-left: 3px solid var(--triage-red);
+  background: rgba(220, 38, 38, 0.065);
   color: var(--triage-red);
   font-weight: 700;
 }
