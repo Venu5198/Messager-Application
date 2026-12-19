@@ -282,13 +282,13 @@ button {
 }
 
 .btn-secondary {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
+  background: var(--bg-hover);
+  border: none;
   color: var(--text-primary);
 }
 
 .btn-secondary:hover {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg-hover));
 }
 
 .btn-danger {

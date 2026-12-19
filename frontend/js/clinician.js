@@ -567,7 +567,7 @@ window.LanApp = window.LanApp || {};
                       <div style="margin-bottom:7px;">
                         <div style="display:flex;justify-content:space-between;font-size:0.76rem;">
                           <strong>${esc(cd.drug_name)}</strong>
-                          <span>${cd.total_administered} ${esc(cd.unit)}${cd.max_ceiling ? ` / ${cd.max_ceiling} ${esc(cd.unit)} (${cd.pct_of_max}%)` : ""}</span>
+                          <span class="num-col">${Number(cd.total_administered).toFixed(1)} ${esc(cd.unit)}${cd.max_ceiling ? ` / ${Number(cd.max_ceiling).toFixed(1)} ${esc(cd.unit)} (${Number(cd.pct_of_max).toFixed(1)}%)` : ""}</span>
                         </div>
                         ${
                           cd.pct_of_max !== null

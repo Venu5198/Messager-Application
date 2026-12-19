@@ -166,11 +166,13 @@ window.LanApp = window.LanApp || {};
     const player = document.createElement("div");
     player.className = "wf-player";
 
+    const PLAY_SVG = `<svg class="wf-play-svg" width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><polygon points="3.5,1.5 14.5,8 3.5,14.5"/></svg>`;
+    const PAUSE_SVG = `<svg class="wf-pause-svg" width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg>`;
     const playBtn = document.createElement("button");
     playBtn.type = "button";
     playBtn.className = "wf-play-btn";
     playBtn.setAttribute("aria-label", "Play voice message");
-    playBtn.textContent = "▶";
+    playBtn.innerHTML = PLAY_SVG;
 
     const barsWrap = document.createElement("div");
     barsWrap.className = "wf-bars";
@@ -215,14 +217,14 @@ window.LanApp = window.LanApp || {};
     audio.addEventListener("loadedmetadata", syncProgress);
     audio.addEventListener("timeupdate", syncProgress);
     audio.addEventListener("play", () => {
-      playBtn.textContent = "❚❚";
+      playBtn.innerHTML = PAUSE_SVG;
       playBtn.setAttribute("aria-label", "Pause voice message");
       activeWaveAudio.forEach((other) => {
         if (other !== audio && !other.paused) other.pause();
       });
     });
     audio.addEventListener("pause", () => {
-      playBtn.textContent = "▶";
+      playBtn.innerHTML = PLAY_SVG;
       playBtn.setAttribute("aria-label", "Play voice message");
     });
     audio.addEventListener("ended", () => {

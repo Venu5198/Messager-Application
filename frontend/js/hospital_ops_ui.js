@@ -149,11 +149,11 @@ window.LanApp = window.LanApp || {};
           ${rx.allergy_warnings?.length ? `<div class="nadir-banner" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;"><strong>Allergy Warning:</strong> ${rx.allergy_warnings.map((w) => esc(w)).join("; ")}</div>` : ""}
           <div class="ops-table-wrap">
             <table class="agent-table" style="display:table;width:100%;margin:0;">
-              <thead><tr><th>Drug</th><th>Strength</th><th>Freq</th><th>Timing</th><th>Days</th></tr></thead>
+              <thead><tr><th>Drug</th><th class="num-col">Strength</th><th>Freq</th><th>Timing</th><th class="num-col">Days</th></tr></thead>
               <tbody>
                 ${(rx.items || [])
                   .map(
-                    (it) => `<tr><td><strong>${esc(it.drug_name)}</strong></td><td>${esc(it.strength || "-")}</td><td><code>${esc(it.frequency_code)}</code></td><td>${esc(it.timing)}</td><td>${it.duration_days}d</td></tr>`
+                    (it) => `<tr><td><strong>${esc(it.drug_name)}</strong></td><td class="num-col">${esc(it.strength || "-")}</td><td><code>${esc(it.frequency_code)}</code></td><td>${esc(it.timing)}</td><td class="num-col">${it.duration_days}d</td></tr>`
                   )
                   .join("")}
               </tbody>

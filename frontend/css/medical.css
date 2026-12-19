@@ -857,6 +857,7 @@ body.easy-read-mode .hud-card:hover {
   border-collapse: collapse;
   margin: 6px 0;
   font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
   display: block;
   overflow-x: auto;
 }
@@ -867,6 +868,14 @@ body.easy-read-mode .hud-card:hover {
   padding: 5px 8px;
   text-align: left;
   vertical-align: top;
+}
+
+.agent-table th.num-col,
+.agent-table td.num-col,
+.num-col {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .agent-table th {
@@ -1753,6 +1762,11 @@ body.easy-read-mode .auth-subtitle {
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
+}
+
+/* Optical weight centering: triangle apex leans right, so +1.5px keeps center of mass centered */
+.wf-play-btn .wf-play-svg {
+  transform: translateX(1.5px);
 }
 
 .message-row.outgoing .wf-play-btn {

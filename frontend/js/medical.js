@@ -2235,12 +2235,18 @@ window.LanApp = window.LanApp || {};
     const esc = ns.api.escapeHtml;
     const p = circlePerms(circle);
     const isImage = (rep.mime_type || "").startsWith("image/");
-    const bioRows = (rep.biomarkers || []).length
-      ? `<table class="agent-table" style="margin-bottom:10px;"><thead><tr><th>Marker</th><th>Value</th><th>Ref Range</th><th>Status</th></tr></thead><tbody>${rep.biomarkers
-          .map(
-            (b) =>
-              `<tr><td><strong>${esc(b.name)}</strong></td><td>${b.value} ${esc(b.unit)}</td><td>${esc(b.ref_range || "—")}</td><td><span class="biomarker-pill ${esc(b.flag)}">${esc(b.flag)}</span></td></tr>`
-          )
+    const bioList = rep.biomarkers || [];
+    const maxDec = bioList.reduce((acc, x) => {
+      const parts = String(x.value ?? "").split(".");
+      return Math.max(acc, parts[1] ? Math.min(2, parts[1].length) : 0);
+    }, 1);
+    const bioRows = bioList.length
+      ? `<table class="agent-table" style="margin-bottom:10px;"><thead><tr><th>Marker</th><th class="num-col">Value</th><th>Unit</th><th>Ref Range</th><th>Status</th></tr></thead><tbody>${bioList
+          .map((b) => {
+            const num = Number(b.value);
+            const fmtVal = Number.isFinite(num) ? num.toFixed(maxDec) : esc(b.value);
+            return `<tr><td><strong>${esc(b.name)}</strong></td><td class="num-col"><strong>${fmtVal}</strong></td><td>${esc(b.unit || "—")}</td><td class="num-col">${esc(b.ref_range || "—")}</td><td><span class="biomarker-pill ${esc(b.flag)}">${esc(b.flag)}</span></td></tr>`;
+          })
           .join("")}</tbody></table>`
       : "";
 
